@@ -189,6 +189,46 @@ ID.
 
 ## Choose your interface
 
+### Web UI (local)
+
+A zero-install local web app is bundled with the CLI. It exposes the full
+capability surface in a browser so you never have to memorize commands, and it
+shares the same session, credentials, config, and device identity as the CLI.
+
+```bash
+# Build (Go 1.22+) and start the local server on 127.0.0.1:8766
+go build -o javdb-web ./cmd/javdb
+./javdb-web web --addr 127.0.0.1:8766
+# open http://127.0.0.1:8766
+```
+
+![Web UI poster wall](docs/screenshots/web-poster-wall.png)
+
+What the Web UI adds on top of the CLI:
+
+- **Search → detail → lists → movies, fully linked.** Search results open a
+  detail drawer; related lists, linked entities, related movies, magnets,
+  assets, and comments are all navigable with a back stack — no separate command
+  entry points.
+- **Poster wall / list view.** Responsive poster-grid results with cover thumbnails,
+  switchable to a compact table. `?q=KEYWORD` deep-links directly into a search.
+- **Reliable covers.** JavDB's image CDN obfuscates responses (first byte is an
+  XOR key). The built-in `/api/image` proxy decodes them server-side and serves
+  valid images, so covers and preview galleries always render.
+- **Account management in the browser.** Log in / switch / remove accounts and
+  toggle auto-relogin from the UI. Credentials stay in the CLI's local auth store.
+- **Discovery & library.** Tag browsing, rankings, TOP250, watched / want / recent,
+  and personal lists are all available.
+- **Async export tasks.** Long exports run as background tasks with a live
+  progress bar, cancel, and downloadable Excel results:
+  - recursive "export all" with de-duplicated, merged Excel sheets;
+  - per-list full movie export;
+  - per-list magnet export applying the largest / Chinese-subtitle / LTX rules.
+- **Tunable request pacing with a hard safety floor.** The request interval is
+  adjustable in the Tasks page but is clamped server-side to a minimum
+  (default 5 s, plus jitter), and batch tasks run strictly one at a time. This
+  keeps automated activity close to normal human browsing.
+
 ### CLI
 
 Use tabular output interactively and `--json` when a command exposes it and an

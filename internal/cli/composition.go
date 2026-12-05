@@ -29,6 +29,7 @@ import (
 	updatecmd "github.com/FlanChanXwO/javdb-cli/internal/cli/update"
 	wantcmd "github.com/FlanChanXwO/javdb-cli/internal/cli/want"
 	watchedcmd "github.com/FlanChanXwO/javdb-cli/internal/cli/watched"
+	webcmd "github.com/FlanChanXwO/javdb-cli/internal/cli/web"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 )
@@ -61,4 +62,5 @@ func addCommands(command *cobra.Command, options *session.Options, streams *envi
 	command.AddCommand(top250cmd.New(options, streams))
 	command.AddCommand(listscmd.New(options, streams))
 	command.AddCommand(updatecmd.New(options, streams))
+	command.AddCommand(webcmd.New(options, streams))
 }

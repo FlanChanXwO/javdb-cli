@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JavDB Web</title>
+  <link rel="stylesheet" href="/style.css?v=__ASSET_VER__">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" id="homeBtn">
+      <span class="brand-mark">J</span>
+      <div>
+        <h1>JavDB Web</h1>
+        <p>搜索 · 发现 · 收藏 · 导出</p>
+      </div>
+    </div>
+    <nav class="main-nav">
+      <button class="nav-btn active" data-view="search">搜索</button>
+      <button class="nav-btn" data-view="discover">发现</button>
+      <button class="nav-btn" data-view="library">我的库</button>
+      <button class="nav-btn" data-view="rankings">排行榜</button>
+      <button class="nav-btn" data-view="tasks">任务</button>
+    </nav>
+    <div class="top-actions">
+      <div id="health" class="health"><span class="dot"></span>连接中…</div>
+      <button id="authBtn" class="btn ghost">登录</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- SEARCH VIEW -->
+    <section id="view-search" class="view active">
+      <div class="card search-card">
+        <div class="search-row">
+          <div class="search-input-wrap">
+            <span class="search-icon">⌕</span>
+            <input id="q" type="text" placeholder="输入影片名称或番号，例如 SSIS 或 avere" autocomplete="off">
+          </div>
+          <button id="searchBtn" class="btn primary">搜索</button>
+        </div>
+        <div class="filters">
+          <label>类型<select id="type"></select></label>
+          <label>区域<select id="zone"></select></label>
+          <label>排序<select id="sort"></select></label>
+          <label>筛选<select id="filter"></select></label>
+          <label>每页<input id="limit" type="number" min="1" max="200" value="30"></label>
+          <label>页码<input id="page" type="number" min="1" value="1"></label>
+        </div>
+      </div>
+      <div id="searchResults" class="results-slot"></div>
+    </section>
+
+    <!-- DISCOVER VIEW -->
+    <section id="view-discover" class="view">
+      <div class="card">
+        <div class="subtabs">
+          <button class="subtab active" data-discover="browse">按标签浏览</button>
+          <button class="subtab" data-discover="rankings">排行榜</button>
+          <button class="subtab" data-discover="top250">TOP250</button>
+        </div>
+        <div id="browseControls" class="filters">
+          <label>区域<select id="browseZone"></select></label>
+          <label>标签<input id="browseTag" placeholder="标签 ID，逗号分隔"></label>
+          <label>年份<input id="browseYear" placeholder="2024"></label>
+          <label>月份<input id="browseMonth" placeholder="01"></label>
+          <label>排序<select id="browseSort">
+            <option value="hit">热度</option><option value="release">发行</option>
+            <option value="score">评分</option><option value="update">更新</option>
+          </select></label>
+          <button id="browseBtn" class="btn primary">浏览</button>
+        </div>
+        <div id="rankingsControls" class="filters hidden">
+          <label>类别<select id="rankKind">
+            <option value="movies">影片</option><option value="actors">演员</option><option value="playback">播放</option>
+          </select></label>
+          <label>周期<select id="rankPeriod">
+            <option value="">默认</option><option value="week">周</option><option value="month">月</option><option value="year">年</option>
+          </select></label>
+          <button id="rankBtn" class="btn primary">查看</button>
+        </div>
+        <div id="top250Controls" class="filters hidden">
+          <label>年份<input id="topYear" placeholder="2024"></label>
+          <label>区域<select id="topZone"></select></label>
+          <button id="topBtn" class="btn primary">查看</button>
+        </div>
+      </div>
+      <div id="discoverResults" class="results-slot"></div>
+    </section>
+
+    <!-- LIBRARY VIEW -->
+    <section id="view-library" class="view">
+      <div class="card">
+        <div class="subtabs">
+          <button class="subtab active" data-library="watched">已看</button>
+          <button class="subtab" data-library="want">想看</button>
+          <button class="subtab" data-library="recent">最近</button>
+          <button class="subtab" data-library="lists">我的清单</button>
+          <button class="subtab" data-library="actors">演员收藏</button>
+          <button class="subtab" data-library="series">系列收藏</button>
+          <button class="subtab" data-library="makers">片商收藏</button>
+          <button class="subtab" data-library="directors">导演收藏</button>
+          <button class="subtab" data-library="codes">番号收藏</button>
+        </div>
+        <div id="libraryHint" class="hint"></div>
+      </div>
+      <div id="libraryResults" class="results-slot"></div>
+    </section>
+
+    <!-- TASKS VIEW -->
+    <section id="view-tasks" class="view">
+      <div class="card">
+        <div class="result-head">
+          <div><h2>导出任务</h2><p class="muted">长任务在后台执行，可实时查看进度并下载结果</p></div>
+          <div class="actions">
+            <button id="refreshTasks" class="btn ghost">刷新</button>
+            <button id="clearDoneTasks" class="btn ghost">清除已完成</button>
+          </div>
+        </div>
+        <div class="filters">
+          <label>请求间隔（秒）<input id="taskDelay" type="number" min="5" step="1" value="5"></label>
+          <span class="hint">每次请求之间的等待时间。可自行调大以保护账号；填小于 5 的值将自动按最低 5 秒执行。</span>
+        </div>
+        <div id="taskList" class="task-list"><p class="muted">暂无任务</p></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ENTITY VIEWER DRAWER -->
+  <div id="drawer" class="drawer hidden">
+    <div class="drawer-header">
+      <div class="drawer-nav">
+        <button id="backBtn" class="icon-btn" title="返回">←</button>
+        <h2 id="drawerTitle">详情</h2>
+      </div>
+      <button id="closeDrawer" class="icon-btn" aria-label="关闭">×</button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </div>
+  <div id="overlay" class="overlay hidden"></div>
+
+  <!-- AUTH MODAL -->
+  <div id="authModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>账号</h2>
+        <button id="closeAuth" class="icon-btn">×</button>
+      </div>
+      <div id="authStatus" class="hint"></div>
+      <form id="loginForm">
+        <label>用户名<input id="loginUser" type="text" placeholder="用户名" required></label>
+        <label>密码<input id="loginPass" type="password" placeholder="密码" required></label>
+        <label class="checkbox"><input id="loginUse" type="checkbox" checked> 设为默认账号</label>
+        <button type="submit" class="btn primary">登录</button>
+      </form>
+      <div id="accountList" class="account-list"></div>
+      <button id="checkAuth" class="btn ghost">检查登录状态</button>
+    </div>
+  </div>
+
+  <script src="/app.js?v=__ASSET_VER__"></script>
+</body>
+</html>
