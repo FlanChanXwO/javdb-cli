@@ -101,8 +101,15 @@ tbody tr:hover { background:#f7faff; }
 .link-btn.danger { color:var(--danger); }
 .empty { text-align:center; padding:36px; color:var(--muted); }
 .drawer { position:fixed; top:0; right:0; width:min(560px,100%); height:100%; background:var(--surface); box-shadow:-8px 0 32px rgba(0,0,0,.12); z-index:20; display:flex; flex-direction:column; }
-.drawer-header { padding:16px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
-.drawer-nav { display:flex; align-items:center; gap:10px; }
+.drawer-header { padding:16px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.drawer-nav { display:flex; align-items:center; gap:10px; min-width:0; }
+.drawer-actions { display:flex; align-items:center; gap:2px; flex:none; }
+/* Expanded reading mode: the panel takes the whole window instead of a side column. */
+.drawer.drawer-full { width:100%; max-width:100%; box-shadow:none; }
+.drawer-full .drawer-header { padding:16px 24px; }
+.drawer-full .drawer-header h2 { max-width:none; font-size:18px; }
+.drawer-full .drawer-body { padding:24px 40px; }
+.drawer-full .cover { max-width:260px; }
 .drawer-header h2 { margin:0; font-size:16px; max-width:400px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .icon-btn { background:none; border:none; font-size:22px; cursor:pointer; color:var(--muted); }
 .icon-btn:disabled { opacity:.3; cursor:default; }
@@ -133,6 +140,9 @@ tbody tr:hover { background:#f7faff; }
 .modal-card input[type=text],.modal-card input[type=password] { display:block; width:100%; padding:9px; border:1px solid var(--border); border-radius:7px; margin-top:4px; font-size:14px; }
 .modal-card .checkbox { display:flex; align-items:center; gap:7px; }
 .modal-card .checkbox input { width:auto; margin:0; }
+/* Both login options sit together above the button instead of being split by it. */
+.modal-card .checkbox-group { display:flex; flex-direction:column; gap:8px; margin:2px 0 16px; }
+.modal-card .checkbox-group label { margin-bottom:0; }
 .account-list { margin:16px 0; }
 .account-item { display:flex; align-items:center; justify-content:space-between; padding:9px; border:1px solid var(--border); border-radius:7px; margin-bottom:6px; font-size:13px; }
 .quick-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }

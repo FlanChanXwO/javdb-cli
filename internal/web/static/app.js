@@ -21,10 +21,10 @@
   const el = {};
   ['q','type','zone','sort','filter','limit','page','health','authBtn','authModal',
    'authStatus','loginForm','loginUser','loginPass','loginUse','accountList','checkAuth',
-   'drawer','drawerTitle','drawerBody','backBtn','overlay',
+   'drawer','drawerTitle','drawerBody','backBtn','drawerWide','overlay',
    'searchResults','discoverResults','libraryResults',
    'browseZone','browseTag','browseTagSelect','browseYear','browseMonth','browseSort',
-   'rankKind','rankPeriod','topYear','topZone',
+   'rankKind','rankZone','rankZoneWrap','rankPeriod','topYear','topZone',
    'browseControls','rankingsControls','top250Controls','libraryHint',
    'autoRelogin',
    'taskList','refreshTasks','clearDoneTasks','taskDelayMin','taskDelayMax',
@@ -460,6 +460,25 @@
   $('closeDrawer').addEventListener('click', closeViewer);
   el.overlay.addEventListener('click', closeViewer);
   el.backBtn.addEventListener('click', back);
+
+  // The viewer opens as a side panel but can expand to the whole window and
+  // shrink back. The choice is remembered so reopening a detail keeps the same
+  // reading mode instead of snapping back to the narrow column every time.
+  const DRAWER_WIDE_KEY = 'javdb_drawer_full';
+  function setDrawerWide(on) {
+    el.drawer.classList.toggle('drawer-full', on);
+    if (el.drawerWide) {
+      el.drawerWide.textContent = on ? '⤡' : '⤢';
+      el.drawerWide.title = on ? '缩回侧边' : '全屏';
+      el.drawerWide.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    try { localStorage.setItem(DRAWER_WIDE_KEY, on ? '1' : '0'); } catch (_) { /* private mode */ }
+  }
+  if (el.drawerWide) {
+    el.drawerWide.addEventListener('click', () => setDrawerWide(!el.drawer.classList.contains('drawer-full')));
+  }
+  try { if (localStorage.getItem(DRAWER_WIDE_KEY) === '1') setDrawerWide(true); } catch (_) { /* private mode */ }
+
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!el.drawer.classList.contains('hidden')) closeViewer(); else $('authModal').classList.add('hidden'); } });
 
   // Every drawer open/back/close bumps the generation; only the response that
@@ -859,8 +878,23 @@
       if (seq === state.browseSeq) toast('浏览失败：'+e.message,true);
     }
   }
+  // Upstream refuses a ranking request without type/filter_by, so the zone is
+  // part of the query rather than an optional extra. Actor rankings have no
+  // zone at all, which is why the selector hides for that kind.
+  function syncRankZoneVisibility() {
+    if (el.rankZoneWrap) el.rankZoneWrap.classList.toggle('hidden', el.rankKind.value === 'actors');
+  }
+  function rankingQuery() {
+    const kind = el.rankKind.value;
+    const query = { kind, period: el.rankPeriod.value };
+    if (kind !== 'actors') query.type = el.rankZone.value || 'censored';
+    return query;
+  }
+  if (el.rankKind) el.rankKind.addEventListener('change', syncRankZoneVisibility);
+
   async function doRankings() {
-    const query = {kind:el.rankKind.value, period:el.rankPeriod.value};
+    syncRankZoneVisibility();
+    const query = rankingQuery();
     const params = new URLSearchParams(query);
     const seq = ++state.browseSeq;
     try {

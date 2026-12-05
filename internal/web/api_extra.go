@@ -331,10 +331,57 @@ func (s *Server) handleEntity(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// rankingZone normalizes the zone filter for movie and playback rankings. The
+// upstream endpoint rejects a missing type/filter_by outright, so an omitted
+// value falls back to the default zone instead of failing the whole tab.
+func rankingZone(raw string) (string, bool) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "":
+		return "censored", true
+	case "censored", "uncensored", "western", "fc2":
+		return v, true
+	}
+	return "", false
+}
+
+// rankingPeriod normalizes the period for every ranking kind. Empty means the
+// default window; unknown values are rejected instead of being forwarded as-is.
+// year only applies to movie rankings, so actor/playback callers clamp it.
+func rankingPeriod(raw string) (string, bool) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "":
+		return "week", true
+	case "day", "week", "month", "year":
+		return v, true
+	}
+	return "", false
+}
+
 func (s *Server) handleRankings(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	kind := q.Get("kind")
-	period := q.Get("period")
+	kind := strings.ToLower(strings.TrimSpace(q.Get("kind")))
+	if kind == "" {
+		kind = "movies"
+	}
+	// Playback rankings use filter_by upstream, movie rankings use type. Only
+	// fall back when type is absent, so a genuinely invalid value still 400s
+	// instead of being silently replaced by the default zone.
+	rawZone := q.Get("type")
+	if strings.TrimSpace(rawZone) == "" {
+		rawZone = q.Get("filter_by")
+	}
+	zone, ok := rankingZone(rawZone)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "type must be one of censored|uncensored|western|fc2")
+		return
+	}
+	period, ok := rankingPeriod(q.Get("period"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "period must be one of day|week|month|year")
+		return
+	}
 	switch kind {
 	case "actors":
 		res, err := s.client.RankingsActors(r.Context(), period)
@@ -344,19 +391,25 @@ func (s *Server) handleRankings(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"kind": kind, "items": nonNil(res.Named("actors"))})
 	case "playback":
-		res, err := s.client.RankingsPlayback(r.Context(), q.Get("filter_by"), period)
+		// Playback rankings only offer daily/weekly/monthly windows.
+		if period == "year" {
+			period = "month"
+		}
+		res, err := s.client.RankingsPlayback(r.Context(), zone, period)
 		if err != nil {
 			writeAPIError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"kind": kind, "items": nonNil(res.Named("movies"))})
-	default:
-		res, err := s.client.RankingsMovies(r.Context(), q.Get("type"), period)
+	case "movies":
+		res, err := s.client.RankingsMovies(r.Context(), zone, period)
 		if err != nil {
 			writeAPIError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"kind": "movies", "items": nonNil(res.Named("movies"))})
+	default:
+		writeError(w, http.StatusBadRequest, "kind must be one of movies|actors|playback")
 	}
 }
 
