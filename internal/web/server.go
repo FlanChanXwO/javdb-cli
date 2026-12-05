@@ -47,6 +47,12 @@ type Server struct {
 	// listenHost is the host part of --addr, used by the Host allow-list so a
 	// deliberately non-loopback bind keeps working while DNS rebinding does not.
 	listenHost string
+	// allowedHosts is the concrete set of Host header values accepted once the
+	// bind address is known. It is nil until Run, where the address is final.
+	allowedHosts map[string]bool
+	// imageClient fetches covers and thumbnails for the browser. It shares the
+	// session's resolved proxy, so images work wherever SDK requests work.
+	imageClient *http.Client
 }
 
 // New builds a Server. The client is created through the CLI session so the web
@@ -56,7 +62,10 @@ func New(client *session.Client, options *session.Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{client: client, options: options, tasks: newTaskManager(), logs: newLogBuffer(500)}
+	s := &Server{
+		client: client, options: options, tasks: newTaskManager(), logs: newLogBuffer(500),
+		imageClient: newImageClient(client.Proxy()),
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/options", s.handleOptions)
@@ -69,10 +78,10 @@ func New(client *session.Client, options *session.Options) (*Server, error) {
 	mux.HandleFunc("GET /api/list-info", s.paced(s.handleListInfo))
 	mux.HandleFunc("GET /api/list-movies", s.paced(s.handleListMovies))
 	mux.HandleFunc("GET /api/auth/accounts", s.handleAuthAccounts)
-	mux.HandleFunc("POST /api/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("POST /api/auth/login", s.paced(s.handleAuthLogin))
 	mux.HandleFunc("POST /api/auth/use", s.handleAuthUse)
 	mux.HandleFunc("POST /api/auth/remove", s.handleAuthRemove)
-	mux.HandleFunc("GET /api/auth/check", s.handleAuthCheck)
+	mux.HandleFunc("GET /api/auth/check", s.paced(s.handleAuthCheck))
 	mux.HandleFunc("GET /api/config", s.handleConfigGet)
 	mux.HandleFunc("POST /api/config", s.handleConfigSet)
 	mux.HandleFunc("GET /api/browse", s.paced(s.handleBrowse))
@@ -82,8 +91,8 @@ func New(client *session.Client, options *session.Options) (*Server, error) {
 	mux.HandleFunc("GET /api/top250", s.paced(s.handleTop250))
 	mux.HandleFunc("GET /api/my-lists", s.paced(s.handleMyLists))
 	mux.HandleFunc("GET /api/user", s.paced(s.handleUserList))
-	mux.HandleFunc("POST /api/mark", s.handleMark)
-	mux.HandleFunc("POST /api/unmark", s.handleUnmark)
+	mux.HandleFunc("POST /api/mark", s.paced(s.handleMark))
+	mux.HandleFunc("POST /api/unmark", s.paced(s.handleUnmark))
 	mux.HandleFunc("POST /api/export-all", s.handleExportAll)
 	mux.HandleFunc("POST /api/magnets-export", s.handleMagnetsExport)
 	mux.HandleFunc("GET /api/tasks", s.handleTasksList)
@@ -129,8 +138,10 @@ func (s *Server) Handler() http.Handler { return s.handler }
 // uses a 5s timeout so in-flight API calls to JavDB can finish.
 func (s *Server) Run(ctx context.Context, addr string) error {
 	// Remember the explicitly configured host so the guard allows a non-loopback
-	// bind while still rejecting DNS-rebinding Host headers.
+	// bind while still rejecting DNS-rebinding Host headers. The address is only
+	// final here, so the accepted Host set is derived once, before listening.
 	s.listenHost = hostOnly(addr)
+	s.allowedHosts = buildAllowedHosts(addr)
 	httpServer := &http.Server{
 		Addr:              addr,
 		Handler:           s.handler,
@@ -155,9 +166,9 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	authed := s.client.Token() != ""
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":         true,
+		"ok":            true,
 		"authenticated": authed,
-		"message":    "local web API is running",
+		"message":       "local web API is running",
 	})
 }
 
@@ -267,8 +278,8 @@ func (s *Server) handleMagnets(w http.ResponseWriter, r *http.Request) {
 		magnets = javdb.RankMagnets(magnets, 1)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"items":    nonNil(magnets),
-		"uris":     magnetURIs(magnets),
+		"items": nonNil(magnets),
+		"uris":  magnetURIs(magnets),
 	})
 }
 

@@ -476,10 +476,10 @@ func waitOrDone(ctx context.Context, minD, maxD time.Duration) error {
 
 // MagnetExportStats summarizes a magnet export run.
 type MagnetExportStats struct {
-	Total    int `json:"total"`
-	Success  int `json:"success"`
-	WithSub  int `json:"with_sub"`
-	WithLtx  int `json:"with_ltx"`
+	Total   int `json:"total"`
+	Success int `json:"success"`
+	WithSub int `json:"with_sub"`
+	WithLtx int `json:"with_ltx"`
 }
 
 // runMagnetsExport fetches magnets for each movie and applies the classification
@@ -502,7 +502,9 @@ func (s *Server) runMagnetsExport(ctx context.Context, movies []map[string]any, 
 		if id == "" {
 			row.Status = "skip: no id"
 			rows = append(rows, row)
-			if progress != nil { progress(idx+1, total) }
+			if progress != nil {
+				progress(idx+1, total)
+			}
 			continue
 		}
 
@@ -533,7 +535,9 @@ func (s *Server) runMagnetsExport(ctx context.Context, movies []map[string]any, 
 		if err != nil {
 			row.Status = "error: " + err.Error()
 			rows = append(rows, row)
-			if progress != nil { progress(idx+1, total) }
+			if progress != nil {
+				progress(idx+1, total)
+			}
 			continue
 		}
 
@@ -561,14 +565,22 @@ func (s *Server) runMagnetsExport(ctx context.Context, movies []map[string]any, 
 			row.LtxLink = javdb.MagnetURI(ltx)
 		}
 		rows = append(rows, row)
-		if progress != nil { progress(idx+1, total) }
+		if progress != nil {
+			progress(idx+1, total)
+		}
 	}
 
 	stats := MagnetExportStats{Total: len(rows)}
 	for _, row := range rows {
-		if row.SubCount > 0 { stats.WithSub++ }
-		if row.LtxCount > 0 { stats.WithLtx++ }
-		if row.Status == "ok" { stats.Success++ }
+		if row.SubCount > 0 {
+			stats.WithSub++
+		}
+		if row.LtxCount > 0 {
+			stats.WithLtx++
+		}
+		if row.Status == "ok" {
+			stats.Success++
+		}
 	}
 	return rows, stats
 }
@@ -598,10 +610,10 @@ func (s *Server) handleMagnetsExport(w http.ResponseWriter, r *http.Request) {
 	defer s.batchMu.Unlock()
 	rows, stats := s.runMagnetsExport(r.Context(), req.Movies, delayMin, delayMax, nil)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"rows":      rows,
-		"total":     stats.Total,
-		"with_sub":  stats.WithSub,
-		"with_ltx":  stats.WithLtx,
-		"success":   stats.Success,
+		"rows":     rows,
+		"total":    stats.Total,
+		"with_sub": stats.WithSub,
+		"with_ltx": stats.WithLtx,
+		"success":  stats.Success,
 	})
 }

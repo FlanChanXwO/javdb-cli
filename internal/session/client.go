@@ -187,5 +187,11 @@ func buildClient(rt settings.Runtime, baseURL, token string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{Client: sdkClient}, nil
+	return &Client{Client: sdkClient, proxy: rt.Proxy}, nil
 }
+
+// Proxy returns the proxy that was actually resolved for this client (flag,
+// environment or config file). Callers that need to reach hosts outside the SDK
+// — the local Web UI image proxy for example — must reuse it, otherwise a proxy
+// that only lives in config.toml would silently not apply to them.
+func (c *Client) Proxy() string { return c.proxy }

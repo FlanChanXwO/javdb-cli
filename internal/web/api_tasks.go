@@ -27,7 +27,7 @@ type Task struct {
 	ID        string `json:"id"`
 	Type      string `json:"type"`
 	Title     string `json:"title"`
-	Status    string `json:"status"` // queued | running | done | error | canceled
+	Status    string `json:"status"`   // queued | running | done | error | canceled
 	Progress  int    `json:"progress"` // 0..100
 	Current   int    `json:"current"`
 	Total     int    `json:"total"`
@@ -39,8 +39,12 @@ type Task struct {
 	TxtName   string `json:"txt_name,omitempty"`
 	HasDetail bool   `json:"has_detail"`
 
-	Order    uint64 `json:"-"` // monotonic creation order, stable for sorting
-	key      string            // request key used to make creation idempotent
+	Order uint64 `json:"-"` // monotonic creation order, stable for sorting
+	key   string // request key used to make creation idempotent
+	// account is the user id active when the task was created. Personal-library
+	// exports read that account's data, so a switch must not let the task run
+	// under the new credentials.
+	account  int64
 	fileName string
 	content  []byte
 	txtName  string
@@ -81,8 +85,20 @@ func (t *Task) snapshotLocked() Task {
 	}
 }
 
-func (m *taskManager) add(t *Task) Task {
+// addOrGet registers t unless an identical queued/running task already exists,
+// in which case it returns that task instead. Lookup and insertion happen under
+// one write lock: two simultaneous retries of the same request would otherwise
+// both miss the lookup and each start a crawl of the same thing.
+func (m *taskManager) addOrGet(key string, t *Task) (Task, bool) {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	if key != "" {
+		for _, cur := range m.tasks {
+			if cur.key == key && (cur.Status == "queued" || cur.Status == "running") {
+				return cur.snapshotLocked(), true
+			}
+		}
+	}
 	m.seq++
 	t.Order = m.seq
 	t.ID = fmt.Sprintf("t%d-%d", time.Now().UnixMilli(), m.seq)
@@ -90,9 +106,7 @@ func (m *taskManager) add(t *Task) Task {
 	t.CreatedAt, t.UpdatedAt = now, now
 	m.tasks[t.ID] = t
 	m.evictLocked()
-	out := t.snapshotLocked()
-	m.mu.Unlock()
-	return out
+	return t.snapshotLocked(), false
 }
 
 // evictLocked drops the oldest finished tasks once the retention cap is passed.
@@ -121,8 +135,8 @@ func (m *taskManager) evictLocked() {
 	}
 }
 
-// findActive returns an identical queued/running task so a client retry after a
-// lost response does not start a duplicate crawl.
+// findActive returns an identical queued/running task, if any. Read-only: task
+// creation must use addOrGet, which does the lookup and the insert atomically.
 func (m *taskManager) findActive(key string) (Task, bool) {
 	if key == "" {
 		return Task{}, false
@@ -181,6 +195,7 @@ func (m *taskManager) cancelTask(id string) bool {
 	t.Status = "canceled"
 	t.Message = "已取消"
 	t.UpdatedAt = time.Now().Format(time.RFC3339)
+	m.evictLocked()
 	return true
 }
 
@@ -193,6 +208,7 @@ func (m *taskManager) update(t *Task, status string, progress, current, total in
 	if prev := t.Status; isTerminalStatus(prev) && status != prev {
 		return false
 	}
+	wasTerminal := isTerminalStatus(t.Status)
 	t.Status = status
 	t.Progress = progress
 	t.Current = current
@@ -201,6 +217,12 @@ func (m *taskManager) update(t *Task, status string, progress, current, total in
 		t.Message = message
 	}
 	t.UpdatedAt = time.Now().Format(time.RFC3339)
+	// Retention has to run when a task finishes too, not only when a new one is
+	// created: a batch that ends after the last creation would otherwise keep
+	// every result past the cap until the next request arrives.
+	if !wasTerminal && isTerminalStatus(status) {
+		m.evictLocked()
+	}
 	return true
 }
 
@@ -217,6 +239,7 @@ func (m *taskManager) failTask(t *Task, msg, message string) bool {
 	t.Status = "error"
 	t.Message = message
 	t.UpdatedAt = time.Now().Format(time.RFC3339)
+	m.evictLocked()
 	return true
 }
 
@@ -363,19 +386,22 @@ func (s *Server) handleTaskCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A retried POST (lost response, double click) must not start a second crawl
-	// of the same thing: return the already queued/running task instead.
-	key := taskRequestKey(req.Type, req.Params)
-	if existing, ok := s.tasks.findActive(key); ok {
-		writeJSON(w, http.StatusOK, existing)
-		return
-	}
-
+	// of the same thing: return the already queued/running task instead. The key
+	// carries the active account because personal-library exports read that
+	// account's data — two users exporting "the same" library must not share one.
+	account := s.client.AccountUserID()
+	key := taskRequestKey(req.Type, req.Params, account)
 	ctx, cancel := context.WithCancel(context.Background())
 	t := &Task{
 		Type: req.Type, Title: req.Title, Status: "queued",
-		Progress: 0, Message: "排队中…", cancel: cancel, key: key,
+		Progress: 0, Message: "排队中…", cancel: cancel, key: key, account: account,
 	}
-	snapshot := s.tasks.add(t)
+	snapshot, existing := s.tasks.addOrGet(key, t)
+	if existing {
+		cancel()
+		writeJSON(w, http.StatusOK, snapshot)
+		return
+	}
 	s.logf("info", "创建任务 %s：%s", t.Type, t.Title)
 
 	go func() {
@@ -387,8 +413,10 @@ func (s *Server) handleTaskCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 // taskRequestKey builds a stable identity for "the same export request" so a
-// client retry can be matched to the task it already created.
-func taskRequestKey(taskType string, params map[string]string) string {
+// client retry can be matched to the task it already created. The account id is
+// part of the identity: exports can read per-user data, and a task created by
+// one account must never be handed to another.
+func taskRequestKey(taskType string, params map[string]string, account int64) string {
 	keys := make([]string, 0, len(params))
 	for k := range params {
 		keys = append(keys, k)
@@ -396,6 +424,8 @@ func taskRequestKey(taskType string, params map[string]string) string {
 	sort.Strings(keys)
 	var b strings.Builder
 	b.WriteString(taskType)
+	b.WriteString("\x00@")
+	b.WriteString(strconv.FormatInt(account, 10))
 	for _, k := range keys {
 		b.WriteString("\x00")
 		b.WriteString(k)
@@ -415,6 +445,16 @@ func (s *Server) runTask(ctx context.Context, t *Task, p map[string]string) {
 		s.tasks.update(t, "canceled", 0, 0, 0, "已取消")
 		s.logf("warn", "任务已取消（排队中）：%s", t.Title)
 		return
+	}
+	// The task captured an account when it was created. If the user switched
+	// meanwhile, running now would read a different user's library and mix two
+	// accounts' data into one workbook.
+	if t.account != 0 {
+		if current := s.client.AccountUserID(); current != t.account {
+			s.tasks.failTask(t, "账号已切换，任务未执行", "创建任务后切换了账号，请重新创建")
+			s.logf("warn", "任务因账号切换而终止：%s", t.Title)
+			return
+		}
 	}
 	s.logf("info", "开始执行：%s", t.Title)
 	switch t.Type {
@@ -452,9 +492,13 @@ func (s *Server) runListMagnetsTask(ctx context.Context, t *Task, p map[string]s
 	delayMin, delayMax := resolveDelayRange(p)
 	rows, stats := s.runMagnetsExport(ctx, items, delayMin, delayMax,
 		func(done, total int) {
-			if ctx.Err() != nil { return }
+			if ctx.Err() != nil {
+				return
+			}
 			pct := 5 + int(float64(done)/float64(total)*94)
-			if pct > 99 { pct = 99 }
+			if pct > 99 {
+				pct = 99
+			}
 			s.tasks.update(t, "running", pct, done, total, fmt.Sprintf("已处理 %d/%d 部", done, total))
 			if done%10 == 0 || done == total {
 				s.logf("info", "磁力进度 %d/%d", done, total)
@@ -465,8 +509,8 @@ func (s *Server) runListMagnetsTask(ctx context.Context, t *Task, p map[string]s
 		return
 	}
 
-	header := []string{"番号","标题","发行日期","磁力数","最大-名称","最大-大小","最大-链接",
-		"中字数","中字-名称","中字-大小","中字-链接","LTX数","LTX-名称","LTX-大小","LTX-链接","状态"}
+	header := []string{"番号", "标题", "发行日期", "磁力数", "最大-名称", "最大-大小", "最大-链接",
+		"中字数", "中字-名称", "中字-大小", "中字-链接", "LTX数", "LTX-名称", "LTX-大小", "LTX-链接", "状态"}
 	rowsOut := [][]string{header}
 	for _, r := range rows {
 		rowsOut = append(rowsOut, []string{
@@ -587,15 +631,21 @@ func taskRowsFromItems(items []map[string]any, isMovie bool) ([][]string, error)
 			{"ID", func(m map[string]any) string { return exportToStr(m["id"]) }},
 			{"发行日期", func(m map[string]any) string { return strings.TrimSpace(exportToStr(m["release_date"])) }},
 			{"时长", func(m map[string]any) string {
-				if v, ok := m["duration"]; ok { return exportToStr(v) }
+				if v, ok := m["duration"]; ok {
+					return exportToStr(v)
+				}
 				return ""
 			}},
 			{"评分", func(m map[string]any) string {
-				if v, ok := m["score"]; ok { return exportToStr(v) }
+				if v, ok := m["score"]; ok {
+					return exportToStr(v)
+				}
 				return ""
 			}},
 			{"磁力数", func(m map[string]any) string {
-				if v, ok := m["magnets_count"]; ok { return exportToStr(v) }
+				if v, ok := m["magnets_count"]; ok {
+					return exportToStr(v)
+				}
 				return ""
 			}},
 			{"封面", func(m map[string]any) string { return exportToStr(m["cover_url"]) }},
@@ -607,7 +657,9 @@ func taskRowsFromItems(items []map[string]any, isMovie bool) ([][]string, error)
 		}{
 			{"名称", func(m map[string]any) string {
 				for _, k := range []string{"name", "title", "name_zht", "number"} {
-					if v := exportToStr(m[k]); v != "" { return v }
+					if v := exportToStr(m[k]); v != "" {
+						return v
+					}
 				}
 				return ""
 			}},
@@ -615,7 +667,9 @@ func taskRowsFromItems(items []map[string]any, isMovie bool) ([][]string, error)
 			{"番号", func(m map[string]any) string { return exportToStr(m["number"]) }},
 			{"影片数", func(m map[string]any) string {
 				for _, k := range []string{"movies_count", "videos_count"} {
-					if v := exportToStr(m[k]); v != "" { return v }
+					if v := exportToStr(m[k]); v != "" {
+						return v
+					}
 				}
 				return ""
 			}},
@@ -623,11 +677,15 @@ func taskRowsFromItems(items []map[string]any, isMovie bool) ([][]string, error)
 	}
 	rows := make([][]string, 0, len(items)+1)
 	header := make([]string, len(cols))
-	for i, c := range cols { header[i] = c.name }
+	for i, c := range cols {
+		header[i] = c.name
+	}
 	rows = append(rows, header)
 	for _, it := range items {
 		row := make([]string, len(cols))
-		for i, c := range cols { row[i] = c.get(it) }
+		for i, c := range cols {
+			row[i] = c.get(it)
+		}
 		rows = append(rows, row)
 	}
 	return rows, nil
@@ -642,7 +700,9 @@ func chunkTaskRows(rows [][]string, size int, prefix string) []taskSheet {
 	var sheets []taskSheet
 	for i := 0; i < len(body); i += size {
 		end := i + size
-		if end > len(body) { end = len(body) }
+		if end > len(body) {
+			end = len(body)
+		}
 		sheetRows := make([][]string, 0, end-i+1)
 		sheetRows = append(sheetRows, header)
 		sheetRows = append(sheetRows, body[i:end]...)

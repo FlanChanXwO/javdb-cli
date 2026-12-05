@@ -33,15 +33,19 @@
   let taskPollTimer = null;
 
   // Request pacing is a random window chosen by the user, but the server
-  // enforces a hard 4s floor. We mirror that minimum here so the UI never
-  // suggests a smaller value.
+  // enforces a hard 4s floor and a 10-minute ceiling. We mirror both here so
+  // the UI never promises a cadence the server will not honor.
   const DELAY_MIN_SEC = 4;
+  const DELAY_MAX_SEC = 600;
   const DELAY_KEY = 'javdb_task_delay_range';
   function delayRangeSec() {
     let lo = parseInt(el.taskDelayMin && el.taskDelayMin.value, 10);
     let hi = parseInt(el.taskDelayMax && el.taskDelayMax.value, 10);
     if (!isFinite(lo) || lo < DELAY_MIN_SEC) lo = DELAY_MIN_SEC;
     if (!isFinite(hi) || hi < lo) hi = lo;
+    if (lo > DELAY_MAX_SEC) lo = DELAY_MAX_SEC;
+    if (hi > DELAY_MAX_SEC) hi = DELAY_MAX_SEC;
+    if (hi < lo) hi = lo;
     return [lo, hi];
   }
   function currentDelayParams() {
@@ -784,13 +788,19 @@
   // Tag discovery: the taxonomy endpoint already exists, so the browse form can
   // offer real tag names instead of requiring the user to know raw tag IDs.
   let tagsLoadedForZone = null;
+  let tagsSeq = 0;
   async function loadTagOptions() {
     if (!el.browseTagSelect) return;
     const zone = el.browseZone.value || 'censored';
     if (tagsLoadedForZone === zone) return;
+    // Tag options belong to one zone. A slower response for the previously
+    // selected zone must not overwrite the selector now that another zone is
+    // active, so every request carries a generation and only the newest wins.
+    const seq = ++tagsSeq;
     tagsLoadedForZone = zone;
     try {
       const doc = await api('/api/tags?zone='+encodeURIComponent(zone));
+      if (seq !== tagsSeq) return;
       const cats = doc.categories || [];
       const current = el.browseTag.value;
       el.browseTagSelect.innerHTML = '<option value="">全部标签</option>';
@@ -807,7 +817,7 @@
         el.browseTagSelect.appendChild(group);
       });
     } catch (e) {
-      tagsLoadedForZone = null; // retry on next attempt
+      if (seq === tagsSeq) tagsLoadedForZone = null; // retry on next attempt
     }
   }
   if (el.browseTagSelect) {
@@ -864,16 +874,20 @@
       if (seq === state.browseSeq) toast('加载失败：'+e.message,true);
     }
   }
-  async function doTop250() {
-    const query = {year:el.topYear.value, zone:el.topZone.value};
+  async function doTop250(page, fixed) {
+    page = page || 1;
+    const query = fixed ? Object.assign({}, fixed) : {year:el.topYear.value, zone:el.topZone.value};
     const params = new URLSearchParams(query);
+    params.set('page', String(page));
     const seq = ++state.browseSeq;
     try {
       const data = await api('/api/top250?'+params);
       if (seq !== state.browseSeq) return;
-      state.results=data.items||[]; state.resultLabel='TOP250';
-      const ctx = { source:'top250', isMovie:true, itemKind:'movie', params:query, singlePage:true };
-      renderResults(el.discoverResults, state.results, state.resultLabel, true, 1, ctx);
+      state.results=data.items||[]; state.resultLabel='TOP250'+(page>1 ? ' · 第 '+page+' 页' : '');
+      // TOP250 holds 250 entries behind a paged endpoint, so it needs the same
+      // pager as search/browse instead of pretending one page is everything.
+      const ctx = { source:'top250', isMovie:true, itemKind:'movie', params:query, pager:p => doTop250(p, query) };
+      renderResults(el.discoverResults, state.results, state.resultLabel, true, page, ctx);
     } catch(e) {
       if (seq === state.browseSeq) toast('加载失败：'+e.message,true);
     }
@@ -924,12 +938,19 @@
   }
   if (el.autoRelogin) {
     el.autoRelogin.addEventListener('change', async () => {
+      // Remember the state this click intended and lock the control while the
+      // write is in flight. Reverting with "!checked" would flip the wrong way
+      // when a second toggle lands before the first response.
+      const target = el.autoRelogin.checked;
+      el.autoRelogin.disabled = true;
       try {
-        await post('/api/config', {key:'auto_relogin', value: el.autoRelogin.checked ? 'true' : 'false'});
-        toast(el.autoRelogin.checked ? '已开启自动重新登录' : '已关闭自动重新登录');
+        await post('/api/config', {key:'auto_relogin', value: target ? 'true' : 'false'});
+        toast(target ? '已开启自动重新登录' : '已关闭自动重新登录');
       } catch (e) {
-        el.autoRelogin.checked = !el.autoRelogin.checked;
+        el.autoRelogin.checked = !target;
         toast('设置失败：'+e.message, true);
+      } finally {
+        el.autoRelogin.disabled = false;
       }
     });
   }
@@ -1052,6 +1073,14 @@
   function renderTasks(tasks) {
     if (!tasks.length) { el.taskList.innerHTML = '<p class="muted">暂无任务</p>'; return; }
     const active = tasks.some(t => t.status==='running'||t.status==='queued');
+    // The list is rebuilt on every poll, so scroll offsets of open detail
+    // tables have to be captured before the old nodes are discarded; otherwise
+    // reading a long magnet table snaps back to the top every 1.5 seconds.
+    const scrollState = new Map();
+    el.taskList.querySelectorAll('.task-card').forEach(c => {
+      const table = c.querySelector('.task-detail-table');
+      if (table) scrollState.set(c.dataset.id, {top: table.scrollTop, left: table.scrollLeft});
+    });
     el.taskList.innerHTML = '';
     tasks.forEach(t => {
       const card = document.createElement('div');
@@ -1078,7 +1107,7 @@
       if (t.status === 'running' || t.status === 'queued') acts.appendChild(makeBtn('取消', async () => { await post('/api/tasks/'+encodeURIComponent(t.id)+'/cancel', {}); loadTasks(); }, 'btn ghost small'));
       if (t.status !== 'running' && t.status !== 'queued') acts.appendChild(makeBtn('删除', () => deleteTask(t.id, t.title), 'btn ghost small'));
       el.taskList.appendChild(card);
-      if (openTaskDetails.has(t.id)) showTaskDetail(card, t);
+      if (openTaskDetails.has(t.id)) showTaskDetail(card, t, false, scrollState.get(t.id));
     });
     if (active && !taskPollTimer) startTaskPolling();
     if (!active) stopTaskPolling();
@@ -1097,7 +1126,7 @@
     showTaskDetail(card, t, true);
   }
 
-  async function showTaskDetail(card, t, force) {
+  async function showTaskDetail(card, t, force, scroll) {
     let box = card.querySelector('.task-detail');
     if (box && !force) return;
     if (!box) {
@@ -1128,6 +1157,10 @@
         '</tbody></table></div>';
     }
     box.innerHTML = html;
+    if (scroll) {
+      const table = box.querySelector('.task-detail-table');
+      if (table) { table.scrollTop = scroll.top; table.scrollLeft = scroll.left; }
+    }
   }
 
   async function deleteTask(id, title) {
@@ -1186,6 +1219,10 @@
   // ---------- Live logs (Server-Sent Events) ----------
   let logSource = null;
   let logAutoScroll = true;
+  // Highest seq already rendered. Every (re)connect replays the server's
+  // backlog, so without this the same lines would be appended again — and push
+  // older history out of the 800-line window.
+  let logLastSeq = 0;
   const LOG_MAX_LINES = 800;
 
   function appendLogLine(e) {
@@ -1206,9 +1243,15 @@
     if (logSource || !window.EventSource) return;
     logSource = new EventSource('/api/logs/stream?backlog=200');
     logSource.onmessage = ev => {
-      try { appendLogLine(JSON.parse(ev.data)); } catch (_) { /* ignore bad frame */ }
+      let entry;
+      try { entry = JSON.parse(ev.data); } catch (_) { return; /* ignore bad frame */ }
+      // Skip anything already shown: a replayed backlog after reconnect, or a
+      // second connection created by leaving and re-entering the Logs page.
+      if (entry.seq && entry.seq <= logLastSeq) return;
+      if (entry.seq) logLastSeq = entry.seq;
+      appendLogLine(entry);
     };
-    // EventSource reconnects on its own; the server replays the backlog.
+    // EventSource reconnects on its own; the backlog replay is deduplicated above.
   }
   function stopLogStream() {
     if (logSource) { logSource.close(); logSource = null; }

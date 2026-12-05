@@ -100,7 +100,8 @@ func (b *logBuffer) recent(limit int) []logEntry {
 
 // logf records one event. The server-wide logger exists so task progress and
 // request outcomes show up on the live log page without extra plumbing.
-func (s *Server) logf(level, format string, args ...any) {	if s.logs == nil {
+func (s *Server) logf(level, format string, args ...any) {
+	if s.logs == nil {
 		return
 	}
 	s.logs.add(level, fmt.Sprintf(format, args...))

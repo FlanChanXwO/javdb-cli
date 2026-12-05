@@ -59,14 +59,53 @@ func isLoopbackHost(hostport string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// hostAllowed accepts the loopback names plus the host the user explicitly bound
-// to. A DNS-rebinding page resolves its own domain to 127.0.0.1, so its Host
-// header is the attacker's name and is rejected here.
+// buildAllowedHosts derives the Host values accepted for a given bind address.
+// Loopback names always work. A concrete bind address adds exactly that host. A
+// wildcard bind (0.0.0.0, ::, or ":port") cannot name a host by itself, so the
+// machine's own interface addresses are added: a LAN browser sends the address
+// it dialed, while a DNS-rebinding page sends its own domain and is still
+// rejected — which is what keeps the API local.
+func buildAllowedHosts(addr string) map[string]bool {
+	hosts := map[string]bool{"localhost": true, "127.0.0.1": true, "::1": true, "[::1]": true}
+	host := strings.ToLower(hostOnly(addr))
+	switch host {
+	case "":
+		// Unparseable or host-less address: treat like a wildcard bind.
+	case "0.0.0.0", "::", "[::]":
+		// Wildcard: enumerate below.
+	default:
+		hosts[host] = true
+		return hosts
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return hosts
+	}
+	for _, a := range addrs {
+		ipnet, ok := a.(*net.IPNet)
+		if !ok || ipnet.IP == nil || ipnet.IP.IsLoopback() || ipnet.IP.IsLinkLocalUnicast() {
+			continue
+		}
+		ip := ipnet.IP.String()
+		hosts[strings.ToLower(ip)] = true
+		hosts["["+strings.ToLower(ip)+"]"] = true
+	}
+	return hosts
+}
+
+// hostAllowed accepts the loopback names plus the host(s) the user explicitly
+// bound to. A DNS-rebinding page resolves its own domain to 127.0.0.1, so its
+// Host header is the attacker's name and is rejected here.
 func (s *Server) hostAllowed(hostport string) bool {
+	host := strings.ToLower(hostOnly(hostport))
+	if len(s.allowedHosts) > 0 {
+		return s.allowedHosts[host]
+	}
+	// Before Run the bind address is unknown; fall back to the strictest rule.
 	if isLoopbackHost(hostport) {
 		return true
 	}
-	return s.listenHost != "" && strings.EqualFold(hostOnly(hostport), s.listenHost)
+	return s.listenHost != "" && host == strings.ToLower(s.listenHost)
 }
 
 // originAllowed rejects cross-site writes. Browsers always send Origin for

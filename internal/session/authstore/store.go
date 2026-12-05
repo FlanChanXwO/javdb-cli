@@ -18,3 +18,16 @@ func Open() (*auth.FileStore, *auth.Store, error) {
 	}
 	return auth.Open(path)
 }
+
+// Update 在默认认证文件的最新磁盘内容上执行只读改写，避免用旧快照覆盖别人
+// 刚写入的账号变更。路径与目录错误不吞掉。
+func Update(fn func(*auth.Store) error) error {
+	path, err := paths.AuthPath()
+	if err != nil {
+		return err
+	}
+	if _, err := paths.EnsureDir(); err != nil {
+		return err
+	}
+	return auth.Update(path, fn)
+}

@@ -124,9 +124,9 @@
           </div>
         </div>
         <div class="filters">
-          <label>随机间隔下限（秒）<input id="taskDelayMin" type="number" min="4" step="1" value="4"></label>
-          <label>上限（秒）<input id="taskDelayMax" type="number" min="4" step="1" value="8"></label>
-          <span class="hint">每次请求在上下限之间随机等待。下限最低 4 秒，填更小的值将按 4 秒执行；上限小于下限时按等于下限处理。</span>
+          <label>随机间隔下限（秒）<input id="taskDelayMin" type="number" min="4" max="600" step="1" value="4"></label>
+          <label>上限（秒）<input id="taskDelayMax" type="number" min="4" max="600" step="1" value="8"></label>
+          <span class="hint">每次请求在上下限之间随机等待。下限最低 4 秒，填更小的值将按 4 秒执行；上限最高 600 秒，超过按 600 秒执行；上限小于下限时按等于下限处理。</span>
         </div>
         <div id="taskList" class="task-list"><p class="muted">暂无任务</p></div>
       </div>
