@@ -103,6 +103,38 @@ func NewWithDefaultToken(options *Options) (*Client, error) {
 	return c, nil
 }
 
+// SetAutoRelogin applies a config change to the running client so the new
+// policy takes effect without restarting the process.
+func (c *Client) SetAutoRelogin(auto bool) {
+	if c.state == nil {
+		return
+	}
+	c.state.mu.Lock()
+	c.state.auto = auto
+	c.state.mu.Unlock()
+}
+
+// SwitchAccount repoints the client at another stored account. Without this the
+// auth state keeps the account captured at startup, so a later automatic
+// re-login would refresh the old account's credentials and send requests as the
+// wrong user. It also clears the one-shot recovery flag so the newly selected
+// account can perform its own re-login if its token is rejected.
+func (c *Client) SwitchAccount(account auth.Account) {
+	if c.state == nil {
+		c.SetToken(account.Token)
+		return
+	}
+	c.state.mu.Lock()
+	c.state.account = account
+	c.state.token = account.Token
+	c.state.recovered = false
+	c.state.started = false
+	c.state.done = nil
+	c.state.err = nil
+	c.state.mu.Unlock()
+	c.SetToken(account.Token)
+}
+
 func (c *Client) requireAccount() error {
 	if c.Token() == "" {
 		return &LoginError{Key: "auth.required"}

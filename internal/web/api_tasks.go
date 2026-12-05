@@ -12,6 +12,15 @@ import (
 	"time"
 )
 
+// taskDetail is the inspectable payload behind a finished task. It stays
+// separate from the downloadable workbook so the Tasks page can show what was
+// picked (for example which magnet won) without re-running the crawl.
+type taskDetail struct {
+	Columns []string   `json:"columns"`
+	Rows    [][]string `json:"rows"`
+	Note    string     `json:"note,omitempty"`
+}
+
 // Task is a long-running export job with live progress. Tasks run in the
 // background so the browser does not block on a multi-minute magnet crawl.
 type Task struct {
@@ -26,12 +35,23 @@ type Task struct {
 	Error     string `json:"error,omitempty"`
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
+	HasTxt    bool   `json:"has_txt"`
+	TxtName   string `json:"txt_name,omitempty"`
+	HasDetail bool   `json:"has_detail"`
 
 	Order    uint64 `json:"-"` // monotonic creation order, stable for sorting
+	key      string            // request key used to make creation idempotent
 	fileName string
 	content  []byte
+	txtName  string
+	txtData  []byte
+	detail   *taskDetail
 	cancel   context.CancelFunc
 }
+
+// taskMaxRetained caps how many finished tasks keep their workbook in memory.
+// Without it a long-lived server would accumulate every export forever.
+const taskMaxRetained = 80
 
 type taskManager struct {
 	mu    sync.RWMutex
@@ -43,7 +63,25 @@ func newTaskManager() *taskManager {
 	return &taskManager{tasks: map[string]*Task{}}
 }
 
-func (m *taskManager) add(t *Task) {
+func isTerminalStatus(status string) bool {
+	return status == "done" || status == "error" || status == "canceled"
+}
+
+// snapshotLocked copies the client-visible fields. The caller must hold the
+// manager lock: workers mutate the live task, so handing out the pointer would
+// let a poll serialize half-written state (and race the writer).
+func (t *Task) snapshotLocked() Task {
+	return Task{
+		ID: t.ID, Type: t.Type, Title: t.Title, Status: t.Status,
+		Progress: t.Progress, Current: t.Current, Total: t.Total,
+		Message: t.Message, Error: t.Error,
+		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		HasTxt: t.HasTxt, TxtName: t.TxtName, HasDetail: t.HasDetail,
+		Order: t.Order,
+	}
+}
+
+func (m *taskManager) add(t *Task) Task {
 	m.mu.Lock()
 	m.seq++
 	t.Order = m.seq
@@ -51,21 +89,69 @@ func (m *taskManager) add(t *Task) {
 	now := time.Now().Format(time.RFC3339)
 	t.CreatedAt, t.UpdatedAt = now, now
 	m.tasks[t.ID] = t
+	m.evictLocked()
+	out := t.snapshotLocked()
 	m.mu.Unlock()
+	return out
 }
 
-func (m *taskManager) get(id string) (*Task, bool) {
-	m.mu.RLock()
-	t, ok := m.tasks[id]
-	m.mu.RUnlock()
-	return t, ok
-}
-
-func (m *taskManager) list() []*Task {
-	m.mu.RLock()
-	out := make([]*Task, 0, len(m.tasks))
+// evictLocked drops the oldest finished tasks once the retention cap is passed.
+func (m *taskManager) evictLocked() {
+	finished := 0
 	for _, t := range m.tasks {
-		out = append(out, t)
+		if isTerminalStatus(t.Status) {
+			finished++
+		}
+	}
+	for finished > taskMaxRetained {
+		var oldest *Task
+		for _, t := range m.tasks {
+			if !isTerminalStatus(t.Status) {
+				continue
+			}
+			if oldest == nil || t.Order < oldest.Order {
+				oldest = t
+			}
+		}
+		if oldest == nil {
+			return
+		}
+		delete(m.tasks, oldest.ID)
+		finished--
+	}
+}
+
+// findActive returns an identical queued/running task so a client retry after a
+// lost response does not start a duplicate crawl.
+func (m *taskManager) findActive(key string) (Task, bool) {
+	if key == "" {
+		return Task{}, false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, t := range m.tasks {
+		if t.key == key && (t.Status == "queued" || t.Status == "running") {
+			return t.snapshotLocked(), true
+		}
+	}
+	return Task{}, false
+}
+
+func (m *taskManager) get(id string) (Task, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	t, ok := m.tasks[id]
+	if !ok {
+		return Task{}, false
+	}
+	return t.snapshotLocked(), true
+}
+
+func (m *taskManager) list() []Task {
+	m.mu.RLock()
+	out := make([]Task, 0, len(m.tasks))
+	for _, t := range m.tasks {
+		out = append(out, t.snapshotLocked())
 	}
 	m.mu.RUnlock()
 	// Go map iteration order is random; always sort by the monotonic creation
@@ -74,8 +160,39 @@ func (m *taskManager) list() []*Task {
 	return out
 }
 
-func (m *taskManager) update(t *Task, status string, progress, current, total int, message string) {
+func (m *taskManager) remove(id string) {
 	m.mu.Lock()
+	delete(m.tasks, id)
+	m.mu.Unlock()
+}
+
+// cancelTask cancels a queued/running job and records the terminal state in the
+// same critical section, so a worker cannot slip a "queued" update in between.
+func (m *taskManager) cancelTask(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.tasks[id]
+	if !ok || isTerminalStatus(t.Status) || (t.Status != "running" && t.Status != "queued") {
+		return false
+	}
+	if t.cancel != nil {
+		t.cancel()
+	}
+	t.Status = "canceled"
+	t.Message = "已取消"
+	t.UpdatedAt = time.Now().Format(time.RFC3339)
+	return true
+}
+
+// update moves a task to a new state. A task that already reached a terminal
+// state is frozen: a late worker must not resurrect a canceled task, and a
+// cancel racing the final update must not be overwritten by "done".
+func (m *taskManager) update(t *Task, status string, progress, current, total int, message string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if prev := t.Status; isTerminalStatus(prev) && status != prev {
+		return false
+	}
 	t.Status = status
 	t.Progress = progress
 	t.Current = current
@@ -84,7 +201,62 @@ func (m *taskManager) update(t *Task, status string, progress, current, total in
 		t.Message = message
 	}
 	t.UpdatedAt = time.Now().Format(time.RFC3339)
+	return true
+}
+
+// failTask records an error and moves to the error state in one critical
+// section, refusing if the task was already canceled/finished. This keeps a
+// cancel that raced the failure from being overwritten by a late error.
+func (m *taskManager) failTask(t *Task, msg, message string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if isTerminalStatus(t.Status) {
+		return false
+	}
+	t.Error = msg
+	t.Status = "error"
+	t.Message = message
+	t.UpdatedAt = time.Now().Format(time.RFC3339)
+	return true
+}
+
+// finish stores the downloadable artifacts under the same lock that guards the
+// snapshot, so a download can never observe a half-written result.
+func (m *taskManager) finish(t *Task, fileName string, content []byte, txtName string, txtData []byte, d *taskDetail) {
+	m.mu.Lock()
+	t.fileName, t.content = fileName, content
+	t.txtName, t.txtData = txtName, txtData
+	t.detail = d
+	t.HasTxt = len(txtData) > 0
+	t.TxtName = txtName
+	t.HasDetail = d != nil
 	m.mu.Unlock()
+}
+
+func (m *taskManager) download(id string, wantTxt bool) ([]byte, string, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	t, ok := m.tasks[id]
+	if !ok || t.Status != "done" {
+		return nil, "", false
+	}
+	if wantTxt {
+		if len(t.txtData) == 0 {
+			return nil, "", false
+		}
+		return t.txtData, t.txtName, true
+	}
+	return t.content, t.fileName, true
+}
+
+func (m *taskManager) detailOf(id string) (Task, *taskDetail, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	t, ok := m.tasks[id]
+	if !ok {
+		return Task{}, nil, false
+	}
+	return t.snapshotLocked(), t.detail, true
 }
 
 // ---------- HTTP handlers ----------
@@ -110,23 +282,63 @@ func (s *Server) handleTaskCancel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "task not found")
 		return
 	}
-	if t.cancel != nil && (t.Status == "running" || t.Status == "queued") {
-		t.cancel()
-		s.tasks.update(t, "canceled", t.Progress, t.Current, t.Total, "已取消")
+	if s.tasks.cancelTask(id) {
+		s.logf("warn", "用户取消任务：%s", t.Title)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) handleTaskDownload(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	t, ok := s.tasks.get(id)
-	if !ok || t.Status != "done" {
-		writeError(w, http.StatusNotFound, "result not ready")
+	wantTxt := r.URL.Query().Get("fmt") == "txt"
+	// ?fmt=txt serves the plain magnet list (one link per line) that some users
+	// prefer for bulk offline download; the default stays the Excel workbook.
+	data, name, ok := s.tasks.download(id, wantTxt)
+	if !ok {
+		msg := "result not ready"
+		if wantTxt {
+			msg = "txt result not available"
+		}
+		writeError(w, http.StatusNotFound, msg)
 		return
 	}
-	w.Header().Set("Content-Type", "application/vnd.ms-excel; charset=utf-8")
-	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+urlPathEscape(t.fileName))
-	w.Write(t.content)
+	if wantTxt {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	} else {
+		w.Header().Set("Content-Type", "application/vnd.ms-excel; charset=utf-8")
+	}
+	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+urlPathEscape(name))
+	w.Write(data)
+}
+
+func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	t, ok := s.tasks.get(id)
+	if !ok {
+		writeError(w, http.StatusNotFound, "task not found")
+		return
+	}
+	if t.Status == "running" || t.Status == "queued" {
+		writeError(w, http.StatusConflict, "任务仍在执行，请先取消后再删除")
+		return
+	}
+	s.tasks.remove(id)
+	s.logf("info", "删除任务：%s", t.Title)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
+	t, detail, ok := s.tasks.detailOf(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "task not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":     t.ID,
+		"title":  t.Title,
+		"status": t.Status,
+		"detail": detail,
+	})
 }
 
 // Create a task. Body: {type:"list-magnets"|"list-all"|"export-all", params:{...}, title:"..."}
@@ -150,19 +362,47 @@ func (s *Server) handleTaskCreate(w http.ResponseWriter, r *http.Request) {
 		req.Title = "导出任务"
 	}
 
+	// A retried POST (lost response, double click) must not start a second crawl
+	// of the same thing: return the already queued/running task instead.
+	key := taskRequestKey(req.Type, req.Params)
+	if existing, ok := s.tasks.findActive(key); ok {
+		writeJSON(w, http.StatusOK, existing)
+		return
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	t := &Task{
 		Type: req.Type, Title: req.Title, Status: "queued",
-		Progress: 0, Message: "排队中…", cancel: cancel,
+		Progress: 0, Message: "排队中…", cancel: cancel, key: key,
 	}
-	s.tasks.add(t)
+	snapshot := s.tasks.add(t)
+	s.logf("info", "创建任务 %s：%s", t.Type, t.Title)
 
 	go func() {
 		defer cancel()
 		s.runTask(ctx, t, req.Params)
 	}()
 
-	writeJSON(w, http.StatusOK, t)
+	writeJSON(w, http.StatusOK, snapshot)
+}
+
+// taskRequestKey builds a stable identity for "the same export request" so a
+// client retry can be matched to the task it already created.
+func taskRequestKey(taskType string, params map[string]string) string {
+	keys := make([]string, 0, len(params))
+	for k := range params {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString(taskType)
+	for _, k := range keys {
+		b.WriteString("\x00")
+		b.WriteString(k)
+		b.WriteString("=")
+		b.WriteString(params[k])
+	}
+	return b.String()
 }
 
 func (s *Server) runTask(ctx context.Context, t *Task, p map[string]string) {
@@ -173,8 +413,10 @@ func (s *Server) runTask(ctx context.Context, t *Task, p map[string]string) {
 	defer s.batchMu.Unlock()
 	if ctx.Err() != nil {
 		s.tasks.update(t, "canceled", 0, 0, 0, "已取消")
+		s.logf("warn", "任务已取消（排队中）：%s", t.Title)
 		return
 	}
+	s.logf("info", "开始执行：%s", t.Title)
 	switch t.Type {
 	case "list-magnets":
 		s.runListMagnetsTask(ctx, t, p)
@@ -183,8 +425,7 @@ func (s *Server) runTask(ctx context.Context, t *Task, p map[string]string) {
 	case "export-all":
 		s.runExportAllTask(ctx, t, p)
 	default:
-		s.tasks.update(t, "error", 0, 0, 0, "")
-		t.Error = "unknown task type: " + t.Type
+		s.tasks.failTask(t, "unknown task type: "+t.Type, "")
 	}
 }
 
@@ -192,30 +433,32 @@ func (s *Server) runListMagnetsTask(ctx context.Context, t *Task, p map[string]s
 	s.tasks.update(t, "running", 2, 0, 0, "正在收集清单影片…")
 	// Collect all movies in the list first (reuse recursive collector).
 	items, _, err := s.exportCollectAll(ctx, "list-movies", map[string]string{
-		"id": p["id"], "kind": "list", "delay_ms": p["delay_ms"],
+		"id": p["id"], "kind": "list",
+		"delay_min_ms": p["delay_min_ms"], "delay_max_ms": p["delay_max_ms"], "delay_ms": p["delay_ms"],
 	})
 	if err != nil {
-		t.Error = err.Error()
-		s.tasks.update(t, "error", 0, 0, 0, "收集失败")
+		s.tasks.failTask(t, err.Error(), "收集失败")
+		s.logf("error", "清单收集失败（%s）：%v", p["id"], err)
 		return
 	}
 	if len(items) == 0 {
-		t.Error = "清单没有影片"
-		s.tasks.update(t, "error", 0, 0, 0, "清单为空")
+		s.tasks.failTask(t, "清单没有影片", "清单为空")
+		s.logf("warn", "清单 %s 没有影片", p["id"])
 		return
 	}
+	s.logf("info", "清单 %s 共 %d 部影片，开始抓取磁力", p["id"], len(items))
 
 	s.tasks.update(t, "running", 5, 0, len(items), "开始抓取磁力…")
-	delayMs, _ := strconv.Atoi(p["delay_ms"])
-	if delayMs <= 0 {
-		delayMs = 5000
-	}
-	rows, stats := s.runMagnetsExport(ctx, items, time.Duration(delayMs)*time.Millisecond,
+	delayMin, delayMax := resolveDelayRange(p)
+	rows, stats := s.runMagnetsExport(ctx, items, delayMin, delayMax,
 		func(done, total int) {
 			if ctx.Err() != nil { return }
 			pct := 5 + int(float64(done)/float64(total)*94)
 			if pct > 99 { pct = 99 }
 			s.tasks.update(t, "running", pct, done, total, fmt.Sprintf("已处理 %d/%d 部", done, total))
+			if done%10 == 0 || done == total {
+				s.logf("info", "磁力进度 %d/%d", done, total)
+			}
 		})
 	if ctx.Err() != nil {
 		s.tasks.update(t, "canceled", t.Progress, t.Current, t.Total, "已取消")
@@ -234,48 +477,92 @@ func (s *Server) runListMagnetsTask(ctx context.Context, t *Task, p map[string]s
 		})
 	}
 	fileName := "javdb-清单磁力-" + safeTaskName(p["title"]) + ".xls"
-	t.fileName = fileName
-	t.content = buildTaskWorkbook([]taskSheet{{Name: "磁力导出", Rows: rowsOut}})
+	content := buildTaskWorkbook([]taskSheet{{Name: "磁力导出", Rows: rowsOut}})
+
+	// A plain magnet list (one link per line, deduplicated) so the whole set can
+	// be pasted into a netdisk offline-download box in one go.
+	links := make([]string, 0, len(rows))
+	seen := map[string]bool{}
+	addLink := func(link string) {
+		link = strings.TrimSpace(link)
+		if link == "" || seen[link] {
+			return
+		}
+		seen[link] = true
+		links = append(links, link)
+	}
+	for _, r := range rows {
+		addLink(r.MaxLink)
+		addLink(r.SubLink)
+		addLink(r.LtxLink)
+	}
+	var txtName string
+	var txtData []byte
+	if len(links) > 0 {
+		txtData = []byte(strings.Join(links, "\n") + "\n")
+		txtName = "javdb-清单磁力-" + safeTaskName(p["title"]) + ".txt"
+	}
+
+	// Detail view: what was actually picked per movie, for eyeballing a run
+	// before downloading the workbook.
+	detailRows := make([][]string, 0, len(rows))
+	for _, r := range rows {
+		detailRows = append(detailRows, []string{
+			r.Number, r.Title, strconv.Itoa(r.MagnetCount), r.MaxSize, r.MaxLink, r.SubLink, r.LtxLink, r.Status,
+		})
+	}
+	detail := &taskDetail{
+		Columns: []string{"番号", "标题", "磁力数", "最大-大小", "最大-链接", "中字-链接", "LTX-链接", "状态"},
+		Rows:    detailRows,
+	}
+	s.tasks.finish(t, fileName, content, txtName, txtData, detail)
+
 	s.tasks.update(t, "done", 100, stats.Total, stats.Total,
 		fmt.Sprintf("完成：%d/%d 成功 · 中字 %d · LTX %d", stats.Success, stats.Total, stats.WithSub, stats.WithLtx))
+	s.logf("info", "任务完成：%s · 成功 %d/%d · 中字 %d · LTX %d", t.Title, stats.Success, stats.Total, stats.WithSub, stats.WithLtx)
 }
 
 func (s *Server) runListAllTask(ctx context.Context, t *Task, p map[string]string) {
 	s.tasks.update(t, "running", 5, 0, 0, "正在收集清单全部影片…")
-	items, pages, err := s.exportCollectAll(ctx, "list-movies", map[string]string{"id": p["id"], "kind": "list", "delay_ms": p["delay_ms"]})
+	items, pages, err := s.exportCollectAll(ctx, "list-movies", map[string]string{
+		"id": p["id"], "kind": "list",
+		"delay_min_ms": p["delay_min_ms"], "delay_max_ms": p["delay_max_ms"], "delay_ms": p["delay_ms"],
+	})
 	if err != nil {
-		t.Error = err.Error()
-		s.tasks.update(t, "error", 0, 0, 0, "收集失败")
+		s.tasks.failTask(t, err.Error(), "收集失败")
 		return
 	}
 	rowsOut, err := taskRowsFromItems(items, true)
 	if err != nil {
-		t.Error = err.Error()
-		s.tasks.update(t, "error", 0, 0, 0, "生成数据失败")
+		s.tasks.failTask(t, err.Error(), "生成数据失败")
 		return
 	}
-	t.fileName = "javdb-清单全部-" + safeTaskName(p["title"]) + ".xls"
-	t.content = buildTaskWorkbook(chunkTaskRows(rowsOut, 60000, "影片"))
+	s.tasks.finish(t, "javdb-清单全部-"+safeTaskName(p["title"])+".xls",
+		buildTaskWorkbook(chunkTaskRows(rowsOut, 60000, "影片")), "", nil,
+		itemDetailPreview(items))
 	s.tasks.update(t, "done", 100, len(items), len(items), fmt.Sprintf("完成：%d 部影片（%d 页）", len(items), pages))
+	s.logf("info", "任务完成：%s · %d 部影片（%d 页）", t.Title, len(items), pages)
 }
 
 func (s *Server) runExportAllTask(ctx context.Context, t *Task, p map[string]string) {
 	s.tasks.update(t, "running", 5, 0, 0, "正在递归收集全部结果…")
 	items, pages, err := s.exportCollectAll(ctx, p["source"], p)
 	if err != nil {
-		t.Error = err.Error()
-		s.tasks.update(t, "error", 0, 0, 0, "收集失败")
+		s.tasks.failTask(t, err.Error(), "收集失败")
+		s.logf("error", "递归收集失败（%s）：%v", p["source"], err)
 		return
 	}
 	rowsOut, err := taskRowsFromItems(items, p["is_movie"] != "false")
 	if err != nil {
-		t.Error = err.Error()
-		s.tasks.update(t, "error", 0, 0, 0, "生成数据失败")
+		s.tasks.failTask(t, err.Error(), "生成数据失败")
+		s.logf("error", "生成数据失败：%v", err)
 		return
 	}
-	t.fileName = "javdb-全部-" + safeTaskName(p["title"]) + ".xls"
-	t.content = buildTaskWorkbook(chunkTaskRows(rowsOut, 60000, "数据"))
+	s.tasks.finish(t, "javdb-全部-"+safeTaskName(p["title"])+".xls",
+		buildTaskWorkbook(chunkTaskRows(rowsOut, 60000, "数据")), "", nil,
+		itemDetailPreview(items))
 	s.tasks.update(t, "done", 100, len(items), len(items), fmt.Sprintf("完成：%d 条（%d 页）", len(items), pages))
+	s.logf("info", "任务完成：%s · %d 条（%d 页）", t.Title, len(items), pages)
 }
 
 // ---------- Workbook helpers (server-side, for downloadable task results) ----------
@@ -391,6 +678,37 @@ func xmlEscape(s string) string {
 
 func safeTaskName(s string) string {
 	return strings.NewReplacer("\\", "_", "/", "_", ":", "_", "*", "_", "?", "_", "\"", "_", "<", "_", ">", "_", "|", "_", " ", "_").Replace(s)
+}
+
+// taskDetailMaxRows caps the inspectable preview so a huge export cannot bloat
+// the in-memory task list.
+const taskDetailMaxRows = 300
+
+// itemDetailPreview turns collected items into a bounded table for the task
+// detail panel. It is a preview, not a second copy of the export.
+func itemDetailPreview(items []map[string]any) *taskDetail {
+	rows := make([][]string, 0, len(items))
+	for i, it := range items {
+		if i >= taskDetailMaxRows {
+			break
+		}
+		rows = append(rows, []string{
+			exportToStr(it["id"]),
+			exportToStr(it["title"]),
+			exportToStr(it["number"]),
+			exportToStr(it["release_date"]),
+		})
+	}
+	d := &taskDetail{
+		Columns: []string{"ID", "名称", "番号", "发行日期"},
+		Rows:    rows,
+	}
+	if len(items) > len(rows) {
+		d.Note = fmt.Sprintf("共 %d 条，仅显示前 %d 条；完整数据请下载 Excel", len(items), len(rows))
+	} else {
+		d.Note = fmt.Sprintf("共 %d 条", len(items))
+	}
+	return d
 }
 
 // urlPathEscape performs minimal RFC3986 escaping for the Content-Disposition filename.

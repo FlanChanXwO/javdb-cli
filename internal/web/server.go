@@ -32,10 +32,21 @@ type Server struct {
 	client  *session.Client
 	options *session.Options
 	tasks   *taskManager
+	logs    *logBuffer
 	handler http.Handler
 	// batchMu ensures only one batch/export task talks to JavDB at a time, so
 	// concurrent user actions can never turn into high-frequency scraping.
 	batchMu sync.Mutex
+	// authMu serializes account-store mutations: auth.json is a read-modify-write
+	// snapshot, so overlapping requests could otherwise drop each other's changes.
+	authMu sync.Mutex
+	// upstreamMu/lastUpstream pace interactive requests so a burst of clicks
+	// cannot outrun the documented human-like cadence.
+	upstreamMu   sync.Mutex
+	lastUpstream time.Time
+	// listenHost is the host part of --addr, used by the Host allow-list so a
+	// deliberately non-loopback bind keeps working while DNS rebinding does not.
+	listenHost string
 }
 
 // New builds a Server. The client is created through the CLI session so the web
@@ -45,18 +56,18 @@ func New(client *session.Client, options *session.Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{client: client, options: options, tasks: newTaskManager()}
+	s := &Server{client: client, options: options, tasks: newTaskManager(), logs: newLogBuffer(500)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/options", s.handleOptions)
-	mux.HandleFunc("GET /api/search", s.handleSearch)
-	mux.HandleFunc("GET /api/detail", s.handleDetail)
-	mux.HandleFunc("GET /api/magnets", s.handleMagnets)
-	mux.HandleFunc("GET /api/comments", s.handleComments)
-	mux.HandleFunc("GET /api/assets", s.handleAssets)
-	mux.HandleFunc("GET /api/related-lists", s.handleRelatedLists)
-	mux.HandleFunc("GET /api/list-info", s.handleListInfo)
-	mux.HandleFunc("GET /api/list-movies", s.handleListMovies)
+	mux.HandleFunc("GET /api/search", s.paced(s.handleSearch))
+	mux.HandleFunc("GET /api/detail", s.paced(s.handleDetail))
+	mux.HandleFunc("GET /api/magnets", s.paced(s.handleMagnets))
+	mux.HandleFunc("GET /api/comments", s.paced(s.handleComments))
+	mux.HandleFunc("GET /api/assets", s.paced(s.handleAssets))
+	mux.HandleFunc("GET /api/related-lists", s.paced(s.handleRelatedLists))
+	mux.HandleFunc("GET /api/list-info", s.paced(s.handleListInfo))
+	mux.HandleFunc("GET /api/list-movies", s.paced(s.handleListMovies))
 	mux.HandleFunc("GET /api/auth/accounts", s.handleAuthAccounts)
 	mux.HandleFunc("POST /api/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("POST /api/auth/use", s.handleAuthUse)
@@ -64,13 +75,13 @@ func New(client *session.Client, options *session.Options) (*Server, error) {
 	mux.HandleFunc("GET /api/auth/check", s.handleAuthCheck)
 	mux.HandleFunc("GET /api/config", s.handleConfigGet)
 	mux.HandleFunc("POST /api/config", s.handleConfigSet)
-	mux.HandleFunc("GET /api/browse", s.handleBrowse)
-	mux.HandleFunc("GET /api/tags", s.handleTags)
-	mux.HandleFunc("GET /api/entity", s.handleEntity)
-	mux.HandleFunc("GET /api/rankings", s.handleRankings)
-	mux.HandleFunc("GET /api/top250", s.handleTop250)
-	mux.HandleFunc("GET /api/my-lists", s.handleMyLists)
-	mux.HandleFunc("GET /api/user", s.handleUserList)
+	mux.HandleFunc("GET /api/browse", s.paced(s.handleBrowse))
+	mux.HandleFunc("GET /api/tags", s.paced(s.handleTags))
+	mux.HandleFunc("GET /api/entity", s.paced(s.handleEntity))
+	mux.HandleFunc("GET /api/rankings", s.paced(s.handleRankings))
+	mux.HandleFunc("GET /api/top250", s.paced(s.handleTop250))
+	mux.HandleFunc("GET /api/my-lists", s.paced(s.handleMyLists))
+	mux.HandleFunc("GET /api/user", s.paced(s.handleUserList))
 	mux.HandleFunc("POST /api/mark", s.handleMark)
 	mux.HandleFunc("POST /api/unmark", s.handleUnmark)
 	mux.HandleFunc("POST /api/export-all", s.handleExportAll)
@@ -80,6 +91,10 @@ func New(client *session.Client, options *session.Options) (*Server, error) {
 	mux.HandleFunc("GET /api/tasks/{id}", s.handleTaskGet)
 	mux.HandleFunc("POST /api/tasks/{id}/cancel", s.handleTaskCancel)
 	mux.HandleFunc("GET /api/tasks/{id}/download", s.handleTaskDownload)
+	mux.HandleFunc("POST /api/tasks/{id}/delete", s.handleTaskDelete)
+	mux.HandleFunc("GET /api/tasks/{id}/detail", s.handleTaskDetail)
+	mux.HandleFunc("GET /api/logs", s.handleLogsRecent)
+	mux.HandleFunc("GET /api/logs/stream", s.handleLogStream)
 	mux.HandleFunc("GET /api/image", s.handleImage)
 	// Static assets must not be cached: the UI is embedded in the binary and
 	// changes on every rebuild, while browsers would otherwise keep stale JS.
@@ -102,7 +117,8 @@ func New(client *session.Client, options *session.Options) (*Server, error) {
 		}
 		fileServer.ServeHTTP(w, r)
 	})))
-	s.handler = recoverMiddleware(mux)
+	s.handler = recoverMiddleware(s.guard(mux))
+	s.logf("info", "本地 Web 服务已就绪，等待请求")
 	return s, nil
 }
 
@@ -112,6 +128,9 @@ func (s *Server) Handler() http.Handler { return s.handler }
 // Run starts the HTTP server on addr until ctx is cancelled. Graceful shutdown
 // uses a 5s timeout so in-flight API calls to JavDB can finish.
 func (s *Server) Run(ctx context.Context, addr string) error {
+	// Remember the explicitly configured host so the guard allows a non-loopback
+	// bind while still rejecting DNS-rebinding Host headers.
+	s.listenHost = hostOnly(addr)
 	httpServer := &http.Server{
 		Addr:              addr,
 		Handler:           s.handler,
@@ -196,6 +215,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.client.Search(r.Context(), q, opt)
 	if err != nil {
+		s.logf("error", "搜索「%s」失败：%v", q, err)
 		writeAPIError(w, err)
 		return
 	}
@@ -204,6 +224,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if opt.Type == "" || opt.Type == "movie" {
 		items = res.Movies()
 	}
+	s.logf("info", "搜索「%s」第 %d 页 → %d 条", q, normalizedPage(page), len(items))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"keyword": q,
 		"key":     key,

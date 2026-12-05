@@ -1,6 +1,8 @@
 package web
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -19,6 +21,18 @@ import (
 
 var imageProxyClient = &http.Client{
 	Timeout: 20 * time.Second,
+	// Re-check every redirect hop against the allow-list. Without this an
+	// allowlisted host could redirect the proxy to a disallowed or internal
+	// address and the follow-up request would be made on its behalf.
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("too many redirects")
+		}
+		if !imageHostAllowed(req.URL.String()) {
+			return fmt.Errorf("redirect to disallowed host %q", req.URL.Hostname())
+		}
+		return nil
+	},
 }
 
 // Only JavDB's image hosts are allowed, to avoid turning this into an open
@@ -43,6 +57,41 @@ var (
 	imageCacheMu sync.RWMutex
 	imageCache   = map[string]*cachedImage{}
 )
+
+// imageCacheMaxEntries bounds the in-memory image cache. Browsing a large
+// library touches hundreds of distinct URLs, so without a cap the process would
+// keep every decoded image until it runs out of memory.
+const imageCacheMaxEntries = 400
+
+func imageCacheGet(key string) (*cachedImage, bool) {
+	imageCacheMu.RLock()
+	img, ok := imageCache[key]
+	imageCacheMu.RUnlock()
+	if !ok || time.Since(img.at) >= time.Hour {
+		return nil, false
+	}
+	return img, true
+}
+
+func imageCachePut(key string, img *cachedImage) {
+	imageCacheMu.Lock()
+	if _, exists := imageCache[key]; !exists && len(imageCache) >= imageCacheMaxEntries {
+		// Evict the least recently fetched entry; exact LRU is unnecessary for
+		// immutable covers.
+		var oldestKey string
+		var oldest time.Time
+		for k, v := range imageCache {
+			if oldestKey == "" || v.at.Before(oldest) {
+				oldestKey, oldest = k, v.at
+			}
+		}
+		if oldestKey != "" {
+			delete(imageCache, oldestKey)
+		}
+	}
+	imageCache[key] = img
+	imageCacheMu.Unlock()
+}
 
 func imageHostAllowed(rawurl string) bool {
 	u, err := url.Parse(rawurl)
@@ -109,10 +158,7 @@ func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Serve from the in-memory cache when possible (images are immutable).
-	imageCacheMu.RLock()
-	cached, ok := imageCache[target]
-	imageCacheMu.RUnlock()
-	if ok && time.Since(cached.at) < 24*time.Hour {
+	if cached, ok := imageCacheGet(target); ok {
 		w.Header().Set("Content-Type", cached.contentType)
 		// Short browser cache: if decoding logic changes, stale broken images
 		// won't linger for a full day. The in-memory cache still saves upstream hits.
@@ -150,9 +196,7 @@ func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	imageCacheMu.Lock()
-	imageCache[target] = &cachedImage{data: data, contentType: ct, at: time.Now()}
-	imageCacheMu.Unlock()
+	imageCachePut(target, &cachedImage{data: data, contentType: ct, at: time.Now()})
 
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "public, max-age=3600")

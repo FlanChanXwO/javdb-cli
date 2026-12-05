@@ -195,6 +195,10 @@ func (s *Server) handleExportAll(w http.ResponseWriter, r *http.Request) {
 	if req.Params == nil {
 		req.Params = map[string]string{}
 	}
+	// Take the same batch lock as background tasks: a synchronous export must
+	// never run concurrently with a queued job or another direct export.
+	s.batchMu.Lock()
+	defer s.batchMu.Unlock()
 	items, pages, err := s.exportCollectAll(r.Context(), req.Source, req.Params)
 	if err != nil {
 		writeAPIError(w, err)
@@ -310,12 +314,9 @@ func (s *Server) exportCollectAll(ctx context.Context, source string, p map[stri
 	all := make([]map[string]any, 0)
 	seen := map[string]bool{}
 	pages := 0
-	// Caller may tune the delay, but waitOrDone clamps it up to
+	// Caller may tune the delay window, but waitOrDone clamps both bounds up to
 	// minRequestInterval so the safe floor can never be bypassed.
-	delay := time.Duration(0)
-	if v, _ := strconv.Atoi(p["delay_ms"]); v > 0 {
-		delay = time.Duration(v) * time.Millisecond
-	}
+	delayMin, delayMax := resolveDelayRange(p)
 	// The upstream caps every page at 50 items regardless of the requested
 	// limit, so we cannot stop based on len(items) < exportPageSize. Instead we
 	// keep paging until a page yields no new (unseen) items, with a hard cap.
@@ -323,18 +324,25 @@ func (s *Server) exportCollectAll(ctx context.Context, source string, p map[stri
 	for page := 1; page <= exportMaxPages; page++ {
 		// Pace page requests like a human flipping through pages.
 		if page > 1 {
-			waitOrDone(ctx, delay)
+			if err := waitOrDone(ctx, delayMin, delayMax); err != nil {
+				return nil, pages, err
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, pages, err
 		}
 		items, err := s.exportCollectPage(ctx, source, p, page, exportPageSize)
 		if err != nil {
+			// Never hand back a partial set as if it were complete: the caller
+			// turns an error into a failed task, so the user is not misled.
 			if len(all) > 0 {
-				break
+				return nil, pages, fmt.Errorf("第 %d 页获取失败（已收集 %d 条）: %w", page, len(all), err)
 			}
-			return nil, 0, err
+			return nil, pages, err
 		}
 		pages++
 		if len(items) == 0 {
-			break
+			return all, pages, nil
 		}
 		newCount := 0
 		for _, it := range items {
@@ -350,20 +358,21 @@ func (s *Server) exportCollectAll(ctx context.Context, source string, p map[stri
 		}
 		// These sources return their complete data in a single response.
 		if source == "user" || source == "rankings" {
-			break
+			return all, pages, nil
 		}
 		// A page with no new items means we have reached the end (or upstream
 		// started repeating the last page). Two consecutive such pages is safe.
 		if newCount == 0 {
 			stalePages++
 			if stalePages >= 2 {
-				break
+				return all, pages, nil
 			}
 		} else {
 			stalePages = 0
 		}
 	}
-	return all, pages, nil
+	// Hitting the page cap means the collection is provably incomplete.
+	return nil, pages, fmt.Errorf("已达到页数上限 %d，导出可能不完整，请缩小范围后重试", exportMaxPages)
 }
 
 // ---------- Magnet export ----------
@@ -392,20 +401,76 @@ type magnetExportRow struct {
 // batch exports. It is intentionally conservative to look like a normal human
 // browsing session and avoid triggering anti-scraping protections. Front-end
 // values are clamped up to this value and never down.
-const minRequestInterval = 5 * time.Second
+const minRequestInterval = 4 * time.Second
 
-// waitOrDone sleeps for at least the safe minimum interval, plus a small
-// random jitter, but returns early if ctx is canceled.
-func waitOrDone(ctx context.Context, d time.Duration) {
-	if d < minRequestInterval {
-		d = minRequestInterval
+// maxRequestInterval bounds user input. Without it a huge millisecond value
+// could overflow duration arithmetic (and stall a task for years).
+const maxRequestInterval = 10 * time.Minute
+
+// parseDelayMs reads a millisecond delay from task params. Missing, malformed
+// or non-positive values collapse to zero so the caller can apply defaults.
+func parseDelayMs(raw string) time.Duration {
+	v, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || v <= 0 {
+		return 0
 	}
-	// Jitter of up to 40% avoids a perfectly regular, machine-like cadence.
-	jitter := time.Duration(rand.Int63n(int64(d * 40 / 100)))
-	d += jitter
+	return time.Duration(v) * time.Millisecond
+}
+
+// resolveDelayRange turns the user-supplied window into a safe [min,max] pair.
+// delay_ms stays supported as a fallback for older clients that only send one
+// value. Both bounds are clamped into [minRequestInterval, maxRequestInterval],
+// and a max below the min collapses to min, so no caller can talk the server
+// into going faster than the floor (or slower than a sane ceiling).
+func resolveDelayRange(p map[string]string) (time.Duration, time.Duration) {
+	minDelay := parseDelayMs(p["delay_min_ms"])
+	if minDelay == 0 {
+		minDelay = parseDelayMs(p["delay_ms"])
+	}
+	maxDelay := parseDelayMs(p["delay_max_ms"])
+	if minDelay < minRequestInterval {
+		minDelay = minRequestInterval
+	}
+	if maxDelay < minDelay {
+		maxDelay = minDelay
+	}
+	if minDelay > maxRequestInterval {
+		minDelay = maxRequestInterval
+	}
+	if maxDelay > maxRequestInterval {
+		maxDelay = maxRequestInterval
+	}
+	if maxDelay < minDelay {
+		maxDelay = minDelay
+	}
+	return minDelay, maxDelay
+}
+
+// randomDelay picks a uniformly random gap inside [minD,maxD], with the lower
+// bound always raised to the pacing floor. Kept separate from the sleep so the
+// distribution can be tested without real waiting.
+func randomDelay(minD, maxD time.Duration) time.Duration {
+	if minD < minRequestInterval {
+		minD = minRequestInterval
+	}
+	if maxD < minD {
+		maxD = minD
+	}
+	if spread := maxD - minD; spread > 0 {
+		return minD + time.Duration(rand.Int63n(int64(spread)+1))
+	}
+	return minD
+}
+
+// waitOrDone sleeps a random gap inside the window and returns early if ctx is
+// canceled. The returned error lets the collector stop immediately instead of
+// firing one more upstream request after a cancel.
+func waitOrDone(ctx context.Context, minD, maxD time.Duration) error {
 	select {
-	case <-time.After(d):
+	case <-time.After(randomDelay(minD, maxD)):
+		return nil
 	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -420,7 +485,7 @@ type MagnetExportStats struct {
 // runMagnetsExport fetches magnets for each movie and applies the classification
 // rules. progress(done, total) is called after each movie so async tasks can
 // report a live progress bar.
-func (s *Server) runMagnetsExport(ctx context.Context, movies []map[string]any, delay time.Duration, progress func(done, total int)) ([]magnetExportRow, MagnetExportStats) {
+func (s *Server) runMagnetsExport(ctx context.Context, movies []map[string]any, delayMin, delayMax time.Duration, progress func(done, total int)) ([]magnetExportRow, MagnetExportStats) {
 	rows := make([]magnetExportRow, 0, len(movies))
 	total := len(movies)
 	for idx, movie := range movies {
@@ -441,24 +506,34 @@ func (s *Server) runMagnetsExport(ctx context.Context, movies []map[string]any, 
 			continue
 		}
 
+		// Pace before every upstream magnet request, including the first one and
+		// every retry. The list pages already consumed the window, so this keeps
+		// the gap between the last page and the first magnet request honest.
+		if err := waitOrDone(ctx, delayMin, delayMax); err != nil {
+			return rows, MagnetExportStats{Total: len(rows)}
+		}
+
 		var magnets []map[string]any
 		var err error
 		for attempt := 0; attempt < 3; attempt++ {
+			if attempt > 0 {
+				// A retry is still an upstream request: it must observe the floor.
+				if waitErr := waitOrDone(ctx, delayMin, delayMax); waitErr != nil {
+					return rows, MagnetExportStats{Total: len(rows)}
+				}
+			}
 			magnets, err = s.client.MovieMagnets(ctx, id)
 			if err == nil {
 				break
 			}
-			select {
-			case <-time.After(time.Duration(attempt+1) * 300 * time.Millisecond):
-			case <-ctx.Done():
-				break
+			if ctx.Err() != nil {
+				return rows, MagnetExportStats{Total: len(rows)}
 			}
 		}
 		if err != nil {
 			row.Status = "error: " + err.Error()
 			rows = append(rows, row)
 			if progress != nil { progress(idx+1, total) }
-			if idx < total-1 { waitOrDone(ctx, delay) }
 			continue
 		}
 
@@ -487,7 +562,6 @@ func (s *Server) runMagnetsExport(ctx context.Context, movies []map[string]any, 
 		}
 		rows = append(rows, row)
 		if progress != nil { progress(idx+1, total) }
-		if idx < total-1 { waitOrDone(ctx, delay) }
 	}
 
 	stats := MagnetExportStats{Total: len(rows)}
@@ -514,11 +588,15 @@ func (s *Server) handleMagnetsExport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "movies is required")
 		return
 	}
-	delay := time.Duration(100) * time.Millisecond
-	if req.DelayMs > 0 {
-		delay = time.Duration(req.DelayMs) * time.Millisecond
-	}
-	rows, stats := s.runMagnetsExport(r.Context(), req.Movies, delay, nil)
+	delayMin, delayMax := resolveDelayRange(map[string]string{
+		"delay_min_ms": strconv.Itoa(req.DelayMs),
+		"delay_max_ms": strconv.Itoa(req.DelayMs),
+	})
+	// Serialize with background tasks so the safe pacing is never doubled up by
+	// two concurrent crawls.
+	s.batchMu.Lock()
+	defer s.batchMu.Unlock()
+	rows, stats := s.runMagnetsExport(r.Context(), req.Movies, delayMin, delayMax, nil)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"rows":      rows,
 		"total":     stats.Total,

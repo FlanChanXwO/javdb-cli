@@ -224,10 +224,11 @@ What the Web UI adds on top of the CLI:
   - recursive "export all" with de-duplicated, merged Excel sheets;
   - per-list full movie export;
   - per-list magnet export applying the largest / Chinese-subtitle / LTX rules.
-- **Tunable request pacing with a hard safety floor.** The request interval is
-  adjustable in the Tasks page but is clamped server-side to a minimum
-  (default 5 s, plus jitter), and batch tasks run strictly one at a time. This
-  keeps automated activity close to normal human browsing.
+- **Tunable request pacing with a hard safety floor.** The request window is
+  adjustable in the Tasks page (a random delay between the lower and upper
+  bound) but is clamped server-side to a minimum of 4 s, and interactive requests
+  are spaced as well. Batch tasks run strictly one at a time. This keeps
+  automated activity close to normal human browsing.
 
 ### CLI
 

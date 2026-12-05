@@ -76,19 +76,24 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if name == "" { name = req.Username }
+	// Serialize the read-modify-write on auth.json: two concurrent logins or
+	// account switches must not overwrite each other's committed state.
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
 	fileStore, store, err := authstore.Open()
 	if err != nil {
 		writeAPIError(w, err)
 		return
 	}
-	store.Upsert(auth.Account{
+	account := auth.Account{
 		UserID: userID, Username: name, Password: req.Password, Token: token,
-	}, use)
+	}
+	store.Upsert(account, use)
 	if err := fileStore.Commit(store); err != nil {
 		writeAPIError(w, err)
 		return
 	}
-	if use { s.client.SetToken(token) }
+	if use { s.client.SwitchAccount(account) }
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "user_id": userID, "username": name,
 	})
@@ -99,12 +104,15 @@ func (s *Server) handleAuthUse(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request"); return
 	}
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
 	fileStore, store, err := authstore.Open()
 	if err != nil { writeAPIError(w, err); return }
 	if err := store.Use(req.UserID); err != nil { writeError(w, http.StatusNotFound, err.Error()); return }
 	if err := fileStore.Commit(store); err != nil { writeAPIError(w, err); return }
-	acc, err := store.Get(req.UserID)
-	if err == nil { s.client.SetToken(acc.Token) }
+	// Switch the whole auth state, not just the token, so an automatic re-login
+	// later refreshes this account instead of the one captured at startup.
+	if acc, err := store.Get(req.UserID); err == nil { s.client.SwitchAccount(acc) }
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -113,11 +121,17 @@ func (s *Server) handleAuthRemove(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request"); return
 	}
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
 	fileStore, store, err := authstore.Open()
 	if err != nil { writeAPIError(w, err); return }
 	if err := store.Remove(req.UserID); err != nil { writeError(w, http.StatusNotFound, err.Error()); return }
 	if err := fileStore.Commit(store); err != nil { writeAPIError(w, err); return }
-	if acc, err := store.Default(); err == nil { s.client.SetToken(acc.Token) } else { s.client.SetToken("") }
+	if acc, err := store.Default(); err == nil {
+		s.client.SwitchAccount(acc)
+	} else {
+		s.client.SwitchAccount(auth.Account{})
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -167,6 +181,9 @@ func (s *Server) handleConfigSet(w http.ResponseWriter, r *http.Request) {
 		cfg.HTTPSProxy = req.Value
 	case "auto_relogin":
 		cfg.AutoRelogin = strings.EqualFold(req.Value, "true") || req.Value == "1"
+		// Apply it to the live client too; otherwise the toggle would only take
+		// effect after a restart.
+		s.client.SetAutoRelogin(cfg.AutoRelogin)
 	default:
 		writeError(w, http.StatusBadRequest, "unsupported config key: "+req.Key); return
 	}

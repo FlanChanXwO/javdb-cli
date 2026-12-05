@@ -436,14 +436,19 @@ listen address, reuses the CLI session, saved accounts and configuration, and
 serves search, detail, lists, entities, rankings, personal library and asset
 views through one linked navigation stack.
 
-Long exports run as background tasks with progress, cancel and download:
-recursive "export all", all movies of a list, and a magnet report per list. The
-magnet report keeps the largest link and, when present, a Chinese-subtitled and
-an LTX variant.
+Long exports run as background tasks with progress, cancel, per-task delete and
+download: recursive "export all", all movies of a list, and a magnet report per
+list. The magnet report keeps the largest link and, when present, a
+Chinese-subtitled and an LTX variant, and also produces a plain TXT with one
+magnet URI per line for bulk offline download. A finished task can be inspected
+in place (which magnet was picked per movie) before downloading. A known list ID
+or list URL can be opened directly from the search page, and `?list=<id>` links
+open the same list.
 
-Every upstream request is paced by a fixed lower bound with added jitter, and
-batch tasks are serialized. The floor is enforced server-side, so a smaller
-client-supplied interval cannot bypass it.
+Every upstream request is paced: batch exports wait a random gap inside the
+user-set window with a hard 4 s floor, and interactive requests are spaced too.
+The floor is enforced server-side, so a smaller client-supplied interval cannot
+bypass it. The live log page streams server events over SSE and auto-scrolls.
 
 ## Safe automation flow
 

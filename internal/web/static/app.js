@@ -11,6 +11,11 @@
     authed: false,
     accounts: [],
     displayMode: 'wall',
+    // Generation counters: a slow response must never overwrite a newer one.
+    searchSeq: 0,
+    browseSeq: 0,
+    librarySeq: 0,
+    drawerSeq: 0,
   };
 
   const el = {};
@@ -18,33 +23,50 @@
    'authStatus','loginForm','loginUser','loginPass','loginUse','accountList','checkAuth',
    'drawer','drawerTitle','drawerBody','backBtn','overlay',
    'searchResults','discoverResults','libraryResults',
-   'browseZone','browseTag','browseYear','browseMonth','browseSort',
+   'browseZone','browseTag','browseTagSelect','browseYear','browseMonth','browseSort',
    'rankKind','rankPeriod','topYear','topZone',
    'browseControls','rankingsControls','top250Controls','libraryHint',
-   'taskList','refreshTasks','clearDoneTasks','taskDelay'
+   'autoRelogin',
+   'taskList','refreshTasks','clearDoneTasks','taskDelayMin','taskDelayMax',
+   'listId','openListBtn','logPanel','logPause','logClear'
   ].forEach(id => el[id] = $(id));
   let taskPollTimer = null;
 
-  // Request delay is user-tunable, but the server enforces a hard 5s floor.
-  // We mirror that minimum here so the UI never suggests a smaller value.
-  const DELAY_MIN_SEC = 5;
-  const DELAY_KEY = 'javdb_task_delay_sec';
-  function currentDelayMs() {
-    let v = parseInt(el.taskDelay && el.taskDelay.value, 10);
-    if (!isFinite(v) || v < DELAY_MIN_SEC) v = DELAY_MIN_SEC;
-    return String(v * 1000);
+  // Request pacing is a random window chosen by the user, but the server
+  // enforces a hard 4s floor. We mirror that minimum here so the UI never
+  // suggests a smaller value.
+  const DELAY_MIN_SEC = 4;
+  const DELAY_KEY = 'javdb_task_delay_range';
+  function delayRangeSec() {
+    let lo = parseInt(el.taskDelayMin && el.taskDelayMin.value, 10);
+    let hi = parseInt(el.taskDelayMax && el.taskDelayMax.value, 10);
+    if (!isFinite(lo) || lo < DELAY_MIN_SEC) lo = DELAY_MIN_SEC;
+    if (!isFinite(hi) || hi < lo) hi = lo;
+    return [lo, hi];
+  }
+  function currentDelayParams() {
+    const [lo, hi] = delayRangeSec();
+    return { delay_min_ms: String(lo * 1000), delay_max_ms: String(hi * 1000) };
   }
   function initDelay() {
-    if (!el.taskDelay) return;
-    let saved = parseInt(localStorage.getItem(DELAY_KEY), 10);
-    if (!isFinite(saved) || saved < DELAY_MIN_SEC) saved = DELAY_MIN_SEC;
-    el.taskDelay.value = saved;
-    el.taskDelay.addEventListener('change', () => {
-      let v = parseInt(el.taskDelay.value, 10);
-      if (!isFinite(v) || v < DELAY_MIN_SEC) v = DELAY_MIN_SEC;
-      el.taskDelay.value = v;
-      localStorage.setItem(DELAY_KEY, String(v));
-    });
+    if (!el.taskDelayMin || !el.taskDelayMax) return;
+    let lo = DELAY_MIN_SEC, hi = 8;
+    try {
+      const saved = JSON.parse(localStorage.getItem(DELAY_KEY) || 'null');
+      if (Array.isArray(saved) && saved.length === 2) { lo = parseInt(saved[0], 10); hi = parseInt(saved[1], 10); }
+    } catch (_) { /* ignore malformed storage */ }
+    if (!isFinite(lo) || lo < DELAY_MIN_SEC) lo = DELAY_MIN_SEC;
+    if (!isFinite(hi) || hi < lo) hi = lo;
+    el.taskDelayMin.value = lo;
+    el.taskDelayMax.value = hi;
+    const commit = () => {
+      const [a, b] = delayRangeSec();
+      el.taskDelayMin.value = a;
+      el.taskDelayMax.value = b;
+      localStorage.setItem(DELAY_KEY, JSON.stringify([a, b]));
+    };
+    el.taskDelayMin.addEventListener('change', commit);
+    el.taskDelayMax.addEventListener('change', commit);
   }
 
   function text(v) {
@@ -130,11 +152,12 @@
     if (view === 'rankings') activateDiscoverTab('rankings');
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + section));
-    if (view === 'discover') ensureBrowse();
+    if (view === 'discover') loadDiscoverTab(activeDiscoverTab());
     if (view === 'rankings') ensureRankings();
     if (view === 'library') loadLibrary(document.querySelector('.subtab[data-library].active')?.dataset.library || 'watched');
     if (view === 'tasks') { loadTasks(); startTaskPolling(); }
     else stopTaskPolling();
+    if (view === 'logs') startLogStream(); else stopLogStream();
   }
   $('homeBtn').addEventListener('click', () => switchView('search'));
 
@@ -142,23 +165,67 @@
   $('searchBtn').addEventListener('click', () => doSearch(1));
   el.q.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(1); });
 
-  async function doSearch(page) {
-    const q = el.q.value.trim();
-    if (!q) { toast('请输入关键词'); el.q.focus(); return; }
+  // ---------- Direct list access ----------
+  // Accepts a bare list ID or a pasted JavDB list URL, so a known playlist can
+  // be opened (and exported) without searching for it first.
+  function parseListId(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    const url = s.match(/\/(?:lists?|list)\/([A-Za-z0-9_-]+)/i);
+    if (url) return url[1];
+    s = s.split(/[?#]/)[0].replace(/\/+$/, '');
+    const tail = s.split('/').pop() || '';
+    return /^[A-Za-z0-9_-]{1,64}$/.test(tail) ? tail : '';
+  }
+  function openListById() {
+    const id = parseListId(el.listId.value);
+    if (!id) { toast('请输入有效的清单 ID 或清单链接', true); el.listId.focus(); return; }
+    el.listId.value = id;
+    openEntity('list', id, '清单 ' + id);
+  }
+  if (el.openListBtn) el.openListBtn.addEventListener('click', openListById);
+  if (el.listId) el.listId.addEventListener('keydown', e => { if (e.key === 'Enter') openListById(); });
+
+  async function doSearch(page, fixedParams) {
+    let params;
+    if (fixedParams) {
+      // Re-run the exact query that produced the visible page, so pagination
+      // and "export all" cannot drift when the user edits the filters meanwhile.
+      params = new URLSearchParams(fixedParams);
+      params.set('page', String(page));
+    } else {
+      const q = el.q.value.trim();
+      if (!q) { toast('请输入关键词'); el.q.focus(); return; }
+      params = new URLSearchParams({ q, page:String(page), limit:String(parseInt(el.limit.value,10)||30) });
+      [['type','type'],['zone','zone'],['sort','sort'],['filter','filter_by']].forEach(([ui,api]) => {
+        if (el[ui].value) params.set(api, el[ui].value);
+      });
+    }
     el.page.value = page;
-    const params = new URLSearchParams({ q, page:String(page), limit:String(parseInt(el.limit.value,10)||30) });
-    [['type','type'],['zone','zone'],['sort','sort'],['filter','filter_by']].forEach(([ui,api]) => {
-      if (el[ui].value) params.set(api, el[ui].value);
-    });
+    const seq = ++state.searchSeq;
+    const query = params.get('q') || '';
+    const exportParams = Object.fromEntries(params);
+    delete exportParams.page;
     try {
       const data = await api('/api/search?' + params);
+      if (seq !== state.searchSeq) return; // a newer search superseded this one
       state.results = data.items || [];
-      state.resultLabel = '搜索：' + q;
-      const ctx = { source:'search', isMovie: data.key === 'movies', params:{
-        q, type: el.type.value, zone: el.zone.value, sort: el.sort.value, filter_by: el.filter.value
-      }};
+      state.resultLabel = '搜索：' + query;
+      const ctx = {
+        source:'search', isMovie: data.key === 'movies',
+        itemKind: kindFromSearchKey(data.key),
+        params: exportParams,
+        pager: p => doSearch(p, exportParams),
+      };
       renderResults(el.searchResults, state.results, state.resultLabel, ctx.isMovie, page, ctx);
-    } catch (e) { toast('搜索失败：' + e.message, true); }
+    } catch (e) {
+      if (seq === state.searchSeq) toast('搜索失败：' + e.message, true);
+    }
+  }
+
+  function kindFromSearchKey(key) {
+    return ({movies:'movie', lists:'list', actors:'actor', series:'series',
+      makers:'maker', directors:'director', codes:'code'})[key] || 'movie';
   }
 
   // ---------- Generic result renderer (all views share it) ----------
@@ -185,8 +252,17 @@
     card.className = 'card result-card';
     const head = document.createElement('div');
     head.className = 'result-head';
-    head.innerHTML = '<div><h2>' + esc(label) + '</h2><p class="muted">共 ' + items.length + ' 条' +
-      (page ? ' · 第 ' + page + ' 页' : '') + '</p></div>';
+    // Built with DOM APIs instead of innerHTML: the label comes from upstream
+    // data, so it must never be interpreted as markup.
+    const headText = document.createElement('div');
+    const title = document.createElement('h2');
+    title.textContent = label;
+    const meta = document.createElement('p');
+    meta.className = 'muted';
+    meta.textContent = '共 ' + items.length + ' 条' + (page ? ' · 第 ' + page + ' 页' : '');
+    headText.appendChild(title);
+    headText.appendChild(meta);
+    head.appendChild(headText);
     const actions = document.createElement('div');
     actions.className = 'actions';
     // View mode toggle
@@ -204,8 +280,12 @@
       modeWrap.appendChild(b);
     });
     actions.appendChild(modeWrap);
-    if (page && page > 1) actions.appendChild(makeBtn('上一页', () => retryPage(page-1)));
-    if (items.length) actions.appendChild(makeBtn('下一页', () => retryPage(page+1)));
+    // Pagination belongs to the data source that produced these results: each
+    // caller supplies ctx.pager, so a drawer page never scrolls the search
+    // results underneath it. Single-shot sources opt out entirely.
+    const canPage = !(exportCtx && exportCtx.singlePage);
+    if (canPage && page && page > 1) actions.appendChild(makeBtn('上一页', () => gotoPage(exportCtx, page-1)));
+    if (canPage && items.length) actions.appendChild(makeBtn('下一页', () => gotoPage(exportCtx, page+1)));
     actions.appendChild(makeBtn('导出本页 Excel', () => exportItems(items, label, isMovie, 'excel')));
     actions.appendChild(makeBtn('导出本页 TXT', () => exportItems(items, label, isMovie, 'txt')));
     if (exportCtx && exportCtx.source) actions.appendChild(makeBtn('导出全部', () => exportAll(exportCtx, label)));
@@ -219,49 +299,94 @@
       card.appendChild(empty); slot.appendChild(card); return;
     }
 
-    if (displayMode() === 'wall') renderWall(card, items, isMovie);
-    else renderTable(card, items, isMovie);
+    if (displayMode() === 'wall') renderWall(card, items, isMovie, exportCtx);
+    else renderTable(card, items, isMovie, exportCtx);
     slot.appendChild(card);
+  }
+
+  function gotoPage(ctx, page) {
+    if (ctx && typeof ctx.pager === 'function') { ctx.pager(page); return; }
+    retryPage(page);
+  }
+
+  // Search results carry their own entity type; inferring it from fields alone
+  // opened actors/codes as movies. Prefer the type the request asked for.
+  function kindFor(item, ctx) {
+    return (ctx && ctx.itemKind) || detectKind(item);
   }
 
   // Poster wall: responsive grid of cover cards. Items without artwork (lists,
   // actors, series…) fall back to a compact text card instead of an empty 3:4 box.
-  function renderWall(card, items, isMovie) {
+  function renderWall(card, items, isMovie, ctx) {
     const grid = document.createElement('div');
     grid.className = 'poster-wall';
     items.forEach(item => {
       const name = text(item.title || item.name || item.name_zht || item.number || item.code || '');
       const number = text(item.number || item.code || '');
-      const kind = detectKind(item);
+      const kind = kindFor(item, ctx);
       const cover = coverOf(item);
       const count = item.movies_count || item.videos_count;
       const tile = document.createElement('div');
       tile.className = 'poster-tile';
+      // All text goes through textContent: upstream titles are untrusted, so
+      // building markup from them would be an XSS vector.
+      const meta = document.createElement('div');
+      meta.className = 'poster-meta';
+      if (number) {
+        const n = document.createElement('span'); n.className = 'poster-number'; n.textContent = number;
+        meta.appendChild(n);
+      }
       if (cover) {
-        const magnet = item.magnets_count ? '<span class="poster-magnet">磁力 '+esc(String(item.magnets_count))+'</span>' : '';
-        tile.innerHTML = '<div class="poster-img"><img src="'+esc(imgUrl(cover))+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.add(\'img-failed\')"><div class="poster-fallback">无封面</div></div>' +
-          '<div class="poster-info">'+
-            '<div class="poster-title" title="'+esc(name)+'">'+esc(name)+'</div>'+
-            '<div class="poster-meta">'+(number ? '<span class="poster-number">'+esc(number)+'</span>' : '')+magnet+'</div>'+
-          '</div>';
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'poster-img';
+        const img = document.createElement('img');
+        img.src = imgUrl(cover); img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => imgWrap.classList.add('img-failed'));
+        const fallback = document.createElement('div');
+        fallback.className = 'poster-fallback'; fallback.textContent = '无封面';
+        imgWrap.appendChild(img); imgWrap.appendChild(fallback);
+        tile.appendChild(imgWrap);
+
+        const info = document.createElement('div');
+        info.className = 'poster-info';
+        const title = document.createElement('div');
+        title.className = 'poster-title'; title.title = name; title.textContent = name;
+        if (item.magnets_count) {
+          const m = document.createElement('span'); m.className = 'poster-magnet';
+          m.textContent = '磁力 ' + item.magnets_count;
+          meta.appendChild(m);
+        }
+        info.appendChild(title); info.appendChild(meta);
+        tile.appendChild(info);
       } else {
         tile.classList.add('text-only');
-        tile.innerHTML = '<div class="poster-text">'+
-            '<span class="poster-kind">'+esc(kindLabel(kind))+'</span>'+
-            '<span class="poster-text-title" title="'+esc(name)+'">'+esc(name)+'</span>'+
-            '<span class="poster-meta">'+
-              (number ? '<span class="poster-number">'+esc(number)+'</span>' : '')+
-              (count ? '<span class="poster-magnet">'+esc(String(count))+' 部</span>' : '')+
-            '</span>'+
-          '</div>';
+        const textWrap = document.createElement('div');
+        textWrap.className = 'poster-text';
+        const kindTag = document.createElement('span');
+        kindTag.className = 'poster-kind'; kindTag.textContent = kindLabel(kind);
+        const title = document.createElement('span');
+        title.className = 'poster-text-title'; title.title = name; title.textContent = name;
+        if (count) {
+          const c = document.createElement('span'); c.className = 'poster-magnet';
+          c.textContent = count + ' 部';
+          meta.appendChild(c);
+        }
+        textWrap.appendChild(kindTag); textWrap.appendChild(title); textWrap.appendChild(meta);
+        tile.appendChild(textWrap);
       }
+      // Keyboard users need a real focus target, not a click-only div.
+      tile.tabIndex = 0;
+      tile.setAttribute('role', 'button');
       tile.addEventListener('click', () => openEntityFromItem(item, kind));
+      tile.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEntityFromItem(item, kind); }
+      });
       grid.appendChild(tile);
     });
     card.appendChild(grid);
   }
 
-  function renderTable(card, items, isMovie) {
+  function renderTable(card, items, isMovie, ctx) {
     const wrap = document.createElement('div');
     wrap.className = 'table-wrap';
     const table = document.createElement('table');
@@ -271,16 +396,16 @@
       const tr = document.createElement('tr');
       const name = text(item.title || item.name || item.name_zht || item.number || item.code || '');
       const number = text(item.number || item.code || '');
-      const kind = detectKind(item);
+      const kind = kindFor(item, ctx);
       const cover = coverOf(item);
       tr.innerHTML = '<td class="col-cover">' + (cover ? '<img class="thumb" src="'+esc(imgUrl(cover))+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' : '') + '</td>' +
-        '<td><a class="row-link">' + esc(name) + '</a></td>' +
+        '<td><a class="row-link" href="#">' + esc(name) + '</a></td>' +
         '<td class="col-number">' + esc(number) + '</td>' +
         '<td>' + esc(idOf(item)) + '</td>' +
         '<td>' + esc(kindLabel(kind)) + '</td>' +
         '<td>' + esc(text(item.release_date).slice(0,10)) + '</td>' +
         '<td>' + esc(String(item.magnets_count || '-')) + '</td><td></td>';
-      tr.querySelector('.row-link').addEventListener('click', () => openEntityFromItem(item, kind));
+      tr.querySelector('.row-link').addEventListener('click', e => { e.preventDefault(); openEntityFromItem(item, kind); });
       const ops = tr.querySelector('td:last-child');
       ops.appendChild(makeBtn('详情', () => openEntityFromItem(item, kind), 'link-btn'));
       if (isMovie) ops.appendChild(makeBtn('磁力', () => openEntityFromItem(item, 'movie', 'magnets'), 'link-btn'));
@@ -320,9 +445,11 @@
   function back() {
     state.stack.pop();
     state.current = state.stack[state.stack.length-1] || null;
+    state.drawerSeq++; // drop any in-flight response for the view we left
     if (state.current) renderViewer(); else closeViewer();
   }
   function closeViewer() {
+    state.drawerSeq++;
     el.drawer.classList.add('hidden'); el.overlay.classList.add('hidden');
     state.current = null; state.stack = [];
   }
@@ -331,6 +458,12 @@
   el.backBtn.addEventListener('click', back);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!el.drawer.classList.contains('hidden')) closeViewer(); else $('authModal').classList.add('hidden'); } });
 
+  // Every drawer open/back/close bumps the generation; only the response that
+  // belongs to the current generation may render content or bind actions.
+  function drawerActive(seq, cur) {
+    return seq === state.drawerSeq && state.current === cur;
+  }
+
   function renderViewer() {
     const cur = state.current;
     if (!cur) return;
@@ -338,9 +471,10 @@
     el.backBtn.disabled = state.stack.length <= 1;
     el.drawerTitle.textContent = cur.title || kindLabel(cur.kind);
     el.drawerBody.innerHTML = '<p class="muted">加载中…</p>';
-    if (cur.kind === 'movie') loadMovie(cur);
-    else if (cur.kind === 'list') loadList(cur);
-    else loadEntity(cur);
+    const seq = ++state.drawerSeq;
+    if (cur.kind === 'movie') loadMovie(cur, seq);
+    else if (cur.kind === 'list') loadList(cur, seq);
+    else loadEntity(cur, seq);
   }
 
   function openEntityFromItem(item, kind, tab) {
@@ -352,9 +486,10 @@
     else toast('该条目没有可用 ID', true);
   }
 
-  async function loadMovie(cur) {
+  async function loadMovie(cur, seq) {
     try {
       const detail = await api('/api/detail?id=' + encodeURIComponent(cur.id));
+      if (!drawerActive(seq, cur)) return;
       const cover = detail.cover_url || detail.thumb_url || detail.cover || detail.image;
       const fields = [['番号',detail.number],['标题',detail.title],['发行日期',detail.release_date],
         ['时长',detail.duration],['评分',detail.score],['磁力数',detail.magnets_count],
@@ -394,8 +529,10 @@
         const s = b.dataset.mark;
         if (s === 'unmark') unmarkMovie(cur.id); else markMovie(cur.id, s);
       }));
-      loadMovieSections(cur.id);
-    } catch (e) { el.drawerBody.innerHTML = '<p class="status">加载失败：'+esc(e.message)+'</p>'; }
+      loadMovieSections(cur.id, seq);
+    } catch (e) {
+      if (drawerActive(seq, cur)) el.drawerBody.innerHTML = '<p class="status">加载失败：'+esc(e.message)+'</p>';
+    }
   }
 
   function fmt(v) {
@@ -405,25 +542,27 @@
     return text(v);
   }
 
-  async function loadMovieSections(id) {
-    loadRelated(id);
-    loadMagnets(id);
-    loadComments(id);
-    loadAssets(id);
-    loadLinked(id);
-    loadRelatedMovies(id);
+  async function loadMovieSections(id, seq) {
+    loadRelated(id, seq);
+    loadMagnets(id, seq);
+    loadComments(id, seq);
+    loadAssets(id, seq);
+    loadLinked(id, seq);
+    loadRelatedMovies(id, seq);
   }
 
-  async function loadRelatedMovies(id) {
+  async function loadRelatedMovies(id, seq) {
     const box = $('vRelatedMovies'); if (!box) return;
     try {
       const d = await api('/api/detail?id='+encodeURIComponent(id));
+      if (seq !== state.drawerSeq) return;
       const movies = d.relative_movies || d.actor_movies || [];
       if (!movies.length) { box.innerHTML='<p class="muted">暂无相关影片</p>'; return; }
       box.innerHTML = '';
       movies.forEach(m => {
         const name = text(m.number||m.title||m.id);
-        const chip = document.createElement('span'); chip.className='linked-chip';
+        // A native button keeps these reachable by keyboard.
+        const chip = document.createElement('button'); chip.className='linked-chip'; chip.type='button';
         chip.textContent = name;
         chip.addEventListener('click', () => openEntity('movie', text(m.id), name));
         box.appendChild(chip);
@@ -431,10 +570,11 @@
     } catch (e) { box.innerHTML='<p class="muted">加载失败</p>'; }
   }
 
-  async function loadRelated(id) {
+  async function loadRelated(id, seq) {
     const box = $('vRelated'); if (!box) return;
     try {
       const data = await api('/api/related-lists?id='+encodeURIComponent(id)+'&limit=30');
+      if (seq !== state.drawerSeq) return;
       const items = data.items || [];
       if (!items.length) { box.innerHTML = '<p class="muted">暂无相关清单</p>'; return; }
       box.innerHTML = '';
@@ -447,10 +587,11 @@
     } catch (e) { box.innerHTML = '<p class="muted">加载失败：'+esc(e.message)+'</p>'; }
   }
 
-  async function loadLinked(id) {
+  async function loadLinked(id, seq) {
     const box = $('vLinked'); if (!box) return;
     try {
       const detail = await api('/api/detail?id='+encodeURIComponent(id));
+      if (seq !== state.drawerSeq) return;
       const chips = [];
       (detail.actors||[]).forEach(a => chips.push(['actor', text(a.id), text(a.name||a.name_zht||a.id)]));
       if (detail.series_id) chips.push(['series', text(detail.series_id), text(detail.series_name||detail.series_id)]);
@@ -459,16 +600,17 @@
       if (detail.publisher_id) chips.push(['maker', text(detail.publisher_id), text(detail.publisher_name||detail.publisher_id)]);
       if (detail.number_letter) chips.push(['code', text(detail.number_letter), text(detail.number_letter)]);
       box.innerHTML = chips.map(([kind,eid,name]) =>
-        '<span class="linked-chip" data-kind="'+kind+'" data-id="'+esc(eid)+'">'+esc(kindLabel(kind))+'：'+esc(name)+'</span>').join('') || '<p class="muted">暂无关联实体</p>';
+        '<button type="button" class="linked-chip" data-kind="'+kind+'" data-id="'+esc(eid)+'">'+esc(kindLabel(kind))+'：'+esc(name)+'</button>').join('') || '<p class="muted">暂无关联实体</p>';
       box.querySelectorAll('.linked-chip').forEach(c => c.addEventListener('click', () =>
         openEntity(c.dataset.kind, c.dataset.id, c.textContent)));
     } catch (e) { box.innerHTML = '<p class="muted">加载失败</p>'; }
   }
 
-  async function loadMagnets(id) {
+  async function loadMagnets(id, seq) {
     const box = $('vMagnets'); if (!box) return;
     try {
       const data = await api('/api/magnets?id='+encodeURIComponent(id));
+      if (seq !== state.drawerSeq) return;
       const items = data.items||[], uris = data.uris||[];
       if (!items.length) { box.innerHTML='<p class="muted">暂无磁力链接</p>'; return; }
       box.innerHTML = '';
@@ -484,30 +626,57 @@
     } catch (e) { box.innerHTML='<p class="muted">加载失败：'+esc(e.message)+'</p>'; }
   }
 
-  async function loadAssets(id) {
+  async function loadAssets(id, seq) {
     const box = $('vAssets'); if (!box) return;
     try {
       const data = await api('/api/assets?id='+encodeURIComponent(id));
+      if (seq !== state.drawerSeq) return;
       const items = data.items||[];
       if (!items.length) { box.innerHTML='<p class="muted">暂无资源</p>'; return; }
-      box.innerHTML = items.map(a => '<div class="comment">'+esc(a.type)+' · <a class="row-link" href="'+esc(a.url)+'" target="_blank">打开</a></div>').join('');
+      // Upstream asset URLs are untrusted: only http(s) may become a link, so a
+      // javascript: payload cannot execute in this origin.
+      box.innerHTML = items.map(a => {
+        const href = safeHttpUrl(a.url);
+        const open = href ? ' · <a class="row-link" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">打开</a>' : '';
+        return '<div class="comment">'+esc(a.type)+open+'</div>';
+      }).join('');
     } catch (e) { box.innerHTML='<p class="muted">加载失败</p>'; }
   }
 
-  async function loadComments(id) {
+  // Returns an absolute http(s) URL or '' when the input is not safe to link.
+  function safeHttpUrl(raw) {
+    const s = text(raw).trim();
+    if (!s) return '';
+    try {
+      const u = new URL(s, location.origin);
+      if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
+    } catch (_) { /* not a URL */ }
+    return '';
+  }
+
+  async function loadComments(id, seq) {
     const box = $('vComments'); if (!box) return;
     try {
       const data = await api('/api/comments?id='+encodeURIComponent(id));
+      if (seq !== state.drawerSeq) return;
       const items = data.items||[];
       if (!items.length) { box.innerHTML='<p class="muted">暂无评论</p>'; return; }
       box.innerHTML = items.map(c => '<div class="comment"><strong>'+esc(text(c.user||c.username||'匿名'))+'</strong> '+esc(text(c.content||c.comment||c.body||''))+'</div>').join('');
     } catch (e) { box.innerHTML='<p class="muted">加载失败</p>'; }
   }
 
-  async function loadList(cur) {
+  async function loadList(cur, seq) {
     try {
       const info = await api('/api/list-info?id='+encodeURIComponent(cur.id));
+      if (!drawerActive(seq, cur)) return;
       const list = info.list || info;
+      // A list opened by ID starts with a placeholder title; adopt the real name
+      // so the drawer header and export filenames stay readable.
+      const realName = text(list.name||list.title||list.name_zht||'');
+      if (realName && (!cur.title || cur.title === '清单 '+cur.id)) {
+        cur.title = realName;
+        el.drawerTitle.textContent = realName;
+      }
       let html = '<dl class="detail-grid">';
       [['名称',list.name||list.title||list.name_zht],['描述',list.description],['影片数',list.movies_count],['浏览数',list.views_count],['收藏数',list.collections_count||list.collects_count]].forEach(([k,v]) => {
         html += '<dt>'+esc(k)+'</dt><dd>'+esc(fmt(v))+'</dd>';
@@ -517,17 +686,34 @@
       el.drawerBody.innerHTML = html;
       $('listExportBar').appendChild(makeBtn('导出清单全部影片 Excel', () => exportListAll(cur)));
       $('listExportBar').appendChild(makeBtn('导出清单磁力 Excel', () => exportMagnetsReport(cur)));
-      const res = await api('/api/list-movies?id='+encodeURIComponent(cur.id)+'&page=1&limit=50');
-      state.results = res.items||[]; state.resultLabel = '清单：'+cur.title;
-      const ctx = { source:'list-movies', isMovie:true, params:{id:cur.id, kind:'list'} };
-      $('vListMovies').innerHTML = '<h3 class="section-title">清单内影片</h3>';
-      renderResults($('vListMovies'), state.results, state.resultLabel, true, 1, ctx);
-    } catch (e) { el.drawerBody.innerHTML = '<p class="status">加载失败：'+esc(e.message)+'</p>'; }
+      $('listExportBar').appendChild(makeBtn('导出磁力 TXT（纯链接）', () => exportMagnetsReport(cur, true)));
+      await loadListPage(cur, 1);
+    } catch (e) {
+      if (drawerActive(seq, cur)) el.drawerBody.innerHTML = '<p class="status">加载失败：'+esc(e.message)+'</p>';
+    }
   }
 
-  async function loadEntity(cur) {
+  // One page of a list, with its own pager so the drawer's buttons never scroll
+  // the search results behind it.
+  async function loadListPage(cur, page) {
+    const box = $('vListMovies'); if (!box) return;
+    try {
+      const res = await api('/api/list-movies?id='+encodeURIComponent(cur.id)+'&page='+page+'&limit=50');
+      if (state.current !== cur) return;
+      state.results = res.items||[]; state.resultLabel = '清单：'+cur.title;
+      const ctx = {
+        source:'list-movies', isMovie:true, itemKind:'movie',
+        params:{id:cur.id, kind:'list'},
+        pager: p => loadListPage(cur, p),
+      };
+      renderResults(box, state.results, state.resultLabel, true, page, ctx);
+    } catch (e) { box.innerHTML = '<p class="status">加载失败：'+esc(e.message)+'</p>'; }
+  }
+
+  async function loadEntity(cur, seq) {
     try {
       const data = await api('/api/entity?kind='+encodeURIComponent(cur.kind)+'&ref='+encodeURIComponent(cur.id)+'&page=1&limit=30');
+      if (!drawerActive(seq, cur)) return;
       const d = data.detail||{};
       let html = '<dl class="detail-grid">';
       [['名称',d.name||d.name_zht||d.title],['ID',data.id],['简介',d.description||d.intro],['影片数',d.movies_count||d.videos_count]].forEach(([k,v]) => {
@@ -535,10 +721,29 @@
       });
       html += '</dl><div id="vEntityMovies"></div>';
       el.drawerBody.innerHTML = html;
-      state.results = data.items||[]; state.resultLabel = kindLabel(cur.kind)+'：'+cur.title;
-      const ctx = { source:'entity', isMovie:true, params:{id:cur.id, kind:cur.kind} };
-      renderResults($('vEntityMovies'), state.results, state.resultLabel, true, 1, ctx);
-    } catch (e) { el.drawerBody.innerHTML = '<p class="status">加载失败：'+esc(e.message)+'</p>'; }
+      renderEntityPage(cur, data.items||[], 1);
+    } catch (e) {
+      if (drawerActive(seq, cur)) el.drawerBody.innerHTML = '<p class="status">加载失败：'+esc(e.message)+'</p>';
+    }
+  }
+
+  async function loadEntityPage(cur, page) {
+    try {
+      const data = await api('/api/entity?kind='+encodeURIComponent(cur.kind)+'&ref='+encodeURIComponent(cur.id)+'&page='+page+'&limit=30');
+      if (state.current !== cur) return;
+      renderEntityPage(cur, data.items||[], page);
+    } catch (e) { toast('加载失败：'+e.message, true); }
+  }
+
+  function renderEntityPage(cur, items, page) {
+    const box = $('vEntityMovies'); if (!box) return;
+    state.results = items; state.resultLabel = kindLabel(cur.kind)+'：'+cur.title;
+    const ctx = {
+      source:'entity', isMovie:true, itemKind:'movie',
+      params:{id:cur.id, kind:cur.kind},
+      pager: p => loadEntityPage(cur, p),
+    };
+    renderResults(box, state.results, state.resultLabel, true, page, ctx);
   }
 
   async function markMovie(id, status) {
@@ -551,67 +756,126 @@
   }
 
   // ---------- Discover ----------
-  // 每个子页只在首次进入时拉一次数据，之后切回来直接复用已渲染的结果。
-  const loadedTabs = { browse:false, rankings:false, top250:false };
+  // Each sub-tab owns its own query and result, so switching back must reload
+  // rather than leave the previous tab's rows (and export context) in place.
   function activateDiscoverTab(v) {
     document.querySelectorAll('.subtab[data-discover]').forEach(b => b.classList.toggle('active', b.dataset.discover === v));
     el.browseControls.classList.toggle('hidden', v !== 'browse');
     el.rankingsControls.classList.toggle('hidden', v !== 'rankings');
     el.top250Controls.classList.toggle('hidden', v !== 'top250');
   }
+  function activeDiscoverTab() {
+    return document.querySelector('.subtab[data-discover].active')?.dataset.discover || 'browse';
+  }
+  function loadDiscoverTab(v) {
+    if (v === 'rankings') doRankings();
+    else if (v === 'top250') doTop250();
+    else { loadTagOptions(); doBrowse(1); }
+  }
   document.querySelectorAll('.subtab[data-discover]').forEach(btn => btn.addEventListener('click', () => {
     const v = btn.dataset.discover;
     activateDiscoverTab(v);
-    // 切到子页时自动加载一次，避免出现空白页
-    if (v === 'rankings') ensureRankings();
-    if (v === 'top250') ensureTop250();
+    loadDiscoverTab(v);
   }));
   $('browseBtn').addEventListener('click', () => doBrowse(1));
   $('rankBtn').addEventListener('click', () => doRankings());
   $('topBtn').addEventListener('click', () => doTop250());
 
-  function ensureBrowse() { if (!loadedTabs.browse) { loadedTabs.browse = true; doBrowse(1); } }
-  function ensureRankings() { if (!loadedTabs.rankings) { loadedTabs.rankings = true; doRankings(); } }
-  function ensureTop250() { if (!loadedTabs.top250) { loadedTabs.top250 = true; doTop250(); } }
+  // Tag discovery: the taxonomy endpoint already exists, so the browse form can
+  // offer real tag names instead of requiring the user to know raw tag IDs.
+  let tagsLoadedForZone = null;
+  async function loadTagOptions() {
+    if (!el.browseTagSelect) return;
+    const zone = el.browseZone.value || 'censored';
+    if (tagsLoadedForZone === zone) return;
+    tagsLoadedForZone = zone;
+    try {
+      const doc = await api('/api/tags?zone='+encodeURIComponent(zone));
+      const cats = doc.categories || [];
+      const current = el.browseTag.value;
+      el.browseTagSelect.innerHTML = '<option value="">全部标签</option>';
+      cats.forEach(cat => {
+        const group = document.createElement('optgroup');
+        group.label = cat.name_zh || cat.name_en || cat.id;
+        (cat.tags || []).forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = t.id;
+          opt.textContent = t.name_zh || t.name_en || t.id;
+          if (t.id === current) opt.selected = true;
+          group.appendChild(opt);
+        });
+        el.browseTagSelect.appendChild(group);
+      });
+    } catch (e) {
+      tagsLoadedForZone = null; // retry on next attempt
+    }
+  }
+  if (el.browseTagSelect) {
+    el.browseTagSelect.addEventListener('change', () => {
+      el.browseTag.value = el.browseTagSelect.value;
+      doBrowse(1);
+    });
+  }
+  if (el.browseZone) el.browseZone.addEventListener('change', () => { tagsLoadedForZone = null; loadTagOptions(); });
 
-  async function doBrowse(page) {
-    const params = new URLSearchParams({page:String(page), limit:'30', zone:el.browseZone.value, sort:el.browseSort.value});
-    if (el.browseTag.value) params.set('tag', el.browseTag.value);
-    if (el.browseYear.value) params.set('year', el.browseYear.value);
-    if (el.browseMonth.value) params.set('month', el.browseMonth.value);
+  function ensureBrowse() { activateDiscoverTab('browse'); loadTagOptions(); loadDiscoverTab('browse'); }
+  function ensureRankings() { activateDiscoverTab('rankings'); loadDiscoverTab('rankings'); }
+
+  async function doBrowse(page, fixed) {
+    let params;
+    if (fixed) {
+      params = new URLSearchParams(fixed);
+      params.set('page', String(page));
+    } else {
+      params = new URLSearchParams({page:String(page), limit:'30', zone:el.browseZone.value, sort:el.browseSort.value});
+      if (el.browseTag.value) params.set('tag', el.browseTag.value);
+      if (el.browseYear.value) params.set('year', el.browseYear.value);
+      if (el.browseMonth.value) params.set('month', el.browseMonth.value);
+    }
+    const exportParams = Object.fromEntries(params);
+    delete exportParams.page;
+    delete exportParams.limit;
+    const seq = ++state.browseSeq;
     try {
       const data = await api('/api/browse?'+params);
+      if (seq !== state.browseSeq) return;
       state.results=data.items||[]; state.resultLabel='浏览结果';
-      const ctx = { source:'browse', isMovie:true, params:{zone:el.browseZone.value, tag:el.browseTag.value, year:el.browseYear.value, month:el.browseMonth.value, sort:el.browseSort.value} };
+      const ctx = {
+        source:'browse', isMovie:true, itemKind:'movie', params:exportParams,
+        pager: p => doBrowse(p, exportParams),
+      };
       renderResults(el.discoverResults, state.results, state.resultLabel, true, page, ctx);
     } catch(e) {
-      loadedTabs.browse = false;
-      toast('浏览失败：'+e.message,true);
+      if (seq === state.browseSeq) toast('浏览失败：'+e.message,true);
     }
   }
   async function doRankings() {
-    const params = new URLSearchParams({kind:el.rankKind.value, period:el.rankPeriod.value});
+    const query = {kind:el.rankKind.value, period:el.rankPeriod.value};
+    const params = new URLSearchParams(query);
+    const seq = ++state.browseSeq;
     try {
       const data = await api('/api/rankings?'+params);
+      if (seq !== state.browseSeq) return;
       const isMovie = data.kind==='movies';
       state.results=data.items||[]; state.resultLabel='排行榜 · '+(isMovie?'影片':kindLabel(data.kind));
-      const ctx = { source:'rankings', isMovie, params:{kind:el.rankKind.value, period:el.rankPeriod.value} };
+      const ctx = { source:'rankings', isMovie, itemKind: isMovie?'movie':data.kind, params:query, singlePage:true };
       renderResults(el.discoverResults, state.results, state.resultLabel, isMovie, 1, ctx);
     } catch(e) {
-      loadedTabs.rankings = false;
-      toast('加载失败：'+e.message,true);
+      if (seq === state.browseSeq) toast('加载失败：'+e.message,true);
     }
   }
   async function doTop250() {
-    const params = new URLSearchParams({year:el.topYear.value, zone:el.topZone.value});
+    const query = {year:el.topYear.value, zone:el.topZone.value};
+    const params = new URLSearchParams(query);
+    const seq = ++state.browseSeq;
     try {
       const data = await api('/api/top250?'+params);
+      if (seq !== state.browseSeq) return;
       state.results=data.items||[]; state.resultLabel='TOP250';
-      const ctx = { source:'top250', isMovie:true, params:{zone:el.topZone.value, year:el.topYear.value} };
+      const ctx = { source:'top250', isMovie:true, itemKind:'movie', params:query, singlePage:true };
       renderResults(el.discoverResults, state.results, state.resultLabel, true, 1, ctx);
     } catch(e) {
-      loadedTabs.top250 = false;
-      toast('加载失败：'+e.message,true);
+      if (seq === state.browseSeq) toast('加载失败：'+e.message,true);
     }
   }
 
@@ -627,26 +891,49 @@
       el.libraryHint.textContent = '登录后可使用已看、想看、最近、收藏和我的清单。';
       el.libraryResults.innerHTML = ''; return;
     }
+    const seq = ++state.librarySeq;
     el.libraryHint.textContent = '加载中…';
     try {
       if (kind === 'lists') {
         const data = await api('/api/my-lists?page=1&limit=50');
+        if (seq !== state.librarySeq) return; // another tab was selected meanwhile
         state.results=data.items||[]; state.resultLabel='我的清单';
         el.libraryResults.innerHTML='';
-        renderResults(el.libraryResults, state.results, state.resultLabel, false, 1, {source:'my-lists', isMovie:false, params:{}});
+        renderResults(el.libraryResults, state.results, state.resultLabel, false, 1,
+          {source:'my-lists', isMovie:false, itemKind:'list', params:{}, singlePage:true});
       } else {
         const data = await api('/api/user?kind='+encodeURIComponent(kind));
+        if (seq !== state.librarySeq) return;
         const isMovie = ['watched','want','recent'].includes(kind);
         state.results=data.items||[]; state.resultLabel='我的库 · '+(LIB_LABELS[kind]||kind);
         el.libraryResults.innerHTML='';
-        renderResults(el.libraryResults, state.results, state.resultLabel, isMovie, 1, {source:'user', isMovie, params:{kind}});
+        const ctx = {source:'user', isMovie, itemKind: isMovie?'movie':kind, params:{kind}, singlePage:true};
+        renderResults(el.libraryResults, state.results, state.resultLabel, isMovie, 1, ctx);
       }
-      el.libraryHint.textContent = '';
-    } catch(e) { el.libraryHint.textContent = '加载失败：'+e.message; }
+      if (seq === state.librarySeq) el.libraryHint.textContent = '';
+    } catch(e) { if (seq === state.librarySeq) el.libraryHint.textContent = '加载失败：'+e.message; }
   }
 
   // ---------- Auth ----------
-  el.authBtn.addEventListener('click', () => { $('authModal').classList.remove('hidden'); refreshAuth(); });
+  async function syncAutoRelogin() {
+    if (!el.autoRelogin) return;
+    try {
+      const cfg = await api('/api/config');
+      el.autoRelogin.checked = !!cfg.auto_relogin;
+    } catch (_) { /* config unavailable; leave unchecked */ }
+  }
+  if (el.autoRelogin) {
+    el.autoRelogin.addEventListener('change', async () => {
+      try {
+        await post('/api/config', {key:'auto_relogin', value: el.autoRelogin.checked ? 'true' : 'false'});
+        toast(el.autoRelogin.checked ? '已开启自动重新登录' : '已关闭自动重新登录');
+      } catch (e) {
+        el.autoRelogin.checked = !el.autoRelogin.checked;
+        toast('设置失败：'+e.message, true);
+      }
+    });
+  }
+  el.authBtn.addEventListener('click', () => { $('authModal').classList.remove('hidden'); refreshAuth(); syncAutoRelogin(); });
   $('closeAuth').addEventListener('click', () => $('authModal').classList.add('hidden'));
   $('checkAuth').addEventListener('click', async () => {
     try { const d = await api('/api/auth/check'); toast(d.ok?'登录状态有效':('登录状态无效：'+(d.error||'')), !d.ok); }
@@ -700,12 +987,13 @@
   // shows live progress in the Tasks page.
   async function createTask(type, title, params) {
     try {
-      // Always attach the user-tunable delay. The server clamps it to its
-      // safe floor, so even a crafted small value cannot bypass the limit.
-      const p = Object.assign({}, params||{}, { delay_ms: currentDelayMs() });
+      // Always attach the user-tunable window. The server clamps both bounds to
+      // its safe floor, so even a crafted small value cannot bypass the limit.
+      const p = Object.assign({}, params||{}, currentDelayParams());
       const t = await post('/api/tasks', { type, title, params: p });
-      const sec = parseInt(currentDelayMs(),10)/1000;
-      toast('已创建任务：'+title+'（间隔 '+sec+' 秒，在「任务」页查看进度）');
+      const [lo, hi] = delayRangeSec();
+      const span = (lo === hi) ? (lo + ' 秒') : (lo + '–' + hi + ' 秒随机');
+      toast('已创建任务：'+title+'（间隔 '+span+'，在「任务」页查看进度）');
       switchView('tasks');
       loadTasks();
       return t;
@@ -721,8 +1009,32 @@
     createTask('list-all', '清单全部影片 · '+cur.title, {id:cur.id, kind:'list', title:cur.title});
   }
 
-  function exportMagnetsReport(cur) {
-    createTask('list-magnets', '清单磁力 · '+cur.title, {id:cur.id, kind:'list', title:cur.title});
+  function exportMagnetsReport(cur, preferTxt) {
+    createTask('list-magnets', '清单磁力 · '+cur.title, {id:cur.id, kind:'list', title:cur.title})
+      .then(t => { if (preferTxt && t && t.id) downloadWhenReady(t.id, true); });
+  }
+
+  // The magnet task always builds both files; when the user asked for the plain
+  // TXT we wait for it and hand it over directly instead of another click.
+  function downloadWhenReady(id, wantTxt) {
+    const stop = Date.now() + 3 * 60 * 60 * 1000;
+    const tick = async () => {
+      try {
+        const t = await api('/api/tasks/'+encodeURIComponent(id));
+        if (t.status === 'done') {
+          if (wantTxt && !t.has_txt) { toast('该任务没有可用的 TXT 结果', true); return; }
+          window.location.href = '/api/tasks/'+encodeURIComponent(id)+'/download'+(wantTxt?'?fmt=txt':'');
+          return;
+        }
+        if (t.status === 'error' || t.status === 'canceled') {
+          toast('任务未完成：'+(t.error||t.status), true);
+          return;
+        }
+      } catch (_) { /* keep polling */ }
+      if (Date.now() > stop) return;
+      setTimeout(tick, 3000);
+    };
+    setTimeout(tick, 2000);
   }
 
   // ---------- Tasks page ----------
@@ -732,6 +1044,11 @@
       renderTasks(data.tasks||[]);
     } catch (e) { el.taskList.innerHTML = '<p class="status">加载失败：'+esc(e.message)+'</p>'; }
   }
+  // Detail panels are rebuilt on every poll, so keep the payload and the
+  // "which tasks are expanded" state outside the DOM.
+  const taskDetailCache = new Map();
+  const openTaskDetails = new Set();
+
   function renderTasks(tasks) {
     if (!tasks.length) { el.taskList.innerHTML = '<p class="muted">暂无任务</p>'; return; }
     const active = tasks.some(t => t.status==='running'||t.status==='queued');
@@ -739,6 +1056,7 @@
     tasks.forEach(t => {
       const card = document.createElement('div');
       card.className = 'task-card';
+      card.dataset.id = t.id;
       const statusText = ({queued:'排队中',running:'进行中',done:'已完成',error:'失败',canceled:'已取消'})[t.status]||t.status;
       const pct = Math.max(0, Math.min(100, t.progress||0));
       let progressInner = '';
@@ -755,12 +1073,73 @@
         '<div class="task-actions"></div>';
       const acts = card.querySelector('.task-actions');
       if (t.status === 'done') acts.appendChild(makeBtn('下载 Excel', () => { window.location.href = '/api/tasks/'+encodeURIComponent(t.id)+'/download'; }, 'btn primary small'));
+      if (t.status === 'done' && t.has_txt) acts.appendChild(makeBtn('下载 TXT（纯磁力）', () => { window.location.href = '/api/tasks/'+encodeURIComponent(t.id)+'/download?fmt=txt'; }, 'btn ghost small'));
+      if (t.has_detail) acts.appendChild(makeBtn(openTaskDetails.has(t.id) ? '收起详情' : '查看详情', () => toggleTaskDetail(card, t), 'btn ghost small'));
       if (t.status === 'running' || t.status === 'queued') acts.appendChild(makeBtn('取消', async () => { await post('/api/tasks/'+encodeURIComponent(t.id)+'/cancel', {}); loadTasks(); }, 'btn ghost small'));
+      if (t.status !== 'running' && t.status !== 'queued') acts.appendChild(makeBtn('删除', () => deleteTask(t.id, t.title), 'btn ghost small'));
       el.taskList.appendChild(card);
+      if (openTaskDetails.has(t.id)) showTaskDetail(card, t);
     });
     if (active && !taskPollTimer) startTaskPolling();
     if (!active) stopTaskPolling();
   }
+
+  async function toggleTaskDetail(card, t) {
+    if (openTaskDetails.has(t.id)) {
+      openTaskDetails.delete(t.id);
+      const box = card.querySelector('.task-detail');
+      if (box) box.remove();
+      // Re-label only the toggle button; other buttons keep their text.
+      card.querySelectorAll('.task-actions button').forEach(b => { if (b.textContent === '收起详情') b.textContent = '查看详情'; });
+      return;
+    }
+    openTaskDetails.add(t.id);
+    showTaskDetail(card, t, true);
+  }
+
+  async function showTaskDetail(card, t, force) {
+    let box = card.querySelector('.task-detail');
+    if (box && !force) return;
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'task-detail';
+      card.appendChild(box);
+    }
+    card.querySelectorAll('.task-actions button').forEach(b => { if (b.textContent === '查看详情') b.textContent = '收起详情'; });
+    let detail = taskDetailCache.get(t.id);
+    if (!detail) {
+      box.innerHTML = '<p class="muted">加载中…</p>';
+      try {
+        const data = await api('/api/tasks/'+encodeURIComponent(t.id)+'/detail');
+        detail = data.detail;
+        taskDetailCache.set(t.id, detail);
+      } catch (e) { box.innerHTML = '<p class="task-error">加载失败：'+esc(e.message)+'</p>'; return; }
+    }
+    if (!detail) { box.innerHTML = '<p class="muted">该任务没有可查看的明细</p>'; return; }
+    let html = '';
+    if (detail.note) html += '<div class="task-detail-note">'+esc(detail.note)+'</div>';
+    const cols = detail.columns || [];
+    const rows = detail.rows || [];
+    if (!rows.length) html += '<p class="muted">没有明细数据</p>';
+    else {
+      html += '<div class="task-detail-table"><table><thead><tr>'+
+        cols.map(c => '<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+
+        rows.map(r => '<tr>'+cols.map((_,i) => '<td>'+esc(r[i] === undefined || r[i] === null ? '' : r[i])+'</td>').join('')+'</tr>').join('')+
+        '</tbody></table></div>';
+    }
+    box.innerHTML = html;
+  }
+
+  async function deleteTask(id, title) {
+    try {
+      await post('/api/tasks/'+encodeURIComponent(id)+'/delete', {});
+      openTaskDetails.delete(id + '');
+      taskDetailCache.delete(id);
+      toast('已删除任务：'+title);
+      loadTasks();
+    } catch (e) { toast('删除失败：'+e.message, true); }
+  }
+
   function startTaskPolling() {
     if (taskPollTimer) return;
     taskPollTimer = setInterval(() => { if (state.view === 'tasks') loadTasks(); else stopTaskPolling(); }, 1500);
@@ -774,8 +1153,12 @@
     try {
       const data = await api('/api/tasks');
       const done = (data.tasks||[]).filter(t => ['done','error','canceled'].includes(t.status));
-      // No bulk-delete API; leave history visible. Just refresh for now.
-      toast('已完成 '+done.length+' 个任务（历史记录保留）');
+      for (const t of done) {
+        await post('/api/tasks/'+encodeURIComponent(t.id)+'/delete', {});
+        openTaskDetails.delete(t.id);
+        taskDetailCache.delete(t.id);
+      }
+      toast('已清除 '+done.length+' 个已结束的任务');
       loadTasks();
     } catch (e) { toast('操作失败：'+e.message, true); }
   });
@@ -800,13 +1183,65 @@
   function safeName(s){ return String(s||'export').replace(/[\\/:*?"<>|\s]/g,'_').slice(0,60); }
   function download(blob,filename){ const u=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=u; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1000); }
 
+  // ---------- Live logs (Server-Sent Events) ----------
+  let logSource = null;
+  let logAutoScroll = true;
+  const LOG_MAX_LINES = 800;
+
+  function appendLogLine(e) {
+    if (!el.logPanel) return;
+    const empty = el.logPanel.querySelector('.log-empty');
+    if (empty) empty.remove();
+    const line = document.createElement('div');
+    line.className = 'log-line' + (e.level === 'error' ? ' is-error' : '');
+    line.innerHTML = '<span class="log-ts">'+esc(e.time)+'</span>'+
+      '<span class="log-lv '+esc(e.level||'info')+'">'+esc(e.level||'info')+'</span>'+
+      '<span class="log-msg">'+esc(e.msg)+'</span>';
+    el.logPanel.appendChild(line);
+    while (el.logPanel.childElementCount > LOG_MAX_LINES) el.logPanel.removeChild(el.logPanel.firstElementChild);
+    if (logAutoScroll) el.logPanel.scrollTop = el.logPanel.scrollHeight;
+  }
+
+  function startLogStream() {
+    if (logSource || !window.EventSource) return;
+    logSource = new EventSource('/api/logs/stream?backlog=200');
+    logSource.onmessage = ev => {
+      try { appendLogLine(JSON.parse(ev.data)); } catch (_) { /* ignore bad frame */ }
+    };
+    // EventSource reconnects on its own; the server replays the backlog.
+  }
+  function stopLogStream() {
+    if (logSource) { logSource.close(); logSource = null; }
+  }
+
+  if (el.logClear) el.logClear.addEventListener('click', () => {
+    el.logPanel.innerHTML = '<div class="log-empty">暂无日志</div>';
+  });
+  if (el.logPause) el.logPause.addEventListener('click', () => {
+    logAutoScroll = !logAutoScroll;
+    el.logPause.textContent = logAutoScroll ? '暂停滚动' : '继续滚动';
+    if (logAutoScroll) el.logPanel.scrollTop = el.logPanel.scrollHeight;
+  });
+  // Scrolling up pauses auto-follow so reading history is not yanked away.
+  if (el.logPanel) el.logPanel.addEventListener('scroll', () => {
+    const nearBottom = el.logPanel.scrollHeight - el.logPanel.scrollTop - el.logPanel.clientHeight < 40;
+    if (!nearBottom && logAutoScroll) { logAutoScroll = false; el.logPause.textContent = '继续滚动'; }
+  });
+
   // ---------- Boot ----------
   initDelay();
   state.displayMode = localStorage.getItem('javdb_display_mode') === 'list' ? 'list' : 'wall';
   loadOptions().then(() => {
+    const params = new URLSearchParams(location.search);
     // Support shareable search links: ?q=keyword auto-runs a search once.
-    const q = new URLSearchParams(location.search).get('q');
+    const q = params.get('q');
     if (q) { el.q.value = q; doSearch(1); }
+    // Support shareable list links: ?list=<id or full URL>.
+    const listParam = params.get('list');
+    if (listParam) {
+      const id = parseListId(listParam);
+      if (id) { el.listId.value = id; openEntity('list', id, '清单 ' + id); }
+    }
   });
   refreshAuth();
 })();
