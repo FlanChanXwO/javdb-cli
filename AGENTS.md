@@ -1,51 +1,48 @@
-# javdb-cli Agent Contract
+# javdb-cli 开发约定
 
-This repository provides the `javdb` CLI and the public Go SDK at `github.com/FlanChanXwO/javdb-cli/sdk` (`package javdb`).
+本仓库提供 `javdb` CLI 和公共 Go SDK `github.com/FlanChanXwO/javdb-cli/sdk`（`package javdb`）。维护文档入口见 [docs/agent](docs/agent/README.md)。
 
-## Start here
+## 项目边界
 
-Read the relevant checked-in skill before its task. No personal `AGENTS.md`, CCS configuration, global skill installation, or particular agent client is required. If `.agents/skills` is not discovered automatically, open the linked `SKILL.md` directly; do not install another workflow to read it.
+`cmd/javdb` 委托 `internal/cli`；命令层负责参数、输入与展示，远程操作只经公共 `sdk/`。App API、签名和 HTTP 协议属于内部实现。配置与认证生命周期由 `internal/session` 管理，认证 store 打开归 `internal/session/authstore`；展示、记录与实体查询沿用 `internal/display`、`internal/record` 和 `internal/target`。
 
-| Task | Local instructions |
+保留 `Client.API()` 与 taxonomy 内部类型的现存公开兼容例外，新能力使用公共 SDK 类型。配置优先级为 flags、环境、文件、默认值。CLI 的 `host=auto` 与 SDK 默认 host 各自遵守现有契约。
+
+## 硬规则
+
+1. 只在协议输入、用户配置、文件系统和外部响应等信任边界校验；内部遵循既有约定。限额、超时、重试、截断和降级需要实际契约或故障依据。
+2. 错误用 `%w` 保留原因，部分成功与错误一起返回，由有处理权的一层记录。
+3. 命名按职责与行为，语义常量在所属包单一定义。SDK 注释用英文，其他代码注释用中文；导出声明及具名函数、方法写准确文档注释，有意义的流程按需写 step 注释。
+4. 日志与内部错误用英文，用户提示走 i18n；stdout 保留业务输出，诊断和交互走 stderr，沿用现有 Logger 装配。
+5. 密码、JWT、账号文件、私有 URL 和真实用户数据留在私有存储，排除出日志、夹具和提交。公开查询允许匿名，认证恢复遵循显式配置。
+6. 保留 `javdb.pipeline/v1`、稳定 ID、legacy JSON、顺序错误和非 TTY 文本契约；`--ndjson` 显式启用，资源流保持 `TYPE<TAB>URL`。
+7. 媒体验证完整后再发布，保留已有目标，失败清理私有临时文件；更新器执行候选程序前验证签名、来源、版本、平台及完整性。
+8. 新增测试只提交主路径集成测试和 SDK Example，单元与回归测试留在 `*_local_test.go`，临时脚本放 `tmp/test/`；历史测试保留。细节见[测试提交规则](docs/agent/standards/tests.md)。
+
+完整规则见[编码规范](docs/agent/standards/README.md)；规范调整时同步必要摘要，任务技能通过链接引用。
+
+## 按任务读取
+
+| 任务 | 先读 |
 | --- | --- |
-| Implement, debug, refactor, or design Go changes | [javdb-cli-develop](.agents/skills/javdb-cli-develop/SKILL.md) |
-| Select tests, run Red/Green, or validate changes | [javdb-cli-test](.agents/skills/javdb-cli-test/SKILL.md) |
-| Write or review code comments, API docs, or numbered stages | [javdb-cli-code-commenting](.agents/skills/javdb-cli-code-commenting/SKILL.md) |
-| Change image, HLS, or media publication behavior | [javdb-cli-media](.agents/skills/javdb-cli-media/SKILL.md) |
-| Edit documentation or either kind of skill | [javdb-cli-docs](.agents/skills/javdb-cli-docs/SKILL.md) |
-| Review a diff or assess a PR | [javdb-cli-review](.agents/skills/javdb-cli-review/SKILL.md) |
-| Prepare, update, or verify a PR | [javdb-cli-pr](.agents/skills/javdb-cli-pr/SKILL.md) |
-| Diagnose checks or operate an authorized workflow run | [javdb-cli-ci](.agents/skills/javdb-cli-ci/SKILL.md) |
-| Prepare release notes or recover a publisher | [javdb-cli-release-notes](.agents/skills/javdb-cli-release-notes/SKILL.md) |
-| Write a commit message from staged changes | [javdb-cli-commit-message](.agents/skills/javdb-cli-commit-message/SKILL.md) |
+| 实现、诊断、重构 Go | [开发技能](.agents/skills/javdb-cli-develop/SKILL.md)、[架构](docs/maintainers/architecture.md) |
+| 测试选择与验证 | [测试技能](.agents/skills/javdb-cli-test/SKILL.md) |
+| 注释与 API 文档 | [注释技能](.agents/skills/javdb-cli-code-commenting/SKILL.md) |
+| 图片、HLS 与资源发布 | [媒体技能](.agents/skills/javdb-cli-media/SKILL.md) |
+| 文档、AGENTS 与技能 | [文档技能](.agents/skills/javdb-cli-docs/SKILL.md) |
+| 审查差异 | [审查技能](.agents/skills/javdb-cli-review/SKILL.md) |
+| 提交消息 | [提交技能](.agents/skills/javdb-cli-commit-message/SKILL.md) |
+| 准备与更新 PR | [PR 技能](.agents/skills/javdb-cli-pr/SKILL.md)、[贡献指南](CONTRIBUTING.zh-CN.md) |
+| CI 诊断 | [CI 技能](.agents/skills/javdb-cli-ci/SKILL.md) |
+| 发布与更新日志 | [发行技能](.agents/skills/javdb-cli-release-notes/SKILL.md) |
 
-[The product skill](skills/javdb-cli/SKILL.md) teaches use of the installed CLI; it is separate from maintenance instructions. Use `javdb-cli-` for maintenance skill names and retain `javdb-cli` for the product skill.
+客户端未自动发现技能时直接打开对应 SKILL.md；无需个人配置或全局安装。`skills/javdb-cli/` 面向已安装 CLI 的操作，独立发布并自带引用。
 
-## Non-negotiable boundaries
+## 工作约定
 
-- `cmd/javdb` delegates to `internal/cli`. The CLI root assembles the command tree; `internal/cli/<command>` owns arguments and presentation. Remote operations go through `sdk/`, never directly through App API or signature/HTTP protocol packages.
-- Keep configuration and authentication lifecycle in `internal/session`, auth-store opening in `internal/session/authstore`, projections in `internal/display`, records in `internal/record`, and reusable entity queries in `internal/target`. CLI directories correspond to real commands. Logs and user messages belong to `internal/logging` and JSON catalogs in `internal/i18n`. The App API root is the real client composition layer, not a new forwarding facade.
-- Preserve `Client.API()` and taxonomy `*tags.Doc` as existing public compatibility exceptions; do not expand the public surface with more internal types or remove these exceptions as incidental cleanup.
-- Configuration precedence is CLI flags, environment, file, then defaults. CLI `host=auto` validates/reuses a cached route or explicitly reselects it; fixed hosts bypass discovery. Do not confuse this with the SDK constructor's host default.
-- Preserve `javdb.pipeline/v1`, stable IDs, legacy JSON shapes, and ordered batch errors. Non-TTY default text is not NDJSON; `--ndjson` is explicit. Assets use their own `TYPE<TAB>URL` stream, not pipeline envelopes.
-- `auth.json` contains passwords and JWTs. Never read real credentials into debugging output or commit credentials, downloads, caches, private URLs, or local state. Public queries allow anonymous access; rejected credentials follow explicitly configured auto-relogin. Personal commands check local credentials first. Authentication recovery and user guidance are shared by normal and piped execution.
-- Media owns image validation, HLS decryption, TS/MP4 integrity, and no-replace publication. Save only verified complete artifacts, preserve old targets on failure, and do not advertise full-movie or magnet-target downloads.
-- Preserve update signature, origin, tag, platform, archive, and binary-hash verification. The JavDB updater must not execute an unverified candidate binary. Checksums alone are not its trust root.
-- Return meaningful cancellation, network, authentication, upstream, and filesystem failures. Add limits, truncation, retries, timeouts, or fallbacks only when evidence justifies them, with an explanation and regression proof.
-
-## Working agreement
-
-- Establish scope and acceptance evidence before editing. Use the smallest existing mechanism that meets the requirement; avoid speculative abstractions, dependencies, or symmetry with another repository. This project has no MCP server or Rust component.
-- Read branch/status and preserve unrelated work. Use an isolated worktree when needed, explicit working directories, and available tools only. Prefer semantic definitions/references for code changes; disclose an unavailable LSP and verify with targeted search, compiler, and tests instead.
-- Features and behavior fixes require observed Red before implementation, followed by Green and regression. Reuse or extend existing coverage before adding tests; a new function or file is not a test quota. Pure restructuring uses before/after characterization; obtain an explicit exception if an applicable Red requirement cannot be met. Ordinary comment/document edits need relevant document and tooling checks, not artificial runtime tests; consumed directives or examples may require behavioral checks.
-- Use the Go version in `go.mod`, `gofmt`, and the existing test/vet/hook stack. The develop/test skills define Go design, error, concurrency, and test rules independently of global skills.
-- Obtain approval before installing tools or adding dependencies. Explain necessity, alternatives, and material security, license, build, deployment, and lockfile effects; avoid incidental upgrades.
-- Explain network access and material side effects. Real API tests, credential access, image uploads, persistent configuration, and state mutations need explicit authorization and targets; ordinary regression stays offline.
-- Keep multi-step progress visible using a plan tool when available or a short checklist otherwise. Restore verified state before continuing; record consequential decisions in the existing issue/PR rather than generating process documents by habit.
-- Keep agent instructions, both kinds of skill, skill references, and UI metadata English. Source comments may be English or Chinese: follow the local audience and [commenting rules](.agents/skills/javdb-cli-code-commenting/SKILL.md), not the language of this file. Maintain the existing public English/Simplified Chinese documentation contracts and reply in the user's requested language.
-- Review meaningful changes and report exact checks, outcomes, blockers, and artifact locations. Do not translate skipped, unavailable, or pending evidence into success. A local review does not satisfy remote approval requirements.
-- A PR request does not authorize a merge, release, tag change, branch-protection change, or production-secret access. Release actions require version-specific approval.
-
-## References
-
-[Architecture](docs/maintainers/architecture.md), [development](docs/maintainers/development.md), [agent documentation](docs/maintainers/agents/index.md), [CLI contract](docs/en/cli-reference.md), and [contributing](CONTRIBUTING.md) describe ownership and public behavior. Workflow files, `ci/platforms.json`, and manifests own executable settings; verify discrepancies instead of inferring a policy from stale prose.
+- 回复、维护文档、维护技能及元数据、提交和 PR 使用简体中文。公开 README、CLI 与 SDK 指南保持双语；Agent 内容每项单份，`CLAUDE.md` 仅引用本文件。
+- 先读实现、调用方和当前 diff，使用独立 worktree，保护已有改动。新依赖与工具安装先说明必要性和替代方案，取得维护者明确同意。
+- 使用 `go.mod` 的工具链、gofmt 和现有检查。验证与实际影响匹配，观察行为失败后修复，结构调整沿用有效证据；所需工具缺失时说明实际缺口。
+- 真实 API、账号凭据、图片上传和远程写操作按明确授权与目标执行，普通测试保持离线。未运行、跳过、失败和真实通过分别记录。
+- 提交、PR 标题和 squash 消息使用 `type(scope): 中文摘要`；破坏性变更加 `!` 及独立 `BREAKING CHANGE:` 说明。分支、模板和校验命令见[贡献指南](CONTRIBUTING.zh-CN.md)。
+- commit、push、远端 PR、合并和发行按本次授权执行。交付直接说明改动、位置、验证和实际剩余问题。

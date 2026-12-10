@@ -21,14 +21,13 @@ word-for-word copies.
 
 - [Architecture](maintainers/architecture.md): package boundaries, runtime flow, and ownership.
 - [Development](maintainers/development.md): environment, tests, builds, and releases.
-- [AI collaboration](maintainers/agents/index.md): repository instructions, review, and documentation policy.
+- [AI collaboration](agent/README.md): repository instructions, review, and documentation policy.
 - [Changelog](../CHANGELOG.md): user-visible changes.
 
-Maintainer documents are currently canonical in Simplified Chinese. Add a
-translation only when maintainers need to keep it current.
+Maintainer documents are currently canonical in Simplified Chinese. Agent-facing material has a single version; public user guides remain bilingual.
 
 ## Compatibility paths
 
 The former top-level documentation paths remain as small navigation stubs for
 existing links. New documentation and links must use `docs/<locale>/` or
-`docs/maintainers/` directly.
+`docs/maintainers/` or `docs/agent/` directly.

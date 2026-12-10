@@ -1,4 +1,4 @@
 interface:
-  display_name: "JavDB CLI CI"
-  short_description: "Diagnose workflows and verify exact run identities."
-  default_prompt: "Use $javdb-cli-ci to diagnose this workflow without unauthorized writes."
+  display_name: "诊断 CI"
+  short_description: "依据精确 run、attempt 和 head 诊断 javdb-cli 的质量、平台、PR 验证和发布工作流。"
+  default_prompt: "使用 $javdb-cli-ci 完成本次已授权的任务，并报告实际结果。"

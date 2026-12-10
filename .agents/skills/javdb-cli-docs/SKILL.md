@@ -1,18 +1,16 @@
 ---
 name: javdb-cli-docs
-description: Edit javdb-cli public or maintainer documentation, repository agent contracts, maintenance skills, and the distributed operator skill. Use after changes to CLI/SDK behavior, configuration, architecture, test commands, PR policy, or publication workflows.
+description: 修改 javdb-cli 用户指南、维护说明、AGENTS、仓库维护技能或产品操作技能时读取。
 ---
 
-# Maintain javdb-cli Documentation
+# 维护文档与技能
 
-Read `AGENTS.md` and [the documentation guidelines](../../../docs/maintainers/agents/documentation-guidelines.md). Establish behavior from the relevant implementation/tests and workflow before writing it down; do not copy Pixiv-specific layers, tooling, authentication, or release semantics.
+先读根 AGENTS.md、[文档与技能维护](../../../docs/agent/documentation.md)，从实际代码、测试和工作流核对事实。
 
-Update the actual owner: README for entry/install, locale CLI/SDK pages for public contracts, `docs/maintainers/` for engineering details, and `.agents/skills/` for task workflows. Keep root agent instructions short with precise routes. Public English/Simplified Chinese pages describe the same behavior; maintainer agent instructions, both skill trees, references, and UI metadata are English.
+- 编码规范归 `docs/agent/standards/`；架构和工程细节归 `docs/maintainers/`；AGENTS.md 只保留必要规则和任务路由，CLAUDE.md 保留薄引用。
+- 维护文档、维护技能及元数据使用中文，每项单份；公开 README、CLI 与 SDK 指南的中英文行为一致。
+- 维护技能名称保持 `javdb-cli-*`，产品技能保持 `javdb-cli`。产品技能独立发布，自带 references 和公开链接，离开 checkout 也能使用。
+- CLI 改动核对参数、编号与内部 ID、输出模式、批次顺序、错误和副作用；资源流保持独立格式。选线与认证说明以实现为准。
+- 普通 PR 同步相关契约与说明；版本日志、产品技能版本和发行操作沿用已有发行流程及明确授权。
 
-For CLI changes, verify arguments, number versus internal-ID semantics, output modes/cardinality, batch errors, authentication, and side effects. Preserve the asset stream's separate contract. Explain optional probe metadata and partial failures without inventing success. Read code or help before changing default-host or retry claims.
-
-Maintenance skill names start with `javdb-cli-`; the distributed product skill remains `javdb-cli`. Keep descriptions task-specific and workflows usable through direct file reading without global skills. Product bundles must work outside a checkout: include required references and use official public URLs rather than broken repository-relative links.
-
-Do not invent mandatory PR release-note fields or changelog fragments. Ordinary PRs state changes, verification and the current checklist; authorized release preparation or historical cleanup changes versioned bilingual notes; product skill version bumps belong to release preparation. Do not publish a skill merely because its instructions changed.
-
-Validate metadata, local links, referenced files and commands, and English skill text. Read the result as a fresh contributor with no CCS setup. Run `git diff --check` and relevant existing script/tool checks; no separate documentation test framework is required. Root instructions are not automatically docs-only according to CI's path policy. Report the checks actually performed, not a claimed application regression run.
+更新所有引用，删除被替代的英文维护页及重复规则。检查 frontmatter、技能目录名、元数据 `$技能名`、本地链接、实际命令和 `git diff --check`，运行受影响工具检查。以刚加入项目的读者视角读完结果。

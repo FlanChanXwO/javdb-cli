@@ -1,4 +1,4 @@
 interface:
-  display_name: "JavDB CLI Media"
-  short_description: "Preserve media integrity and no-replace publication."
-  default_prompt: "Use $javdb-cli-media to investigate or change the requested media behavior."
+  display_name: "维护媒体处理"
+  short_description: "修改 javdb-cli 图片、HLS、TS/MP4、资源探测与文件发布行为时读取。"
+  default_prompt: "使用 $javdb-cli-media 完成本次已授权的任务，并报告实际结果。"

@@ -1,0 +1,3 @@
+#!/bin/sh
+# 执行仓库已有提交前检查。
+exec pre-commit run --hook-stage pre-commit

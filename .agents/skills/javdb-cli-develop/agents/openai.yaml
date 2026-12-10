@@ -1,4 +1,4 @@
 interface:
-  display_name: "JavDB CLI Development"
-  short_description: "Make scoped Go changes through the public SDK boundary."
-  default_prompt: "Use $javdb-cli-develop to implement the requested repository change."
+  display_name: "开发 javdb-cli"
+  short_description: "实现、诊断、重构或设计 javdb-cli 的 Go 代码时读取，覆盖 CLI、SDK、App API、本地状态与必要相邻修改。"
+  default_prompt: "使用 $javdb-cli-develop 完成本次已授权的任务，并报告实际结果。"

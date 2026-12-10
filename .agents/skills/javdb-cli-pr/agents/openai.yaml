@@ -1,4 +1,4 @@
 interface:
-  display_name: "JavDB CLI Pull Requests"
-  short_description: "Prepare honest PR metadata and current-head evidence."
-  default_prompt: "Use $javdb-cli-pr to prepare the requested pull request for review."
+  display_name: "准备与更新 PR"
+  short_description: "准备或更新 javdb-cli PR 的标题、正文、提交格式和当前 head 验证证据时读取。"
+  default_prompt: "使用 $javdb-cli-pr 完成本次已授权的任务，并报告实际结果。"

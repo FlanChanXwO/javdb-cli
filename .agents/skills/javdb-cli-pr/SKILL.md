@@ -1,28 +1,35 @@
 ---
 name: javdb-cli-pr
-description: Prepare or update a javdb-cli PR and verify its diff, template, declared commands, reviews, and current-head checks. Use for contributor handoff or readiness assessment; does not authorize merging, real-service /test requests, or publication.
+description: 准备或更新 javdb-cli PR 的标题、正文、提交格式和当前 head 验证证据时读取。
 ---
 
-# Prepare a javdb-cli PR
+# 准备与更新 PR
 
-Resolve the repository, base, branch, and current head. Read `AGENTS.md`, the issue/request, status, and the actual range diff. Preserve unrelated work; use [javdb-cli-test](../javdb-cli-test/SKILL.md) and [javdb-cli-review](../javdb-cli-review/SKILL.md) before handoff.
+确认仓库、base/head、当前差异和授权。先按[测试技能](../javdb-cli-test/SKILL.md)和[审查技能](../javdb-cli-review/SKILL.md)核对结果，读取目标 base 的实际 PR 模板与[贡献指南](../../../CONTRIBUTING.zh-CN.md)。
 
-Read the target branch's `.github/PULL_REQUEST_TEMPLATE.md` and preserve its literal headings/checklist. The current parser expects the bilingual heading spelling; instructions in English do not authorize changing that wire contract. Use concise English prose under the template unless the user requests another language.
+标题使用 `type(scope): 中文摘要`；破坏性变更加 `!`，正文的兼容段独立写 `BREAKING CHANGE: 影响及迁移方式`。提交消息与 squash 消息采用相同规则。
 
-Explain changes, reasons, compatibility impact, and actual verification. Check required items honestly and identify gaps. Ordinary PRs do not require release-note metadata, a version bump, or versioned changelog entries.
+按模板说明变更与原因、真实验证、兼容性与风险，逐项确认。验证写明提交测试新增行数、本地未提交测试和实际输入、平台及结果；规范审查说明覆盖文件与关键契约。公开用户文档保持双语。
 
-A fenced `commands` block declares on-demand verification. It is not a shell transcript: inspect the trusted `tools/verification/command-whitelist.txt`, use only supported command/pipe forms, and keep credentials/private targets out of the body. Use a normal code fence for previously run evidence commands instead. Posting `/test` is an explicitly authorized live-service action, not automatic readiness bookkeeping.
+迁移期解析器接受旧模板的段落标题，正文使用当前受信 base 要求的模板。普通 PR 沿用现有版本日志流程。
 
-For a non-secret prepared body, run from the repository root:
+## 按需验证与本地校验
 
-```bash
-go run ./tools/prmeta --body-file BODY_PATH --cli javdb
+`commands` 围栏声明按需验证，允许的命令与受控管道见 `tools/verification/command-whitelist.txt`。已运行证据使用普通代码围栏。`/test` 涉及真实服务时遵循已授权目标与副作用范围。
+
+对准备好的非敏感标题及正文文件执行：
+
+```sh
+go run ./tools/commitcheck MESSAGE_PATH
+go run ./tools/prmeta --title-file TITLE_PATH --body-file BODY_PATH --cli javdb
 ```
 
-Substitute the real body file. A passing local parser proves syntax only, not live results, remote permissions, or that the chosen targets are authorized.
+TITLE_PATH 只包含单行标题，MESSAGE_PATH 包含标题和必要正文。格式通过后仍须核对行为与实际门禁。
 
-Push/create/update only the authorized branch/PR. Verify checks, reviews, and mergeability on the current head SHA and use [javdb-cli-ci](../javdb-cli-ci/SKILL.md) for failures. Report passed, failed, pending, and skipped distinctly. Never force-push, merge, tag, or publish because the PR text is valid.
+## 发布与回读
 
-Include the head's commit statuses as well as check runs. Platform/Container worker runs execute under the trusted base ref; follow the smoke Check Run details URL instead of treating the absence of a PR-head workflow run as missing smoke evidence. Keep skipped checks distinct from executed passes.
+仅按授权执行 commit、push、创建或更新 PR。多行正文通过 `--body-file` 或结构化参数传输，保存真实换行。发布后回读标题、正文、base/head 和 diff。
 
-Return the PR URL, commit, validation, and unresolved blockers. Local self-review does not count as a maintainer approval.
+核对当前 head 的检查与 commit statuses。Quality/Platform/Container 为 Actions jobs，PR template/commands/commits 为状态；跳过与通过分开。Platform/Container worker 运行在受信 base ref，沿 smoke gate 链接查找。
+
+交付 PR 链接、head、验证和真实待办。合并、tag、发布及远端配置按各自授权处理。

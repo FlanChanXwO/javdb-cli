@@ -1,60 +1,40 @@
 ---
 name: javdb-cli-test
-description: Select and run javdb-cli TDD, Go, SDK, CLI, pipeline, media, documentation, and release-tool checks. Use to reproduce failures, validate source or documentation changes, and report readiness while keeping routine verification offline and credential-free.
+description: 为 javdb-cli 选择集成测试、本地回归、Go 检查、PR 工具与发行验证，普通验证保持离线。
 ---
 
-# Test javdb-cli
+# 验证 javdb-cli
 
-## Establish Red and scope
+先读当前 diff、真实所有者、已有断言和[测试提交规则](../../../docs/agent/standards/tests.md)，使用 go.mod 工具链与明确工作目录。缺少工具或依赖时说明缺口，安装按授权执行。
 
-Inspect the diff, actual owner, and existing tests. Use the Go toolchain declared in `go.mod`; run from the repository root. Missing tools/dependencies are explicit environment blockers, not permission to install or weaken a gate.
+## 决定测试提交范围
 
-For a feature or fix, select an existing test that exposes the missing behavior, or extend it only where coverage is missing, and confirm the expected failure before implementation. Build/import/fixture setup failures do not count as Red. Make the smallest implementation pass, then refactor with regression checks. Pure restructuring reuses passing characterization before and after; any behavior correction needs failing evidence. Obtain an explicit exception when an applicable Red requirement cannot be met.
+先说明现有断言缺少哪个可观察契约，再决定运行已有用例、扩展本地用例或保留主路径集成测试。新增测试按规范只提交集成测试与 SDK Example；单元、回归、边界穷举留在 `*_local_test.go`，临时脚本放 `tmp/test/`，历史测试保留。
 
-Use the existing Go test framework, `httptest`, temporary directories, and synthetic auth/HTTP fixtures. Test real CLI/SDK behavior rather than restating internal logic. Keep tests near their owner, name them by behavior, and table-drive equivalent cases when it improves clarity. Use an external test package where the public surface suffices; use same-package tests for a justified private seam rather than exporting internals solely for tests. Follow established same-stem/platform file conventions; do not create task-numbered regression files.
+测试真实公开行为，优先 httptest、临时目录和合成凭据。保持夹具直接，等价输入按需表驱动，避免重复各层映射、getter 和标准库断言，也不为测试扩大公开接口。
 
-## Decide whether test code must change
+行为修复先观察实际 Red，最小实现转 Green；结构整理沿用前后特征证据。工具、import 或夹具配置错误属于环境问题。普通文字检查内容和链接，机器消费指令检查真实使用方。
 
-Before adding a test, name the observable contract or credible failure that existing tests do not protect. Inspect their assertions, not just their names or coverage percentage. Prefer running an existing test, then extending a relevant case/table, then adding a new test only for an uncovered scenario. Record the choice briefly in the existing handoff, not a new test-plan file.
+## 选择检查
 
-- Test behavior, not the existence of each function or file. A getter, forwarding wrapper, simple field projection, or newly extracted helper needs no separate test when its behavior is already protected at the calling boundary. Short security, parsing, or persistence code can still carry independent risk and require coverage.
-- For pure moves, renames, or extraction, run existing characterization before and after. Do not invent a behavior change, alter an assertion to manufacture Red, or duplicate a test solely because a helper appeared.
-- Test at the narrowest stable boundary that catches the defect. Extra CLI/SDK/adapter layers earn tests for distinct serialization, validation, permissions, or failure semantics, not repeated assertions of the same mapping. Mock real external boundaries rather than recreating the implementation in a test.
-- Keep fixtures and assertions direct. Use table-driven cases only when they share setup and semantics; avoid a generic fixture builder, mock hierarchy, assertion DSL, or new framework for a small case. Do not test standard-library behavior instead of the project's own contract.
-- Ordinary prose comments, headings, and internal code layout do not need exact-text or AST/regex tests. Machine-consumed directives, generated contracts, parsers, and security boundaries may need targeted existing checks; distinguish those from style preferences.
-- Remove or consolidate tests only within the authorized scope and after identifying the same contract protected by retained checks. Preserve regression inputs and run the retained checks; fewer lines alone do not justify deleting evidence.
+先执行实际相关的 `go test ./path/to/owner -run '^TestName$' -count=1`，按影响扩大：
 
-Finish adding tests when changed contracts and credible failure paths are protected. There is no per-function, per-file, test-count, or invented coverage-percentage target. TDD governs the order of evidence, not the quantity of new test code; mandatory repository gates still apply.
-
-## Choose verification
-
-Start with `go test ./path/to/owner -run '^TestName$' -count=1`, substituting the inspected package/test. Expand as needed:
-
-| Change | Relevant checks |
+| 改动 | 检查 |
 | --- | --- |
-| Documentation or agent/product instructions | Check English content, links, frontmatter, command examples, and `git diff --check`; run affected existing script/tool contracts |
-| Local Go implementation | Focused and related package tests plus scoped `go vet`; `sh scripts/build.sh` when executable/build behavior is affected |
-| Shared contract, public SDK, core behavior, or release candidate | `go test ./... -count=1`, `go vet ./...`, and `sh scripts/build.sh`, in addition to focused regression |
-| Concurrent batch, auth/state, files, or core contracts | Add `go test -race ./... -count=1`; cover cancellation, partial failures, cleanup, and no-overwrite behavior |
-| Metadata and PR verification | `go test ./tools/prmeta ./tools/verification -count=1` |
-| Build/platform/release | `go test ./tools/release ./tools/platformmatrix -count=1`, `go test ./scripts/... -count=1`, and affected `scripts/test-*.sh` contracts |
-| Image/HLS/TS/MP4 | [javdb-cli-media](../javdb-cli-media/SKILL.md), using complete and malformed synthetic fixtures |
+| 文档与技能 | 单份中文维护入口、链接、frontmatter、元数据、命令和 diff 空白 |
+| 局部 Go | 受影响包测试与 vet；影响可执行入口时构建 |
+| 公共 SDK、共享契约或发行 | 全量 test、vet 与 `sh scripts/build.sh` |
+| 并发、认证状态或文件生命周期 | 相关 race 与取消、失败、清理和数据保留 |
+| PR 元数据与按需验证 | `go test ./tools/prmeta ./tools/verification ./tools/commitcheck ./tools/internal/commitpolicy -count=1` |
+| 平台与发行工具 | `tools/release`、`tools/platformmatrix`、`scripts/...` 与相关现有脚本 |
+| 图片与 HLS | [媒体技能](../javdb-cli-media/SKILL.md) |
 
-Format affected Go with `gofmt` and inspect its diff. Follow `.pre-commit-config.yaml`; run installed hooks when applicable and report unavailable tooling rather than installing it silently. JavDB is a pure-Go build; no Rust or Pixiv staticlib step belongs here. The local binary is `build/javdb` (`.exe` on Windows).
+格式化触及的 Go 文件并检查差异，运行已安装且适用的 pre-commit。二进制在 build/javdb，Windows 使用 .exe。相关改动、失败或未解决问题出现后再重跑有效检查。
 
-CI scope is determined by trusted base-branch `.github/ci-change-scope.gitignore` through `scripts/classify-change-scope.sh`. `ci.yml` owns Quality; trusted `pr-smoke-gates.yml` classifies smoke scope and dispatches base-ref Platform/Container workers. Required Quality/Platform/Container gates are real Actions jobs and use a native skipped conclusion when their scope is not required. Ordinary branch/main pushes do not run CI; stable tag pushes run Release without a duplicate Quality workflow. Run the required checks for the actual classifier result. A fixture for workflow permissions is not proof of GitHub environment/secret settings or native platform execution.
+## 契约与 CI
 
-## Contracts worth testing when touched
+输出检查 TTY、非 TTY 文本、legacy JSON、显式 NDJSON、稳定标识、顺序错误和总体退出码；资源流独立。认证检查精确 ID、匿名查询、显式 auto-relogin 与脱敏；状态检查配置优先级、选线、私有文件和旧数据保留。更新器保留签名、来源、版本、平台和归档/二进制完整性验证。
 
-- Output: TTY text, default piped records, explicit legacy JSON, explicit `javdb.pipeline/v1` NDJSON, stable entity/list IDs, ordered per-item errors, and aggregate nonzero status. Keep the separate asset `TYPE<TAB>URL` stream intact.
-- Identity/auth: exact number resolution before writes, known-ID bypass, optional-auth anonymous behavior, configured auto-relogin, and redacted errors. Use fake accounts only.
-- State: CLI/environment/file/default precedence, fixed versus automatic host routing, private file publication, malformed cache behavior, and preservation of existing data.
-- Updates: signature/origin/tag/platform binding, archive and extracted-binary hashes, no candidate execution, and preservation of the previous executable on failure.
+实际 CI 范围由受信 `.github/ci-change-scope.gitignore` 与 `scripts/classify-change-scope.sh` 决定。ci.yml 负责 Quality，受信 smoke gate 调度 base-ref workers；无需执行时使用原生 Skipped。普通分支/main push 不运行 CI，稳定 tag 由 Release 验证。
 
-## Offline versus live
-
-Normal tests use fixtures and must not inspect `~/.javdb-cli/auth.json` or real account state. A real API request may refresh credentials, update route/tag caches, upload an image, or mutate remote marks. Run it only with explicit authorization, exact scope, and protected credentials. Do not reuse a production account because local tests lack a fixture, and do not mistake an offline pass for upstream acceptance.
-
-For a failed gate, isolate the causal failure and run relevant safely independent phases that fail-fast hid. Rerun only after a relevant change or for a stated flaky/infrastructure hypothesis. Separate task regressions from baseline/environment failures; never edit a test to hide an unexplained mismatch.
-
-Finish with exact commands and outcomes, tested commit, unrun/live/platform checks, and risks. Required blocked evidence remains blocked.
+普通测试使用合成数据；真实 API 可能改账号、缓存、上传图片或标记，按明确授权目标执行。区分离线、本地跨进程、真实服务和原生平台证据。失败先定位原因，复用仍有效的证据，交付实际命令与结果。

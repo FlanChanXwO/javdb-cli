@@ -1,5 +1,4 @@
-// Command prmeta validates the pull request template and optional verification
-// block using the trusted repository policy.
+// prmeta 命令按受信仓库规则校验 PR 标题、模板与按需验证声明。
 package main
 
 import (
@@ -15,9 +14,9 @@ import (
 )
 
 var (
-	headingChanges      = regexp.MustCompile("(?m)^##\\s+变更点\\s*/\\s*Changes\\s*$")
-	headingVerification = regexp.MustCompile("(?m)^##\\s+验证步骤\\s*/\\s*Verification\\s*$")
-	headingChecklist    = regexp.MustCompile("(?m)^##\\s+检查清单\\s*/\\s*Checklist\\s*$")
+	headingChanges      = regexp.MustCompile(`(?m)^##[\t ]+(?:变更点[\t ]*/[\t ]*Changes|变更与原因(?:[\t ]*/[\t ]*Changes)?|Changes)[\t ]*$`)
+	headingVerification = regexp.MustCompile(`(?m)^##[\t ]+(?:验证步骤[\t ]*/[\t ]*Verification|验证(?:[\t ]*/[\t ]*Verification)?|Verification)[\t ]*$`)
+	headingChecklist    = regexp.MustCompile(`(?m)^##[\t ]+(?:检查清单(?:[\t ]*/[\t ]*Checklist)?|Checklist)[\t ]*$`)
 	uncheckedChecklist  = regexp.MustCompile("(?m)^\\s*-\\s*\\[\\s\\]\\s+")
 	htmlComment         = regexp.MustCompile("(?s)<!--.*?-->")
 )
@@ -39,7 +38,9 @@ const commandFence = "commands"
 // language is rejected so callers cannot smuggle a declaration past detection.
 const htmlEscapedFence = "&#96;&#96;&#96;"
 
+// main 选择模板校验或既有 /test 触发与命令解析入口。
 func main() {
+	titlePath := flag.String("title-file", "", "optional PR title file; required by metadata CI")
 	bodyPath := flag.String("body-file", "", "pull request body file")
 	commentPath := flag.String("comment-file", "", "trigger comment body file")
 	checkTrigger := flag.Bool("check-trigger", false, "report whether the comment is a /test trigger")
@@ -94,6 +95,16 @@ func main() {
 	}
 
 	validation := validate(string(body), w, *cliName, *workspace)
+	if *titlePath != "" {
+		title, err := os.ReadFile(*titlePath)
+		if err != nil {
+			fatal(err)
+		}
+		if err := validatePRTitle(string(title), string(body)); err != nil {
+			validation.TemplateOK = false
+			validation.TemplateDesc = err.Error()
+		}
+	}
 	if *commandsOutput != "" {
 		encoded, err := json.Marshal(validation.Commands)
 		if err != nil {
@@ -155,28 +166,11 @@ func commentDeclaresCommands(commentBody string) bool {
 	return len(blocks) > 0
 }
 
+// validate 独立报告模板与按需验证声明的检查结果。
 func validate(body string, whitelist *verificationpolicy.Whitelist, cliName, workspace string) result {
 	clean := htmlComment.ReplaceAllString(body, "")
-	answer := result{TemplateOK: true, CommandsOK: true}
-	var missing []string
-	if !headingChanges.MatchString(clean) {
-		missing = append(missing, "Changes")
-	}
-	if !headingVerification.MatchString(clean) {
-		missing = append(missing, "Verification")
-	}
-	if !headingChecklist.MatchString(clean) {
-		missing = append(missing, "Checklist")
-	}
-	if len(missing) > 0 {
-		answer.TemplateOK = false
-		answer.TemplateDesc = "Missing required PR section(s): " + strings.Join(missing, ", ") + "."
-	} else if uncheckedChecklist.MatchString(clean) {
-		answer.TemplateOK = false
-		answer.TemplateDesc = "Complete all required checklist items."
-	} else {
-		answer.TemplateDesc = "Required PR sections and checklist are complete."
-	}
+	templateOK, description := validateTemplate(clean)
+	answer := result{TemplateOK: templateOK, TemplateDesc: description, CommandsOK: true}
 
 	// A single trusted parser serves both the PR-body gate and comment overrides;
 	// §7 forbids a second parser or policy for override handling.

@@ -1,0 +1,3 @@
+#!/bin/sh
+# 用仓库统一规则校验 Git 编辑稿。
+exec pre-commit run --hook-stage commit-msg --commit-msg-filename "$1"

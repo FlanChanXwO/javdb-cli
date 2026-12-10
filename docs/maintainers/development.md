@@ -242,7 +242,7 @@ v0.6.1 是发布桥：交付签名清单更新器；旧兼容阶段已经结束�
    `!pattern` 表示需要 Quality + Platform + Container。PR template 是 Quality-only；
    无需 Quality 时该 job 以真实 `Skipped` 呈现，分类失败则阻断。
 2. `pr-metadata.yml` 的 `pull_request_target` 受信流程从当前 base tip 校验模板与命令声明，
-   发布 `PR template gate` / `PR commands gate`。无效状态评论虽然使用 `/issues/.../comments`
+   校验新增提交与 PR 标题，发布 `PR template gate` / `PR commands gate` / `PR commits gate`。无效状态评论虽然使用 `/issues/.../comments`
    REST 路径，写入、更新和删除仍需要 `pull-requests: write`，不授予普通 issue 写权限。
    描述编辑也会触发独立的 Quality 和 smoke 流程，按分类结果重新验证。
 3. `pr-smoke-gates.yml` 从当前 base tip 分类 exact PR head，持有真实 Actions job
@@ -280,3 +280,9 @@ v0.6.1 是发布桥：交付签名清单更新器；旧兼容阶段已经结束�
 只读 `github.token`。不得创建额外 tag、修改已发布资产或编造 PR 来源。
 
 改 workflow、目标矩阵、打包或 Formula 时，同步改脚本测试、README 安装说明和本页。
+
+## 工程规范与贡献
+
+[中文维护入口](../agent/README.md)集中路由[编码规范](../agent/standards/README.md)、[测试提交规则](../agent/standards/tests.md)和[贡献流程](../../CONTRIBUTING.zh-CN.md#提交与-pr)。维护说明与技能每项保留一份，用户指南保持双语。
+
+本地单元与回归测试放在 `*_local_test.go`，正常 go test 会执行，但文件由 Git 忽略。主路径集成测试和 SDK Example 按规范提交，历史测试继续保留。钩子安装和提交消息、PR 标题校验命令以贡献指南为准。

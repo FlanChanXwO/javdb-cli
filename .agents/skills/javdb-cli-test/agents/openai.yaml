@@ -1,4 +1,4 @@
 interface:
-  display_name: "JavDB CLI Testing"
-  short_description: "Select offline regression and contract verification."
-  default_prompt: "Use $javdb-cli-test to verify the change and report observed outcomes."
+  display_name: "验证 javdb-cli"
+  short_description: "为 javdb-cli 选择集成测试、本地回归、Go 检查、PR 工具与发行验证，普通验证保持离线。"
+  default_prompt: "使用 $javdb-cli-test 完成本次已授权的任务，并报告实际结果。"

@@ -1,4 +1,4 @@
 interface:
-  display_name: "javdb-cli Code Commenting"
-  short_description: "Clarify code intent and contracts in javdb-cli."
-  default_prompt: "Use $javdb-cli-code-commenting for concise, accurate comments without a language quota."
+  display_name: "维护代码注释"
+  short_description: "新增或修改 javdb-cli 包文档、函数注释、SDK 用法、字段说明和编号阶段时读取。"
+  default_prompt: "使用 $javdb-cli-code-commenting 完成本次已授权的任务，并报告实际结果。"
