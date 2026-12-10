@@ -24,7 +24,7 @@ func (e *ListsEndpoint) MyLists(page, limit int, sortBy string) (model.SearchRes
 	return MyListsContext(e, context.Background(), page, limit, sortBy)
 }
 
-// MyListsContext GET /api/v1/lists with an explicit context.
+// MyListsContext 携带取消信号请求 GET /api/v1/lists。
 func MyListsContext(e *ListsEndpoint, ctx context.Context, page, limit int, sortBy string) (model.SearchResult, error) {
 	if page <= 0 {
 		page = 1
@@ -51,7 +51,7 @@ func (e *ListsEndpoint) ListInfo(listID string) (map[string]any, error) {
 	return ListInfoContext(e, context.Background(), listID)
 }
 
-// ListInfoContext GET /api/v1/lists/{id} with an explicit context.
+// ListInfoContext 携带取消信号请求 GET /api/v1/lists/{id}。
 func ListInfoContext(e *ListsEndpoint, ctx context.Context, listID string) (map[string]any, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/lists/"+listID, nil, &data); err != nil {
@@ -71,7 +71,7 @@ func (e *ListsEndpoint) RelatedLists(movieID string, page, limit int) (model.Sea
 	return RelatedListsContext(e, context.Background(), movieID, page, limit)
 }
 
-// RelatedListsContext GET /api/v1/lists/related?movie_id= with an explicit context.
+// RelatedListsContext 携带取消信号请求 GET /api/v1/lists/related?movie_id=。
 func RelatedListsContext(e *ListsEndpoint, ctx context.Context, movieID string, page, limit int) (model.SearchResult, error) {
 	if page <= 0 {
 		page = 1

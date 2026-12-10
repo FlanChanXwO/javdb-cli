@@ -101,7 +101,7 @@ func (e *MovieEndpoint) ResolveMovieID(number string) (string, error) {
 	return ResolveMovieIDContext(e, context.Background(), number)
 }
 
-// ResolveMovieIDContext searches with zone=all and applies safe tolerant resolution with an explicit context.
+// ResolveMovieIDContext 携带取消信号在 zone=all 下搜索并安全解析番号对应的内部影片 ID。
 func ResolveMovieIDContext(e *MovieEndpoint, ctx context.Context, number string) (string, error) {
 	normalized := strings.TrimSpace(number)
 	if normalized == "" {

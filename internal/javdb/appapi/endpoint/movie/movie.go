@@ -52,7 +52,7 @@ func (e *MovieEndpoint) MovieMagnets(movieID string) ([]map[string]any, error) {
 	return MovieMagnetsContext(e, context.Background(), movieID)
 }
 
-// MovieMagnetsContext returns magnets for an internal id with an explicit context.
+// MovieMagnetsContext 携带取消信号获取影片磁力列表。
 func MovieMagnetsContext(e *MovieEndpoint, ctx context.Context, movieID string) ([]map[string]any, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/movies/"+movieID+"/magnets", nil, &data); err != nil {

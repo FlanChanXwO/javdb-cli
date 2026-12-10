@@ -34,7 +34,7 @@ func (e *EntityEndpoint) EntityMovies(kind, entityID string, opt EntityMoviesOpt
 	return EntityMoviesContext(e, context.Background(), kind, entityID, opt)
 }
 
-// EntityMoviesContext lists movies for an entity via GET /api/v1/movies/tags with an explicit context.
+// EntityMoviesContext 携带取消信号通过 GET /api/v1/movies/tags 列出实体关联影片。
 func EntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID string, opt EntityMoviesOptions) (model.SearchResult, error) {
 	if opt.Zone == "" {
 		opt.Zone = "censored"
@@ -75,7 +75,7 @@ func (e *EntityEndpoint) EntityDetail(kind, id string) (map[string]any, error) {
 	return EntityDetailContext(e, context.Background(), kind, id)
 }
 
-// EntityDetailContext fetches GET /api/v1/{kind}s/{id} (or lists/{id} for list) with an explicit context.
+// EntityDetailContext 携带取消信号拉取 GET /api/v1/{kind}s/{id}（合集为 lists/{id}）。
 func EntityDetailContext(e *EntityEndpoint, ctx context.Context, kind, id string) (map[string]any, error) {
 	var path string
 	switch kind {
@@ -124,7 +124,7 @@ func (e *EntityEndpoint) ResolveEntity(kind, ref, zone string) (string, error) {
 	return ResolveEntityContext(e, context.Background(), kind, ref, zone)
 }
 
-// ResolveEntityContext resolves id or name to entity id with an explicit context.
+// ResolveEntityContext 携带取消信号将实体 ID 或名称解析为实体 ID。
 func ResolveEntityContext(e *EntityEndpoint, ctx context.Context, kind, ref, zone string) (string, error) {
 	if _, ok := browse.EntityLetters[kind]; !ok {
 		return "", fmt.Errorf("unknown entity kind: %s", kind)
@@ -195,7 +195,7 @@ func (e *EntityEndpoint) AllEntityMovies(kind, entityID string, opt EntityMovies
 	return AllEntityMoviesContext(e, context.Background(), kind, entityID, opt, maxPages)
 }
 
-// AllEntityMoviesContext pages until empty (cap maxPages) with an explicit context.
+// AllEntityMoviesContext 携带取消信号分页聚合实体作品列表（受 maxPages 上限约束）。
 func AllEntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID string, opt EntityMoviesOptions, maxPages int) ([]map[string]any, error) {
 	if maxPages <= 0 {
 		maxPages = 50

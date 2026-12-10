@@ -91,7 +91,7 @@ func (e *RankingsEndpoint) RankingsMovies(type_, period string) (model.SearchRes
 	return RankingsMoviesContext(e, context.Background(), type_, period)
 }
 
-// RankingsMoviesContext GET /api/v1/rankings with an explicit context.
+// RankingsMoviesContext 携带取消信号请求 GET /api/v1/rankings。
 func RankingsMoviesContext(e *RankingsEndpoint, ctx context.Context, type_, period string) (model.SearchResult, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings", map[string]string{
@@ -107,7 +107,7 @@ func (e *RankingsEndpoint) RankingsActors(period string) (model.SearchResult, er
 	return RankingsActorsContext(e, context.Background(), period)
 }
 
-// RankingsActorsContext GET /api/v1/rankings/actors with an explicit context.
+// RankingsActorsContext 携带取消信号请求 GET /api/v1/rankings/actors。
 func RankingsActorsContext(e *RankingsEndpoint, ctx context.Context, period string) (model.SearchResult, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings/actors", map[string]string{
@@ -123,7 +123,7 @@ func (e *RankingsEndpoint) RankingsPlayback(filterBy, period string) (model.Sear
 	return RankingsPlaybackContext(e, context.Background(), filterBy, period)
 }
 
-// RankingsPlaybackContext GET /api/v1/rankings/playback with an explicit context.
+// RankingsPlaybackContext 携带取消信号请求 GET /api/v1/rankings/playback。
 func RankingsPlaybackContext(e *RankingsEndpoint, ctx context.Context, filterBy, period string) (model.SearchResult, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings/playback", map[string]string{
@@ -139,7 +139,7 @@ func (e *RankingsEndpoint) Top250(zone, year string, startRank, page, limit int,
 	return Top250Context(e, context.Background(), zone, year, startRank, page, limit, ignoreWatched)
 }
 
-// Top250Context GET /api/v1/movies/top (auth required) with an explicit context.
+// Top250Context 携带取消信号请求 GET /api/v1/movies/top（需登录）。
 func Top250Context(e *RankingsEndpoint, ctx context.Context, zone, year string, startRank, page, limit int, ignoreWatched bool) (model.SearchResult, error) {
 	params, err := BuildTop250Params(zone, year, startRank, page, limit, ignoreWatched)
 	if err != nil {

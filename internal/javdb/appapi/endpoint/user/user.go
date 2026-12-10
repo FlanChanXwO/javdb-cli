@@ -70,7 +70,7 @@ func (e *UserEndpoint) ReviewMoviesPage(status string, page int) ([]map[string]a
 	return ReviewMoviesPageContext(e, context.Background(), status, page)
 }
 
-// ReviewMoviesPageContext is one page of GET /api/v2/users/review_movies with an explicit context.
+// ReviewMoviesPageContext 携带取消信号请求 GET /api/v2/users/review_movies 单页。
 func ReviewMoviesPageContext(e *UserEndpoint, ctx context.Context, status string, page int) ([]map[string]any, error) {
 	if page <= 0 {
 		page = 1
@@ -90,7 +90,7 @@ func (e *UserEndpoint) WatchedMovies() ([]map[string]any, error) {
 	return WatchedMoviesContext(e, context.Background())
 }
 
-// WatchedMoviesContext returns all watched (看過) movies with an explicit context.
+// WatchedMoviesContext 携带取消信号拉取全部看过影片。
 func WatchedMoviesContext(e *UserEndpoint, ctx context.Context) ([]map[string]any, error) {
 	return AllPages(func(p int) ([]map[string]any, error) {
 		return ReviewMoviesPageContext(e, ctx, "watched", p)
@@ -102,7 +102,7 @@ func (e *UserEndpoint) WantMovies() ([]map[string]any, error) {
 	return WantMoviesContext(e, context.Background())
 }
 
-// WantMoviesContext returns all want_watch (想看) movies with an explicit context.
+// WantMoviesContext 携带取消信号拉取全部想看影片。
 func WantMoviesContext(e *UserEndpoint, ctx context.Context) ([]map[string]any, error) {
 	return AllPages(func(p int) ([]map[string]any, error) {
 		return ReviewMoviesPageContext(e, ctx, "want_watch", p)
@@ -114,7 +114,7 @@ func (e *UserEndpoint) Mark(movieID, status string, score int, content string) (
 	return MarkContext(e, context.Background(), movieID, status, score, content)
 }
 
-// MarkContext posts POST /api/v1/movies/{id}/reviews with an explicit context.
+// MarkContext 携带取消信号提交 POST /api/v1/movies/{id}/reviews。
 func MarkContext(e *UserEndpoint, ctx context.Context, movieID, status string, score int, content string) (map[string]any, error) {
 	if status != "watched" && status != "want_watch" {
 		return nil, fmt.Errorf("status must be watched or want_watch")
@@ -161,7 +161,7 @@ func (e *UserEndpoint) Unmark(movieID string) (bool, error) {
 	return UnmarkContext(e, context.Background(), movieID)
 }
 
-// UnmarkContext deletes the user's review for a movie with an explicit context.
+// UnmarkContext 携带取消信号删除用户对指定影片的标记。
 func UnmarkContext(e *UserEndpoint, ctx context.Context, movieID string) (bool, error) {
 	detail, err := e.movie.MovieDetailContext(ctx, movieID)
 	if err != nil {
@@ -193,7 +193,7 @@ func (e *UserEndpoint) CollectedPage(kind string, page int) ([]map[string]any, e
 	return CollectedPageContext(e, context.Background(), kind, page)
 }
 
-// CollectedPageContext is one page of a user collection kind with an explicit context.
+// CollectedPageContext 携带取消信号拉取用户收藏指定分类的单页数据。
 func CollectedPageContext(e *UserEndpoint, ctx context.Context, kind string, page int) ([]map[string]any, error) {
 	spec, ok := CollectionSpecs[kind]
 	if !ok {
@@ -214,7 +214,7 @@ func (e *UserEndpoint) Collected(kind string) ([]map[string]any, error) {
 	return CollectedContext(e, context.Background(), kind)
 }
 
-// CollectedContext aggregates all pages of a collection kind with an explicit context.
+// CollectedContext 携带取消信号聚合用户收藏指定分类的全部页面。
 func CollectedContext(e *UserEndpoint, ctx context.Context, kind string) ([]map[string]any, error) {
 	if _, ok := CollectionSpecs[kind]; !ok {
 		return nil, fmt.Errorf("collection kind must be one of actors|series|codes|makers|directors")
@@ -229,7 +229,7 @@ func (e *UserEndpoint) RecentViewed() ([]map[string]any, error) {
 	return RecentViewedContext(e, context.Background())
 }
 
-// RecentViewedContext returns GET /api/v1/users/recent_viewed movies with an explicit context.
+// RecentViewedContext 携带取消信号拉取 GET /api/v1/users/recent_viewed 影片列表。
 func RecentViewedContext(e *UserEndpoint, ctx context.Context) ([]map[string]any, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/users/recent_viewed", nil, &data); err != nil {

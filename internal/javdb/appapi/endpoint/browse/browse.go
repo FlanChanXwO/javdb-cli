@@ -28,7 +28,7 @@ func (e *BrowseEndpoint) TagsRaw(zone, lang string) ([]map[string]any, error) {
 	return TagsRawContext(e, context.Background(), zone, lang)
 }
 
-// TagsRawContext fetches GET /api/v2/tags?type={zone digit} with an explicit context.
+// TagsRawContext 携带取消信号拉取 GET /api/v2/tags?type={zone digit} 分类列表。
 func TagsRawContext(e *BrowseEndpoint, ctx context.Context, zone, lang string) ([]map[string]any, error) {
 	z, ok := model.Zones[zone]
 	if !ok {
@@ -51,7 +51,7 @@ func (e *BrowseEndpoint) RefreshTagTaxonomy(zone string) (*tags.Doc, error) {
 	return RefreshTagTaxonomyContext(e, context.Background(), zone)
 }
 
-// RefreshTagTaxonomyContext fetches EN+ZH and writes tags-{zone}.json with an explicit context.
+// RefreshTagTaxonomyContext 携带取消信号拉取中英文标签目录并写入 tags-{zone}.json。
 func RefreshTagTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string) (*tags.Doc, error) {
 	z, ok := model.Zones[zone]
 	if !ok {
@@ -109,7 +109,7 @@ func (e *BrowseEndpoint) LoadOrRefreshTaxonomy(zone string, force bool) (*tags.D
 	return LoadOrRefreshTaxonomyContext(e, context.Background(), zone, force)
 }
 
-// LoadOrRefreshTaxonomyContext returns disk doc or refreshes with an explicit context.
+// LoadOrRefreshTaxonomyContext 携带取消信号加载本地标签目录或在缺失/强制时刷新。
 func LoadOrRefreshTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string, force bool) (*tags.Doc, string, error) {
 	path, err := tags.Path(zone)
 	if err != nil {
@@ -133,7 +133,7 @@ func (e *BrowseEndpoint) ResolveTags(refs []string, zone string) ([]string, erro
 	return ResolveTagsContext(e, context.Background(), refs, zone)
 }
 
-// ResolveTagsContext maps free-form refs to ids for a zone with an explicit context.
+// ResolveTagsContext 携带取消信号将自由格式的标签引用解析为指定分区的标签 ID。
 func ResolveTagsContext(e *BrowseEndpoint, ctx context.Context, refs []string, zone string) ([]string, error) {
 	doc, _, err := LoadOrRefreshTaxonomyContext(e, ctx, zone, false)
 	if err != nil {
@@ -150,7 +150,7 @@ func (e *BrowseEndpoint) Browse(opt BrowseOptions) (model.SearchResult, error) {
 	return BrowseContext(e, context.Background(), opt)
 }
 
-// BrowseContext lists movies by tag filter mask with an explicit context.
+// BrowseContext 携带取消信号按标签筛选掩码浏览影片列表。
 func BrowseContext(e *BrowseEndpoint, ctx context.Context, opt BrowseOptions) (model.SearchResult, error) {
 	if opt.Zone == "" {
 		opt.Zone = "censored"
