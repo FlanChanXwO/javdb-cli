@@ -24,7 +24,13 @@ assert_members() {
 			done | LC_ALL=C sort > "$actual"
 			;;
 		zip)
-			unzip -Z1 "$archive" | while IFS= read -r entry; do
+			# Windows 与实际归档步骤复用 runner 自带的 7z，统一列表输出的行尾。
+			case "$(uname -s)" in
+				MINGW*|MSYS*|CYGWIN*)
+					7z l -ba -slt "$archive" | sed -n 's/^Path = //p' | tr -d '\r'
+					;;
+				*) unzip -Z1 "$archive" ;;
+			esac | while IFS= read -r entry; do
 				case "$entry" in */) ;; *) printf '%s\n' "$entry" ;; esac
 			done | LC_ALL=C sort > "$actual"
 			;;
