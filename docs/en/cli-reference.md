@@ -363,6 +363,9 @@ javdb lists [--page N] [--limit N] [--sort-by ORDER] [--json|--ndjson]
 javdb lists show REF [--json|--ndjson]
 javdb lists search KEYWORD [--zone ZONE] [--page N] [--limit N] [--json|--ndjson]
 javdb lists related NUMBER [--id] [--page N] [--limit N] [--json|--ndjson]
+javdb lists simple NUMBER [--id] [--json|--ndjson]
+javdb lists add -l LIST_REF NUMBER [--id] [--json|--ndjson]
+javdb lists remove -l LIST_REF NUMBER [--id] [--json|--ndjson]
 ```
 
 Entity options include zone, repeated tag/main filters, sorting, page/limit,
