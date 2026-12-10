@@ -37,6 +37,31 @@ func (c *Client) RelatedLists(ctx context.Context, movieID string, page, limit i
 	return call(c, ctx, false, func() (javdb.SearchResult, error) { return c.Client.RelatedLists(ctx, movieID, page, limit) })
 }
 
+// SimpleLists executes the SDK operation under the CLI authentication policy.
+func (c *Client) SimpleLists(ctx context.Context, movieID string) ([]javdb.SimpleList, error) {
+	return call(c, ctx, true, func() ([]javdb.SimpleList, error) { return c.Client.SimpleLists(ctx, movieID) })
+}
+
+// AddToList executes the SDK operation under the CLI authentication policy.
+func (c *Client) AddToList(ctx context.Context, listID, movieID string) error {
+	return c.execute(ctx, func() error {
+		if err := c.requireAccount(); err != nil {
+			return err
+		}
+		return c.Client.AddToList(ctx, listID, movieID)
+	})
+}
+
+// RemoveFromList executes the SDK operation under the CLI authentication policy.
+func (c *Client) RemoveFromList(ctx context.Context, listID, movieID string) error {
+	return c.execute(ctx, func() error {
+		if err := c.requireAccount(); err != nil {
+			return err
+		}
+		return c.Client.RemoveFromList(ctx, listID, movieID)
+	})
+}
+
 // WatchedMovies executes the SDK operation under the CLI authentication policy.
 func (c *Client) WatchedMovies(ctx context.Context) ([]map[string]any, error) {
 	return call(c, ctx, true, func() ([]map[string]any, error) { return c.Client.WatchedMovies(ctx) })

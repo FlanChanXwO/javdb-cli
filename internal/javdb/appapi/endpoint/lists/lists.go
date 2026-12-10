@@ -2,10 +2,18 @@ package lists
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
+)
+
+const (
+	movieActionAdd    = "add"
+	movieActionRemove = "remove"
 )
 
 // ListsEndpoint 提供用户列表与相关列表 capability。
@@ -72,4 +80,54 @@ func (e *ListsEndpoint) RelatedLists(movieID string, page, limit int) (model.Sea
 		return nil, err
 	}
 	return model.SearchResult(data), nil
+}
+
+// SimpleListsContext GET /api/v1/lists/simple?movie_id= — 带取消信号查询影片所属片单。
+func SimpleListsContext(e *ListsEndpoint, ctx context.Context, movieID string) ([]model.SimpleList, error) {
+	id, err := validateListResourceID("movie_id", movieID)
+	if err != nil {
+		return nil, err
+	}
+	var payload struct {
+		Lists []model.SimpleList `json:"lists"`
+	}
+	if err := e.c.GetJSONContext(ctx, "/api/v1/lists/simple", map[string]string{
+		"movie_id": id,
+	}, &payload); err != nil {
+		return nil, err
+	}
+	return payload.Lists, nil
+}
+
+// AddToListContext POST /api/v1/lists/{id}/movie_actions (name=add) — 带取消信号将影片加入指定片单。
+func AddToListContext(e *ListsEndpoint, ctx context.Context, listID, movieID string) error {
+	return e.movieActionContext(ctx, listID, movieID, movieActionAdd)
+}
+
+// RemoveFromListContext POST /api/v1/lists/{id}/movie_actions (name=remove) — 带取消信号将影片从指定片单移出。
+func RemoveFromListContext(e *ListsEndpoint, ctx context.Context, listID, movieID string) error {
+	return e.movieActionContext(ctx, listID, movieID, movieActionRemove)
+}
+
+func (e *ListsEndpoint) movieActionContext(ctx context.Context, listID, movieID, action string) error {
+	lid, err := validateListResourceID("list_id", listID)
+	if err != nil {
+		return err
+	}
+	mid, err := validateListResourceID("movie_id", movieID)
+	if err != nil {
+		return err
+	}
+	return e.c.PostFormJSONContext(ctx, "/api/v1/lists/"+url.PathEscape(lid)+"/movie_actions", map[string]string{
+		"movie_id": mid,
+		"name":     action,
+	}, nil)
+}
+
+func validateListResourceID(label, raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.ContainsAny(trimmed, "/?#\\ \t\r\n") {
+		return "", fmt.Errorf("invalid %s", label)
+	}
+	return trimmed, nil
 }

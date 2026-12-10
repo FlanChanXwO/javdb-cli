@@ -121,7 +121,7 @@ without repeating the provider upload. `SearchByImage` retains its existing beha
 | Magnets | `MovieMagnets`, `FilterMagnets`, `PickBestMagnet`, `RankMagnets`, `MagnetURI` |
 | Rankings | `RankingsMovies`, `RankingsActors`, `RankingsPlayback`, `Top250` |
 | Personal state | `WatchedMovies`, `WantMovies`, `Mark`, `Unmark`, `Collected`, `RecentViewed` |
-| Lists | `MyLists`, `ListInfo`, `RelatedLists` |
+| Lists | `MyLists`, `ListInfo`, `RelatedLists`, `SimpleLists`, `AddToList`, `RemoveFromList` |
 | Tag taxonomy | `RefreshTagTaxonomy`, `LoadOrRefreshTaxonomy` |
 
 `ResolveMovieID(ctx, number)` trims surrounding whitespace and first tries a
