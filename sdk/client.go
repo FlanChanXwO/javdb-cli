@@ -146,8 +146,7 @@ func (c *Client) Login(ctx context.Context, username, password string) (string, 
 
 // ResolveUserID returns the numeric user id (and optional display name) for the current token.
 func (c *Client) ResolveUserID(ctx context.Context) (userID int64, username string, err error) {
-	_ = ctx
-	return c.api.ResolveUserID("")
+	return c.api.ResolveUserIDContext(ctx, "")
 }
 
 // API 为兼容旧调用方返回底层 adapter。该返回值不是稳定的外部 SDK 契约；新代码应优先使用 typed 方法。

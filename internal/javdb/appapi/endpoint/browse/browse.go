@@ -1,6 +1,7 @@
 package browse
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -24,6 +25,11 @@ func NewBrowse(c *client.Client) *BrowseEndpoint {
 
 // TagsRaw fetches GET /api/v2/tags?type={zone digit} categories list under "tags".
 func (e *BrowseEndpoint) TagsRaw(zone, lang string) ([]map[string]any, error) {
+	return e.TagsRawContext(context.Background(), zone, lang)
+}
+
+// TagsRawContext fetches GET /api/v2/tags?type={zone digit} with an explicit context.
+func (e *BrowseEndpoint) TagsRawContext(ctx context.Context, zone, lang string) ([]map[string]any, error) {
 	z, ok := model.Zones[zone]
 	if !ok {
 		return nil, fmt.Errorf("invalid zone %s", zone)
@@ -34,7 +40,7 @@ func (e *BrowseEndpoint) TagsRaw(zone, lang string) ([]map[string]any, error) {
 	}
 	defer func() { e.c.SetLanguage(prev) }()
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSON("/api/v2/tags", map[string]string{"type": strconv.Itoa(z)}, &data); err != nil {
+	if err := e.c.GetJSONContext(ctx, "/api/v2/tags", map[string]string{"type": strconv.Itoa(z)}, &data); err != nil {
 		return nil, err
 	}
 	return codec.ObjectArray(data["tags"]), nil
@@ -42,15 +48,20 @@ func (e *BrowseEndpoint) TagsRaw(zone, lang string) ([]map[string]any, error) {
 
 // RefreshTagTaxonomy fetches EN+ZH and writes tags-{zone}.json.
 func (e *BrowseEndpoint) RefreshTagTaxonomy(zone string) (*tags.Doc, error) {
+	return e.RefreshTagTaxonomyContext(context.Background(), zone)
+}
+
+// RefreshTagTaxonomyContext fetches EN+ZH and writes tags-{zone}.json with an explicit context.
+func (e *BrowseEndpoint) RefreshTagTaxonomyContext(ctx context.Context, zone string) (*tags.Doc, error) {
 	z, ok := model.Zones[zone]
 	if !ok {
 		return nil, fmt.Errorf("invalid zone %s", zone)
 	}
-	enCats, err := e.TagsRaw(zone, "en")
+	enCats, err := e.TagsRawContext(ctx, zone, "en")
 	if err != nil {
 		return nil, err
 	}
-	zhCats, err := e.TagsRaw(zone, "zh-TW")
+	zhCats, err := e.TagsRawContext(ctx, zone, "zh-TW")
 	if err != nil {
 		return nil, err
 	}
@@ -95,6 +106,11 @@ func (e *BrowseEndpoint) RefreshTagTaxonomy(zone string) (*tags.Doc, error) {
 
 // LoadOrRefreshTaxonomy returns disk doc or refreshes.
 func (e *BrowseEndpoint) LoadOrRefreshTaxonomy(zone string, force bool) (*tags.Doc, string, error) {
+	return e.LoadOrRefreshTaxonomyContext(context.Background(), zone, force)
+}
+
+// LoadOrRefreshTaxonomyContext returns disk doc or refreshes with an explicit context.
+func (e *BrowseEndpoint) LoadOrRefreshTaxonomyContext(ctx context.Context, zone string, force bool) (*tags.Doc, string, error) {
 	path, err := tags.Path(zone)
 	if err != nil {
 		return nil, "", err
@@ -108,13 +124,18 @@ func (e *BrowseEndpoint) LoadOrRefreshTaxonomy(zone string, force bool) (*tags.D
 			return doc, path, nil
 		}
 	}
-	doc, err := e.RefreshTagTaxonomy(zone)
+	doc, err := e.RefreshTagTaxonomyContext(ctx, zone)
 	return doc, path, err
 }
 
 // ResolveTags maps free-form refs to ids for a zone.
 func (e *BrowseEndpoint) ResolveTags(refs []string, zone string) ([]string, error) {
-	doc, _, err := e.LoadOrRefreshTaxonomy(zone, false)
+	return e.ResolveTagsContext(context.Background(), refs, zone)
+}
+
+// ResolveTagsContext maps free-form refs to ids for a zone with an explicit context.
+func (e *BrowseEndpoint) ResolveTagsContext(ctx context.Context, refs []string, zone string) ([]string, error) {
+	doc, _, err := e.LoadOrRefreshTaxonomyContext(ctx, zone, false)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +147,11 @@ type BrowseOptions = model.BrowseOptions
 
 // Browse lists movies by tag filter mask.
 func (e *BrowseEndpoint) Browse(opt BrowseOptions) (model.SearchResult, error) {
+	return e.BrowseContext(context.Background(), opt)
+}
+
+// BrowseContext lists movies by tag filter mask with an explicit context.
+func (e *BrowseEndpoint) BrowseContext(ctx context.Context, opt BrowseOptions) (model.SearchResult, error) {
 	if opt.Zone == "" {
 		opt.Zone = "censored"
 	}
@@ -153,7 +179,7 @@ func (e *BrowseEndpoint) Browse(opt BrowseOptions) (model.SearchResult, error) {
 		"limit":     strconv.Itoa(opt.Limit),
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSON("/api/v1/movies/tags", params, &data); err != nil {
+	if err := e.c.GetJSONContext(ctx, "/api/v1/movies/tags", params, &data); err != nil {
 		return nil, err
 	}
 	return model.SearchResult(data), nil

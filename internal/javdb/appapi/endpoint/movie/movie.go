@@ -49,8 +49,13 @@ func (e *MovieEndpoint) MovieDetailContext(ctx context.Context, movieID string) 
 // MovieMagnets returns magnets for an internal id (GET /api/v1/movies/{id}/magnets).
 // Works without a bearer token; the token (when set) is forwarded as-is.
 func (e *MovieEndpoint) MovieMagnets(movieID string) ([]map[string]any, error) {
+	return e.MovieMagnetsContext(context.Background(), movieID)
+}
+
+// MovieMagnetsContext returns magnets for an internal id with an explicit context.
+func (e *MovieEndpoint) MovieMagnetsContext(ctx context.Context, movieID string) ([]map[string]any, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSON("/api/v1/movies/"+movieID+"/magnets", nil, &data); err != nil {
+	if err := e.c.GetJSONContext(ctx, "/api/v1/movies/"+movieID+"/magnets", nil, &data); err != nil {
 		return nil, err
 	}
 	return codec.ObjectArray(data["magnets"]), nil
@@ -58,9 +63,14 @@ func (e *MovieEndpoint) MovieMagnets(movieID string) ([]map[string]any, error) {
 
 // MovieComments 获取影片评论的一页数据。它只请求调用方指定的一页，绝不自动追取后续页。
 func (e *MovieEndpoint) MovieComments(movieID string, page, limit int) ([]map[string]any, error) {
+	return e.MovieCommentsContext(context.Background(), movieID, page, limit)
+}
+
+// MovieCommentsContext 获取影片评论的一页数据，并传播取消信号。
+func (e *MovieEndpoint) MovieCommentsContext(ctx context.Context, movieID string, page, limit int) ([]map[string]any, error) {
 	params := movieCommentsParams(page, limit)
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSON("/api/v1/movies/"+movieID+"/reviews", params, &data); err != nil {
+	if err := e.c.GetJSONContext(ctx, "/api/v1/movies/"+movieID+"/reviews", params, &data); err != nil {
 		return nil, err
 	}
 	return decodeMovieComments(data["reviews"]), nil
