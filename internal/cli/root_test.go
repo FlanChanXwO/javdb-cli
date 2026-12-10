@@ -317,7 +317,7 @@ Usage:
 Available Commands:
   check       Check default account token (does not print token)
   list        List saved accounts
-  login       Sign in with username/password (interactive if options are omitted)
+  login       Sign in with username/password and an App captcha
   remove      Remove a saved account
   use         Set the default account
 

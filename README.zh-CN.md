@@ -234,6 +234,10 @@ published release 版本（当前为 `0.8.5`），不要跟随无版本的 `late
 `~/.javdb-cli/auth.json`（支持 POSIX 权限的平台使用 `0600`）。不得提交、打印、粘贴或上传
 该文件、密码或 JWT。
 
+AI 先运行 `javdb auth login --json` 获取验证码图片和挑战 ID，用户在聊天中回复验证码后，
+AI 再提交答案完成登录。具体调用见[AI 两阶段登录](docs/zh-CN/cli-reference.md#ai-两阶段登录)。
+交互式 `auth login` 继续在 stderr 显示图片路径，从 stdin 读取验证码。
+
 ```bash
 javdb auth list
 javdb auth use USER_ID
@@ -248,7 +252,9 @@ javdb config set auto_relogin true
 ```
 
 所有业务命令统一复用默认账号。公开查询在上游线路允许时支持匿名访问，认证失败会提示运行
-`javdb auth login`。显式开启的 `auto_relogin` 对普通调用和管道调用统一生效；
+`javdb auth login`。显式开启的 `auto_relogin` 对普通调用和管道调用统一生效。
+服务端要求验证码时，前台命令通过交互终端提示输入；自动化调用返回登录提示和非零退出码。
+定时调度由用户自己的 cronjob 或外部程序负责。
 `auth check` 通过服务端检查当前 token。详见[认证契约](docs/zh-CN/cli-reference.md#登录与本机状态)。
 
 诊断日志写 stderr，可用 `--log-format json` 选择 JSON，或用

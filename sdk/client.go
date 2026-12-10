@@ -140,10 +140,8 @@ func LoadOrCreateDeviceUUID(path string) (string, error) {
 }
 
 // Login authenticates and stores the token on the client.
-// ctx is reserved for future cancellation; the underlying client is not yet context-aware.
 func (c *Client) Login(ctx context.Context, username, password string) (string, error) {
-	_ = ctx
-	return c.api.Login(username, password)
+	return c.api.LoginContext(ctx, username, password)
 }
 
 // ResolveUserID returns the numeric user id (and optional display name) for the current token.

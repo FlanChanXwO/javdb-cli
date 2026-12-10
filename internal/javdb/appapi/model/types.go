@@ -98,6 +98,14 @@ type EntityMoviesOptions struct {
 	Tags  []string
 }
 
+// LoginCaptcha 是一次登录挑战；Image 为解码后的 GIF，ExpiresIn 为服务端有效时长。
+type LoginCaptcha struct {
+	Type      string
+	Key       string
+	Image     []byte
+	ExpiresIn time.Duration
+}
+
 // LoginResponse 是 POST /api/v1/sessions 的 data payload。
 type LoginResponse struct {
 	Token       string                     `json:"token"`

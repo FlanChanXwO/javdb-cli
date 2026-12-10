@@ -14,38 +14,40 @@ import (
 	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
-// Options owns flags and the authentication state of one CLI invocation.
+// Options 持有单次 CLI 调用的参数与认证状态。
 type Options struct {
 	Logger *slog.Logger
 	Proxy  string
 	Host   string
-	mu     sync.Mutex
-	state  *authState
+	// LoginCaptchaPrompt 由 CLI 在交互输入可用时注入。
+	LoginCaptchaPrompt func(context.Context, javdb.LoginCaptcha) (string, error)
+	mu                 sync.Mutex
+	state              *authState
 }
 
 type authState struct {
-	logger    *slog.Logger
-	mu        sync.Mutex
-	account   auth.Account
-	store     *auth.Store
-	file      *auth.FileStore
-	auto      bool
-	newClient func() (*Client, error)
-	started   bool
-	recovered bool
-	done      chan struct{}
-	token     string
-	err       error
+	logger        *slog.Logger
+	mu            sync.Mutex
+	account       auth.Account
+	store         *auth.Store
+	file          *auth.FileStore
+	auto          bool
+	newClient     func() (*Client, error)
+	started       bool
+	recovered     bool
+	done          chan struct{}
+	token         string
+	err           error
+	captchaPrompt func(context.Context, javdb.LoginCaptcha) (string, error)
 }
 
-// Client adds the CLI authentication lifecycle to the public SDK client.
-// Network operations still use the public SDK; each rejected operation is replayed once.
+// Client 在公共 SDK 上管理 CLI 认证生命周期，恢复后仅重放被拒绝的操作一次。
 type Client struct {
 	*javdb.Client
 	state *authState
 }
 
-// LoginError keeps the user action separate from the complete upstream cause.
+// LoginError 保留用户操作提示键与完整上游原因。
 type LoginError struct {
 	Key   string
 	Cause error
@@ -60,6 +62,7 @@ func (e *LoginError) Error() string {
 }
 func (e *LoginError) Unwrap() error { return e.Cause }
 
+// accountState 加载本次调用共享的默认账号和恢复状态。
 func (o *Options) accountState() (*authState, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -82,7 +85,7 @@ func (o *Options) accountState() (*authState, error) {
 	if logger == nil {
 		logger, _ = logging.New(io.Discard, "info", "text")
 	}
-	o.state = &authState{logger: logger, account: account, file: file, store: store, auto: rt.AutoRelogin, token: account.Token, newClient: func() (*Client, error) { return New(o, "") }}
+	o.state = &authState{logger: logger, account: account, file: file, store: store, auto: rt.AutoRelogin, token: account.Token, captchaPrompt: o.LoginCaptchaPrompt, newClient: func() (*Client, error) { return New(o, "") }}
 	return o.state, nil
 }
 
@@ -110,6 +113,7 @@ func (c *Client) requireAccount() error {
 	return nil
 }
 
+// execute 执行业务请求，并按显式配置共享一次认证恢复和重放结果。
 func (c *Client) execute(ctx context.Context, fn func() error) error {
 	hadRecovery := false
 	if c.state != nil {
@@ -144,7 +148,11 @@ func (c *Client) execute(ctx context.Context, fn func() error) error {
 		return &LoginError{Key: "auth.no_password", Cause: err}
 	}
 	if refreshErr := c.refresh(ctx); refreshErr != nil {
-		return &LoginError{Key: "auth.retry_failed", Cause: errors.Join(err, refreshErr)}
+		key := "auth.retry_failed"
+		if captchaLoginRequired(refreshErr) {
+			key = "auth.captcha_required"
+		}
+		return &LoginError{Key: key, Cause: errors.Join(err, refreshErr)}
 	}
 	c.state.mu.Lock()
 	fresh := c.state.token
@@ -159,6 +167,7 @@ func (c *Client) execute(ctx context.Context, fn func() error) error {
 	return nil
 }
 
+// refresh 共享同次补登结果，持久化成功后发布新 token；交互验证码由调用方提供。
 func (c *Client) refresh(ctx context.Context) error {
 	s := c.state
 	s.mu.Lock()
@@ -187,6 +196,21 @@ func (c *Client) refresh(ctx context.Context) error {
 	token := ""
 	if err == nil {
 		token, err = login.Login(ctx, s.account.Username, s.account.Password)
+		if captchaLoginRequired(err) && s.captchaPrompt != nil {
+			passwordErr := err
+			challenge, captchaErr := login.FetchLoginCaptcha(ctx)
+			if captchaErr == nil {
+				var answer string
+				answer, captchaErr = s.captchaPrompt(ctx, challenge)
+				if captchaErr == nil {
+					token, captchaErr = login.LoginWithCaptcha(ctx, s.account.Username, s.account.Password, challenge.Key, answer)
+				}
+			}
+			err = captchaErr
+			if err != nil {
+				err = errors.Join(passwordErr, err)
+			}
+		}
 	}
 	if err == nil {
 		err = s.store.UpdateToken(s.account.UserID, token)
@@ -203,6 +227,12 @@ func (c *Client) refresh(ctx context.Context) error {
 	close(s.done)
 	s.mu.Unlock()
 	return err
+}
+
+// captchaLoginRequired 根据上游明确动作识别验证码登录要求。
+func captchaLoginRequired(err error) bool {
+	var upstream *javdb.APIError
+	return errors.As(err, &upstream) && upstream.Action == "UpgradeRequired"
 }
 
 // WithRequiredAuth performs the local account check before the operation.

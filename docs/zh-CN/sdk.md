@@ -71,15 +71,26 @@ if err != nil {
 
 ```go
 ctx := context.Background()
-token, err := client.Login(ctx, username, password)
+challenge, err := client.FetchLoginCaptcha(ctx)
 if err != nil {
     return err
 }
-client.SetToken(token)
+```
+
+向用户展示 `challenge.Image`（解码后的 GIF 字节），收集用户输入的 `answer`。
+`challenge.ExpiresIn` 是服务端返回的有效时长。使用同一 client，将挑战 key 与答案一起提交：
+
+```go
+token, err := client.LoginWithCaptcha(ctx, username, password, challenge.Key, answer)
+if err != nil {
+    return err
+}
 userID, username, err := client.ResolveUserID(ctx)
 ```
 
-凭据与持久化由调用方负责。JWT 或密码不得进入日志、panic、错误包装或测试 fixture。
+登录成功后 token 已保存在 client 内。现有 `Login(ctx, username, password)` 保留纯密码
+登录协议，供仍接受该协议的服务端调用使用。验证码获取和两种登录方式均支持 context
+取消。凭据与持久化由调用方负责。JWT 或密码不得进入日志、panic、错误包装或测试 fixture。
 
 `client.CheckAuth(ctx)` 通过服务端验证当前 token，被拒绝时返回认证错误，直接报告结果。
 `ResolveUserID` 继续负责身份解析，可直接读取本地 JWT claims。

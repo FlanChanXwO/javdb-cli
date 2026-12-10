@@ -69,11 +69,43 @@ javdb auth check [--json]
 
 - Omit `-u` or `-p` for interactive input; a TTY password prompt does not echo
   the password.
+- Login fetches an App API image captcha, prints its private temporary path to
+  stderr, and reads the user's answer from stdin. Open the image locally and
+  enter the code within the reported validity period. The image is removed after
+  input; rejected or expired answers require a fresh `auth login` invocation.
 - `auth login` and `auth check` never print the JWT.
 - Account data lives in `~/.javdb-cli/auth.json`; supported POSIX platforms use
   mode `0600`. Windows does not expose POSIX mode bits in the same way.
 - `auth use` changes the default account, and `auth remove` deletes an account.
   Treat both as deliberate state changes.
+
+### Two-stage sign-in for AI callers
+
+```bash
+javdb auth login --json
+javdb auth login --challenge CHALLENGE_ID --captcha USER_CODE --json
+```
+
+The first call exits 0 with `status: "captcha_required"`, `challenge_id`,
+`image_path` and `expires_at`. Show the local image to the user and wait for their
+answer. The second call exits 0 with `status: "signed_in"`, `user_id` and
+`username` after saving the account. Neither call waits for terminal input or
+prints a password or JWT.
+
+Completion uses the saved default account and password. For a first login,
+append `--credentials-file PATH` to the second call: the private JSON file must
+contain `username` and `password`; `account` is also accepted for `username`.
+Pass the authorized file path directly to the CLI instead of reading its contents
+into an agent transcript. Existing username/password options remain available.
+
+Host/proxy options apply when preparing the challenge. Completion continues the
+recorded host, proxy and device, even across separate processes. Private state and
+the image live under `~/.javdb-cli/login-challenges/` with `0700` directories and
+`0600` files on POSIX systems; they contain no account password or bearer token.
+Successful completion removes the challenge. An expired challenge is removed when
+submitted; obtain a new challenge after expiry or upstream captcha rejection.
+Failed completion preserves the existing account store. `--use=false` retains the
+existing default-account selection behavior.
 
 All JavDB business commands use the saved default account token. Public queries
 remain anonymous when no token exists; personal lists, TOP250 and write commands
@@ -82,6 +114,13 @@ how to sign in with `javdb auth login`. Rejected saved credentials prompt a fres
 sign-in, or perform one re-login when `auto_relogin=true`. Successful token
 persistence precedes replay; concurrent operations share that re-login. Successful
 items and reverse-search uploads are not repeated.
+
+If password re-login returns the server's `UpgradeRequired` captcha requirement,
+terminal input allows a shared captcha prompt and one multipart login submission.
+With non-terminal input, the command exits nonzero and points AI callers to two-stage sign-in;
+it leaves the saved account intact. Disabling `auto_relogin` keeps the existing
+explicit sign-in guidance. Captcha prompts use stderr, preserving stdout results.
+Recurring execution belongs to the user's cronjob or external automation.
 
 `auth check` verifies the current token with the server, without refreshing it.
 A failed check exits 1, including `--json` with `ok=false`; network and upstream
