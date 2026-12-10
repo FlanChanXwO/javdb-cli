@@ -45,8 +45,8 @@ func promptPassword(in *bufio.Reader, out io.Writer, terminal *os.File) (string,
 	if _, err := fmt.Fprint(out, i18n.T("auth.password_prompt")); err != nil {
 		return "", err
 	}
-	if terminal == nil || !term.IsTerminal(int(terminal.Fd())) {
-		// 管道和脚本输入沿用当前缓冲 reader，避免吞掉后续验证码。
+	if in.Buffered() > 0 || terminal == nil || !term.IsTerminal(int(terminal.Fd())) {
+		// 已预读的粘贴内容和管道输入沿用同一 reader，保留后续验证码。
 		password, err := readPromptLine(in)
 		if err != nil {
 			return "", err
@@ -72,7 +72,7 @@ func promptPassword(in *bufio.Reader, out io.Writer, terminal *os.File) (string,
 // readPromptLine 读取一行并移除行尾，保留实际 I/O 错误。
 func readPromptLine(in *bufio.Reader) (string, error) {
 	line, err := in.ReadString('\n')
-	if err != nil && (!errors.Is(err, io.EOF) || len(line) == 0) {
+	if err != nil && !errors.Is(err, io.EOF) {
 		return "", err
 	}
 	return strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r"), nil
@@ -101,11 +101,26 @@ func PromptLoginCaptcha(ctx context.Context, challenge javdb.LoginCaptcha, in *b
 	if _, err := fmt.Fprintf(out, i18n.T("auth.captcha_prompt"), file.Name(), int(challenge.ExpiresIn.Seconds())); err != nil {
 		return "", err
 	}
-	line, err := readPromptLine(in)
-	if err != nil {
-		return "", err
+	type inputResult struct {
+		line string
+		err  error
 	}
-	answer = strings.TrimSpace(line)
+	result := make(chan inputResult, 1)
+	// 输入仍由调用方持有；取消后，读取协程在输入到达或输入关闭时退出。
+	go func() {
+		line, readErr := readPromptLine(in)
+		result <- inputResult{line: line, err: readErr}
+	}()
+	var input inputResult
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case input = <-result:
+	}
+	if input.err != nil {
+		return "", input.err
+	}
+	answer = strings.TrimSpace(input.line)
 	if answer == "" {
 		return "", errors.New(i18n.T("auth.captcha_required"))
 	}

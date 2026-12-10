@@ -212,7 +212,6 @@ func successTruthy(v any) bool {
 
 // doContext 发送一次签名请求。retries 为 0 时单次尝试即返回，不会因退避睡眠污染测速样本；
 // 退避期间观察 ctx 取消，避免重试在取消后继续空等。
-// doContext 执行原有请求和网络重试，再统一解码响应信封。
 func (c *Client) doContext(ctx context.Context, method, path string, extra map[string]string, retries int) (json.RawMessage, error) {
 	var last error
 	for attempt := 0; attempt <= retries; attempt++ {
