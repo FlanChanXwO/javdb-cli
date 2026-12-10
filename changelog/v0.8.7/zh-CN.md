@@ -1,4 +1,4 @@
-# v0.8.6 — 2026-12-10
+# v0.8.7 — 2026-12-10
 
 ## 新增
 
@@ -10,6 +10,6 @@
 - 修复 App API 要求图形验证码时交互式登录失败的问题。显式开启 `auto_relogin=true` 后，交互命令可完成验证码验证并恢复被拒绝的查询；非交互调用会给出完成登录的操作指引。验证失败时保留已保存账号。 ([#115](https://github.com/FlanChanXwO/javdb-cli/pull/115))
 - 取消验证码提示后及时返回；粘贴凭据时保留已预读的密码输入，空输入继续显示必填提示。 ([#115](https://github.com/FlanChanXwO/javdb-cli/pull/115))
 
-**完整变更**：[v0.8.5...v0.8.6](https://github.com/FlanChanXwO/javdb-cli/compare/v0.8.5...v0.8.6)
+**完整变更**：[v0.8.5...v0.8.7](https://github.com/FlanChanXwO/javdb-cli/compare/v0.8.5...v0.8.7)
 
 <!-- internal: https://github.com/FlanChanXwO/javdb-cli/pull/116 -->

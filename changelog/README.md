@@ -22,7 +22,7 @@ Only authorized release preparation or historical cleanup edits versioned notes.
 | Version | Date | Release notes |
 | --- | --- | --- |
 | Unreleased | — | [English](unreleased/en.md) · [简体中文](unreleased/zh-CN.md) |
-| [v0.8.6](https://github.com/FlanChanXwO/javdb-cli/compare/v0.8.5...v0.8.6) | 2026-12-10 | [English](v0.8.6/en.md) · [简体中文](v0.8.6/zh-CN.md) |
+| [v0.8.7](https://github.com/FlanChanXwO/javdb-cli/compare/v0.8.5...v0.8.7) | 2026-12-10 | [English](v0.8.7/en.md) · [简体中文](v0.8.7/zh-CN.md) |
 | [v0.8.5](https://github.com/FlanChanXwO/javdb-cli/compare/v0.8.4...v0.8.5) | 2026-11-20 | [English](v0.8.5/en.md) · [简体中文](v0.8.5/zh-CN.md) |
 | [v0.8.4](https://github.com/FlanChanXwO/javdb-cli/compare/v0.8.3...v0.8.4) | 2026-11-17 | [English](v0.8.4/en.md) · [简体中文](v0.8.4/zh-CN.md) |
 | [v0.8.3](https://github.com/FlanChanXwO/javdb-cli/compare/v0.8.2...v0.8.3) | 2026-10-22 | [English](v0.8.3/en.md) · [简体中文](v0.8.3/zh-CN.md) |
