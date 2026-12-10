@@ -21,11 +21,11 @@ func NewLists(c *client.Client) *ListsEndpoint {
 
 // MyLists GET /api/v1/lists — sort_by is required by the server.
 func (e *ListsEndpoint) MyLists(page, limit int, sortBy string) (model.SearchResult, error) {
-	return e.MyListsContext(context.Background(), page, limit, sortBy)
+	return MyListsContext(e, context.Background(), page, limit, sortBy)
 }
 
 // MyListsContext GET /api/v1/lists with an explicit context.
-func (e *ListsEndpoint) MyListsContext(ctx context.Context, page, limit int, sortBy string) (model.SearchResult, error) {
+func MyListsContext(e *ListsEndpoint, ctx context.Context, page, limit int, sortBy string) (model.SearchResult, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -48,11 +48,11 @@ func (e *ListsEndpoint) MyListsContext(ctx context.Context, page, limit int, sor
 
 // ListInfo GET /api/v1/lists/{id} — full payload (list, is_creator, …).
 func (e *ListsEndpoint) ListInfo(listID string) (map[string]any, error) {
-	return e.ListInfoContext(context.Background(), listID)
+	return ListInfoContext(e, context.Background(), listID)
 }
 
 // ListInfoContext GET /api/v1/lists/{id} with an explicit context.
-func (e *ListsEndpoint) ListInfoContext(ctx context.Context, listID string) (map[string]any, error) {
+func ListInfoContext(e *ListsEndpoint, ctx context.Context, listID string) (map[string]any, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/lists/"+listID, nil, &data); err != nil {
 		return nil, err
@@ -68,11 +68,11 @@ func (e *ListsEndpoint) ListInfoContext(ctx context.Context, listID string) (map
 
 // RelatedLists GET /api/v1/lists/related?movie_id=
 func (e *ListsEndpoint) RelatedLists(movieID string, page, limit int) (model.SearchResult, error) {
-	return e.RelatedListsContext(context.Background(), movieID, page, limit)
+	return RelatedListsContext(e, context.Background(), movieID, page, limit)
 }
 
 // RelatedListsContext GET /api/v1/lists/related?movie_id= with an explicit context.
-func (e *ListsEndpoint) RelatedListsContext(ctx context.Context, movieID string, page, limit int) (model.SearchResult, error) {
+func RelatedListsContext(e *ListsEndpoint, ctx context.Context, movieID string, page, limit int) (model.SearchResult, error) {
 	if page <= 0 {
 		page = 1
 	}

@@ -25,11 +25,11 @@ func NewBrowse(c *client.Client) *BrowseEndpoint {
 
 // TagsRaw fetches GET /api/v2/tags?type={zone digit} categories list under "tags".
 func (e *BrowseEndpoint) TagsRaw(zone, lang string) ([]map[string]any, error) {
-	return e.TagsRawContext(context.Background(), zone, lang)
+	return TagsRawContext(e, context.Background(), zone, lang)
 }
 
 // TagsRawContext fetches GET /api/v2/tags?type={zone digit} with an explicit context.
-func (e *BrowseEndpoint) TagsRawContext(ctx context.Context, zone, lang string) ([]map[string]any, error) {
+func TagsRawContext(e *BrowseEndpoint, ctx context.Context, zone, lang string) ([]map[string]any, error) {
 	z, ok := model.Zones[zone]
 	if !ok {
 		return nil, fmt.Errorf("invalid zone %s", zone)
@@ -48,20 +48,20 @@ func (e *BrowseEndpoint) TagsRawContext(ctx context.Context, zone, lang string) 
 
 // RefreshTagTaxonomy fetches EN+ZH and writes tags-{zone}.json.
 func (e *BrowseEndpoint) RefreshTagTaxonomy(zone string) (*tags.Doc, error) {
-	return e.RefreshTagTaxonomyContext(context.Background(), zone)
+	return RefreshTagTaxonomyContext(e, context.Background(), zone)
 }
 
 // RefreshTagTaxonomyContext fetches EN+ZH and writes tags-{zone}.json with an explicit context.
-func (e *BrowseEndpoint) RefreshTagTaxonomyContext(ctx context.Context, zone string) (*tags.Doc, error) {
+func RefreshTagTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string) (*tags.Doc, error) {
 	z, ok := model.Zones[zone]
 	if !ok {
 		return nil, fmt.Errorf("invalid zone %s", zone)
 	}
-	enCats, err := e.TagsRawContext(ctx, zone, "en")
+	enCats, err := TagsRawContext(e, ctx, zone, "en")
 	if err != nil {
 		return nil, err
 	}
-	zhCats, err := e.TagsRawContext(ctx, zone, "zh-TW")
+	zhCats, err := TagsRawContext(e, ctx, zone, "zh-TW")
 	if err != nil {
 		return nil, err
 	}
@@ -106,11 +106,11 @@ func (e *BrowseEndpoint) RefreshTagTaxonomyContext(ctx context.Context, zone str
 
 // LoadOrRefreshTaxonomy returns disk doc or refreshes.
 func (e *BrowseEndpoint) LoadOrRefreshTaxonomy(zone string, force bool) (*tags.Doc, string, error) {
-	return e.LoadOrRefreshTaxonomyContext(context.Background(), zone, force)
+	return LoadOrRefreshTaxonomyContext(e, context.Background(), zone, force)
 }
 
 // LoadOrRefreshTaxonomyContext returns disk doc or refreshes with an explicit context.
-func (e *BrowseEndpoint) LoadOrRefreshTaxonomyContext(ctx context.Context, zone string, force bool) (*tags.Doc, string, error) {
+func LoadOrRefreshTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string, force bool) (*tags.Doc, string, error) {
 	path, err := tags.Path(zone)
 	if err != nil {
 		return nil, "", err
@@ -124,18 +124,18 @@ func (e *BrowseEndpoint) LoadOrRefreshTaxonomyContext(ctx context.Context, zone 
 			return doc, path, nil
 		}
 	}
-	doc, err := e.RefreshTagTaxonomyContext(ctx, zone)
+	doc, err := RefreshTagTaxonomyContext(e, ctx, zone)
 	return doc, path, err
 }
 
 // ResolveTags maps free-form refs to ids for a zone.
 func (e *BrowseEndpoint) ResolveTags(refs []string, zone string) ([]string, error) {
-	return e.ResolveTagsContext(context.Background(), refs, zone)
+	return ResolveTagsContext(e, context.Background(), refs, zone)
 }
 
 // ResolveTagsContext maps free-form refs to ids for a zone with an explicit context.
-func (e *BrowseEndpoint) ResolveTagsContext(ctx context.Context, refs []string, zone string) ([]string, error) {
-	doc, _, err := e.LoadOrRefreshTaxonomyContext(ctx, zone, false)
+func ResolveTagsContext(e *BrowseEndpoint, ctx context.Context, refs []string, zone string) ([]string, error) {
+	doc, _, err := LoadOrRefreshTaxonomyContext(e, ctx, zone, false)
 	if err != nil {
 		return nil, err
 	}
@@ -147,11 +147,11 @@ type BrowseOptions = model.BrowseOptions
 
 // Browse lists movies by tag filter mask.
 func (e *BrowseEndpoint) Browse(opt BrowseOptions) (model.SearchResult, error) {
-	return e.BrowseContext(context.Background(), opt)
+	return BrowseContext(e, context.Background(), opt)
 }
 
 // BrowseContext lists movies by tag filter mask with an explicit context.
-func (e *BrowseEndpoint) BrowseContext(ctx context.Context, opt BrowseOptions) (model.SearchResult, error) {
+func BrowseContext(e *BrowseEndpoint, ctx context.Context, opt BrowseOptions) (model.SearchResult, error) {
 	if opt.Zone == "" {
 		opt.Zone = "censored"
 	}

@@ -67,11 +67,11 @@ func AllPages(fetch func(page int) ([]map[string]any, error), maxPages int) ([]m
 
 // ReviewMoviesPage is one page of GET /api/v2/users/review_movies.
 func (e *UserEndpoint) ReviewMoviesPage(status string, page int) ([]map[string]any, error) {
-	return e.ReviewMoviesPageContext(context.Background(), status, page)
+	return ReviewMoviesPageContext(e, context.Background(), status, page)
 }
 
 // ReviewMoviesPageContext is one page of GET /api/v2/users/review_movies with an explicit context.
-func (e *UserEndpoint) ReviewMoviesPageContext(ctx context.Context, status string, page int) ([]map[string]any, error) {
+func ReviewMoviesPageContext(e *UserEndpoint, ctx context.Context, status string, page int) ([]map[string]any, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -87,35 +87,35 @@ func (e *UserEndpoint) ReviewMoviesPageContext(ctx context.Context, status strin
 
 // WatchedMovies returns all watched (看過) movies.
 func (e *UserEndpoint) WatchedMovies() ([]map[string]any, error) {
-	return e.WatchedMoviesContext(context.Background())
+	return WatchedMoviesContext(e, context.Background())
 }
 
 // WatchedMoviesContext returns all watched (看過) movies with an explicit context.
-func (e *UserEndpoint) WatchedMoviesContext(ctx context.Context) ([]map[string]any, error) {
+func WatchedMoviesContext(e *UserEndpoint, ctx context.Context) ([]map[string]any, error) {
 	return AllPages(func(p int) ([]map[string]any, error) {
-		return e.ReviewMoviesPageContext(ctx, "watched", p)
+		return ReviewMoviesPageContext(e, ctx, "watched", p)
 	}, 100)
 }
 
 // WantMovies returns all want_watch (想看) movies.
 func (e *UserEndpoint) WantMovies() ([]map[string]any, error) {
-	return e.WantMoviesContext(context.Background())
+	return WantMoviesContext(e, context.Background())
 }
 
 // WantMoviesContext returns all want_watch (想看) movies with an explicit context.
-func (e *UserEndpoint) WantMoviesContext(ctx context.Context) ([]map[string]any, error) {
+func WantMoviesContext(e *UserEndpoint, ctx context.Context) ([]map[string]any, error) {
 	return AllPages(func(p int) ([]map[string]any, error) {
-		return e.ReviewMoviesPageContext(ctx, "want_watch", p)
+		return ReviewMoviesPageContext(e, ctx, "want_watch", p)
 	}, 100)
 }
 
 // Mark posts POST /api/v1/movies/{id}/reviews. status ∈ watched|want_watch.
 func (e *UserEndpoint) Mark(movieID, status string, score int, content string) (map[string]any, error) {
-	return e.MarkContext(context.Background(), movieID, status, score, content)
+	return MarkContext(e, context.Background(), movieID, status, score, content)
 }
 
 // MarkContext posts POST /api/v1/movies/{id}/reviews with an explicit context.
-func (e *UserEndpoint) MarkContext(ctx context.Context, movieID, status string, score int, content string) (map[string]any, error) {
+func MarkContext(e *UserEndpoint, ctx context.Context, movieID, status string, score int, content string) (map[string]any, error) {
 	if status != "watched" && status != "want_watch" {
 		return nil, fmt.Errorf("status must be watched or want_watch")
 	}
@@ -158,11 +158,11 @@ func reviewID(rev map[string]any) string {
 
 // Unmark deletes the user's review for a movie. Returns false if none.
 func (e *UserEndpoint) Unmark(movieID string) (bool, error) {
-	return e.UnmarkContext(context.Background(), movieID)
+	return UnmarkContext(e, context.Background(), movieID)
 }
 
 // UnmarkContext deletes the user's review for a movie with an explicit context.
-func (e *UserEndpoint) UnmarkContext(ctx context.Context, movieID string) (bool, error) {
+func UnmarkContext(e *UserEndpoint, ctx context.Context, movieID string) (bool, error) {
 	detail, err := e.movie.MovieDetailContext(ctx, movieID)
 	if err != nil {
 		return false, err
@@ -190,11 +190,11 @@ func (e *UserEndpoint) UnmarkContext(ctx context.Context, movieID string) (bool,
 
 // CollectedPage is one page of a user collection kind.
 func (e *UserEndpoint) CollectedPage(kind string, page int) ([]map[string]any, error) {
-	return e.CollectedPageContext(context.Background(), kind, page)
+	return CollectedPageContext(e, context.Background(), kind, page)
 }
 
 // CollectedPageContext is one page of a user collection kind with an explicit context.
-func (e *UserEndpoint) CollectedPageContext(ctx context.Context, kind string, page int) ([]map[string]any, error) {
+func CollectedPageContext(e *UserEndpoint, ctx context.Context, kind string, page int) ([]map[string]any, error) {
 	spec, ok := CollectionSpecs[kind]
 	if !ok {
 		return nil, fmt.Errorf("collection kind must be one of actors|series|codes|makers|directors")
@@ -211,26 +211,26 @@ func (e *UserEndpoint) CollectedPageContext(ctx context.Context, kind string, pa
 
 // Collected aggregates all pages of a collection kind.
 func (e *UserEndpoint) Collected(kind string) ([]map[string]any, error) {
-	return e.CollectedContext(context.Background(), kind)
+	return CollectedContext(e, context.Background(), kind)
 }
 
 // CollectedContext aggregates all pages of a collection kind with an explicit context.
-func (e *UserEndpoint) CollectedContext(ctx context.Context, kind string) ([]map[string]any, error) {
+func CollectedContext(e *UserEndpoint, ctx context.Context, kind string) ([]map[string]any, error) {
 	if _, ok := CollectionSpecs[kind]; !ok {
 		return nil, fmt.Errorf("collection kind must be one of actors|series|codes|makers|directors")
 	}
 	return AllPages(func(p int) ([]map[string]any, error) {
-		return e.CollectedPageContext(ctx, kind, p)
+		return CollectedPageContext(e, ctx, kind, p)
 	}, 100)
 }
 
 // RecentViewed returns GET /api/v1/users/recent_viewed movies (unpaged).
 func (e *UserEndpoint) RecentViewed() ([]map[string]any, error) {
-	return e.RecentViewedContext(context.Background())
+	return RecentViewedContext(e, context.Background())
 }
 
 // RecentViewedContext returns GET /api/v1/users/recent_viewed movies with an explicit context.
-func (e *UserEndpoint) RecentViewedContext(ctx context.Context) ([]map[string]any, error) {
+func RecentViewedContext(e *UserEndpoint, ctx context.Context) ([]map[string]any, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/users/recent_viewed", nil, &data); err != nil {
 		return nil, err

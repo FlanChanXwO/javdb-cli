@@ -90,11 +90,11 @@ func (e *AuthEndpoint) saveLoginToken(data map[string]json.RawMessage) (string, 
 
 // Startup 返回 GET /api/v1/startup 的 data。
 func (e *AuthEndpoint) Startup() (map[string]json.RawMessage, error) {
-	return e.StartupContext(context.Background())
+	return StartupContext(e, context.Background())
 }
 
 // StartupContext 返回 GET /api/v1/startup 的 data，并传播取消信号。
-func (e *AuthEndpoint) StartupContext(ctx context.Context) (map[string]json.RawMessage, error) {
+func StartupContext(e *AuthEndpoint, ctx context.Context) (map[string]json.RawMessage, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/startup", nil, &data); err != nil {
 		return nil, err
@@ -104,11 +104,11 @@ func (e *AuthEndpoint) StartupContext(ctx context.Context) (map[string]json.RawM
 
 // Users 返回 GET /api/v1/users 的 profile data。
 func (e *AuthEndpoint) Users() (map[string]json.RawMessage, error) {
-	return e.UsersContext(context.Background())
+	return UsersContext(e, context.Background())
 }
 
 // UsersContext 返回 GET /api/v1/users 的 profile data，并传播取消信号。
-func (e *AuthEndpoint) UsersContext(ctx context.Context) (map[string]json.RawMessage, error) {
+func UsersContext(e *AuthEndpoint, ctx context.Context) (map[string]json.RawMessage, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/users", nil, &data); err != nil {
 		return nil, err
@@ -118,18 +118,18 @@ func (e *AuthEndpoint) UsersContext(ctx context.Context) (map[string]json.RawMes
 
 // ResolveUserID 依次尝试 JWT claims、/users 和 /startup.user。
 func (e *AuthEndpoint) ResolveUserID(token string) (int64, string, error) {
-	return e.ResolveUserIDContext(context.Background(), token)
+	return ResolveUserIDContext(e, context.Background(), token)
 }
 
 // ResolveUserIDContext 依次尝试 JWT claims、/users 和 /startup.user，并传播取消信号。
-func (e *AuthEndpoint) ResolveUserIDContext(ctx context.Context, token string) (int64, string, error) {
+func ResolveUserIDContext(e *AuthEndpoint, ctx context.Context, token string) (int64, string, error) {
 	if token == "" {
 		token = e.c.Token()
 	}
 	if id, name, ok := codec.UserIDFromJWT(token); ok {
 		return id, name, nil
 	}
-	if data, err := e.UsersContext(ctx); err == nil {
+	if data, err := UsersContext(e, ctx); err == nil {
 		if id, name, ok := codec.UserIDFromMap(data); ok {
 			return id, name, nil
 		}
@@ -145,7 +145,7 @@ func (e *AuthEndpoint) ResolveUserIDContext(ctx context.Context, token string) (
 	if ctx != nil && ctx.Err() != nil {
 		return 0, "", ctx.Err()
 	}
-	if data, err := e.StartupContext(ctx); err == nil {
+	if data, err := StartupContext(e, ctx); err == nil {
 		if raw, ok := data["user"]; ok {
 			var nested map[string]json.RawMessage
 			if json.Unmarshal(raw, &nested) == nil {

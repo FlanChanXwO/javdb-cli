@@ -98,11 +98,11 @@ func ResolveNumberExact(movies []map[string]any, number string) (string, error) 
 
 // ResolveMovieID keeps the legacy signature while using safe tolerant resolution.
 func (e *MovieEndpoint) ResolveMovieID(number string) (string, error) {
-	return e.ResolveMovieIDContext(context.Background(), number)
+	return ResolveMovieIDContext(e, context.Background(), number)
 }
 
 // ResolveMovieIDContext searches with zone=all and applies safe tolerant resolution with an explicit context.
-func (e *MovieEndpoint) ResolveMovieIDContext(ctx context.Context, number string) (string, error) {
+func ResolveMovieIDContext(e *MovieEndpoint, ctx context.Context, number string) (string, error) {
 	normalized := strings.TrimSpace(number)
 	if normalized == "" {
 		return "", fmt.Errorf("empty number")

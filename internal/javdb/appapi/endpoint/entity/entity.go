@@ -31,11 +31,11 @@ func NewEntity(c *client.Client, browse *browse.BrowseEndpoint, search *search.S
 
 // EntityMovies lists movies for an entity via GET /api/v1/movies/tags.
 func (e *EntityEndpoint) EntityMovies(kind, entityID string, opt EntityMoviesOptions) (model.SearchResult, error) {
-	return e.EntityMoviesContext(context.Background(), kind, entityID, opt)
+	return EntityMoviesContext(e, context.Background(), kind, entityID, opt)
 }
 
 // EntityMoviesContext lists movies for an entity via GET /api/v1/movies/tags with an explicit context.
-func (e *EntityEndpoint) EntityMoviesContext(ctx context.Context, kind, entityID string, opt EntityMoviesOptions) (model.SearchResult, error) {
+func EntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID string, opt EntityMoviesOptions) (model.SearchResult, error) {
 	if opt.Zone == "" {
 		opt.Zone = "censored"
 	}
@@ -72,11 +72,11 @@ func (e *EntityEndpoint) EntityMoviesContext(ctx context.Context, kind, entityID
 
 // EntityDetail fetches GET /api/v1/{kind}s/{id} (or lists/{id} for list).
 func (e *EntityEndpoint) EntityDetail(kind, id string) (map[string]any, error) {
-	return e.EntityDetailContext(context.Background(), kind, id)
+	return EntityDetailContext(e, context.Background(), kind, id)
 }
 
 // EntityDetailContext fetches GET /api/v1/{kind}s/{id} (or lists/{id} for list) with an explicit context.
-func (e *EntityEndpoint) EntityDetailContext(ctx context.Context, kind, id string) (map[string]any, error) {
+func EntityDetailContext(e *EntityEndpoint, ctx context.Context, kind, id string) (map[string]any, error) {
 	var path string
 	switch kind {
 	case "actor":
@@ -121,11 +121,11 @@ func (e *EntityEndpoint) EntityDetailContext(ctx context.Context, kind, id strin
 
 // ResolveEntity resolves id or name to entity id.
 func (e *EntityEndpoint) ResolveEntity(kind, ref, zone string) (string, error) {
-	return e.ResolveEntityContext(context.Background(), kind, ref, zone)
+	return ResolveEntityContext(e, context.Background(), kind, ref, zone)
 }
 
 // ResolveEntityContext resolves id or name to entity id with an explicit context.
-func (e *EntityEndpoint) ResolveEntityContext(ctx context.Context, kind, ref, zone string) (string, error) {
+func ResolveEntityContext(e *EntityEndpoint, ctx context.Context, kind, ref, zone string) (string, error) {
 	if _, ok := browse.EntityLetters[kind]; !ok {
 		return "", fmt.Errorf("unknown entity kind: %s", kind)
 	}
@@ -133,7 +133,7 @@ func (e *EntityEndpoint) ResolveEntityContext(ctx context.Context, kind, ref, zo
 		zone = "censored"
 	}
 	// 1) treat as id
-	if meta, err := e.EntityDetailContext(ctx, kind, ref); err == nil {
+	if meta, err := EntityDetailContext(e, ctx, kind, ref); err == nil {
 		if id := scalar.String(meta["id"]); id != "" {
 			return id, nil
 		}
@@ -192,11 +192,11 @@ func SearchTypeListKey(kind string) string {
 
 // AllEntityMovies pages until empty (cap maxPages).
 func (e *EntityEndpoint) AllEntityMovies(kind, entityID string, opt EntityMoviesOptions, maxPages int) ([]map[string]any, error) {
-	return e.AllEntityMoviesContext(context.Background(), kind, entityID, opt, maxPages)
+	return AllEntityMoviesContext(e, context.Background(), kind, entityID, opt, maxPages)
 }
 
 // AllEntityMoviesContext pages until empty (cap maxPages) with an explicit context.
-func (e *EntityEndpoint) AllEntityMoviesContext(ctx context.Context, kind, entityID string, opt EntityMoviesOptions, maxPages int) ([]map[string]any, error) {
+func AllEntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID string, opt EntityMoviesOptions, maxPages int) ([]map[string]any, error) {
 	if maxPages <= 0 {
 		maxPages = 50
 	}
@@ -207,7 +207,7 @@ func (e *EntityEndpoint) AllEntityMoviesContext(ctx context.Context, kind, entit
 	seen := map[string]bool{}
 	for i := 0; i < maxPages; i++ {
 		opt.Page = i + 1
-		res, err := e.EntityMoviesContext(ctx, kind, entityID, opt)
+		res, err := EntityMoviesContext(e, ctx, kind, entityID, opt)
 		if err != nil {
 			return all, err
 		}

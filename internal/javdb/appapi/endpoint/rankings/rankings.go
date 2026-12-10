@@ -88,11 +88,11 @@ func BuildTop250Params(zone, year string, startRank, page, limit int, ignoreWatc
 
 // RankingsMovies GET /api/v1/rankings
 func (e *RankingsEndpoint) RankingsMovies(type_, period string) (model.SearchResult, error) {
-	return e.RankingsMoviesContext(context.Background(), type_, period)
+	return RankingsMoviesContext(e, context.Background(), type_, period)
 }
 
 // RankingsMoviesContext GET /api/v1/rankings with an explicit context.
-func (e *RankingsEndpoint) RankingsMoviesContext(ctx context.Context, type_, period string) (model.SearchResult, error) {
+func RankingsMoviesContext(e *RankingsEndpoint, ctx context.Context, type_, period string) (model.SearchResult, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings", map[string]string{
 		"type": normalizeZone(type_), "period": RankingPeriod(period),
@@ -104,11 +104,11 @@ func (e *RankingsEndpoint) RankingsMoviesContext(ctx context.Context, type_, per
 
 // RankingsActors GET /api/v1/rankings/actors — period accepts day|week|month or daily|weekly|monthly.
 func (e *RankingsEndpoint) RankingsActors(period string) (model.SearchResult, error) {
-	return e.RankingsActorsContext(context.Background(), period)
+	return RankingsActorsContext(e, context.Background(), period)
 }
 
 // RankingsActorsContext GET /api/v1/rankings/actors with an explicit context.
-func (e *RankingsEndpoint) RankingsActorsContext(ctx context.Context, period string) (model.SearchResult, error) {
+func RankingsActorsContext(e *RankingsEndpoint, ctx context.Context, period string) (model.SearchResult, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings/actors", map[string]string{
 		"type": RankingPeriod(period),
@@ -120,11 +120,11 @@ func (e *RankingsEndpoint) RankingsActorsContext(ctx context.Context, period str
 
 // RankingsPlayback GET /api/v1/rankings/playback
 func (e *RankingsEndpoint) RankingsPlayback(filterBy, period string) (model.SearchResult, error) {
-	return e.RankingsPlaybackContext(context.Background(), filterBy, period)
+	return RankingsPlaybackContext(e, context.Background(), filterBy, period)
 }
 
 // RankingsPlaybackContext GET /api/v1/rankings/playback with an explicit context.
-func (e *RankingsEndpoint) RankingsPlaybackContext(ctx context.Context, filterBy, period string) (model.SearchResult, error) {
+func RankingsPlaybackContext(e *RankingsEndpoint, ctx context.Context, filterBy, period string) (model.SearchResult, error) {
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings/playback", map[string]string{
 		"filter_by": normalizeZone(filterBy), "period": RankingPeriod(period),
@@ -136,11 +136,11 @@ func (e *RankingsEndpoint) RankingsPlaybackContext(ctx context.Context, filterBy
 
 // Top250 GET /api/v1/movies/top (auth required).
 func (e *RankingsEndpoint) Top250(zone, year string, startRank, page, limit int, ignoreWatched bool) (model.SearchResult, error) {
-	return e.Top250Context(context.Background(), zone, year, startRank, page, limit, ignoreWatched)
+	return Top250Context(e, context.Background(), zone, year, startRank, page, limit, ignoreWatched)
 }
 
 // Top250Context GET /api/v1/movies/top (auth required) with an explicit context.
-func (e *RankingsEndpoint) Top250Context(ctx context.Context, zone, year string, startRank, page, limit int, ignoreWatched bool) (model.SearchResult, error) {
+func Top250Context(e *RankingsEndpoint, ctx context.Context, zone, year string, startRank, page, limit int, ignoreWatched bool) (model.SearchResult, error) {
 	params, err := BuildTop250Params(zone, year, startRank, page, limit, ignoreWatched)
 	if err != nil {
 		return nil, err
