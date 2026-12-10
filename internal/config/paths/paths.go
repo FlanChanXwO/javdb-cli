@@ -49,6 +49,15 @@ func AuthPath() (string, error) {
 	return filepath.Join(dir, "auth.json"), nil
 }
 
+// LoginChallengeDir 返回两阶段登录共用的私有挑战根目录。
+func LoginChallengeDir() (string, error) {
+	dir, err := Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "login-challenges"), nil
+}
+
 func ConfigPath() (string, error) {
 	dir, err := Dir()
 	if err != nil {
