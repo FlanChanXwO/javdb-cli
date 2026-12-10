@@ -98,6 +98,8 @@ git config --local core.hooksPath scripts/hooks
 
 该设置作用于本仓及其关联 worktree；启用前确认当前 hooksPath，以便保留或恢复个人钩子设置。单独校验编辑稿可执行 `pre-commit run commitcheck --hook-stage commit-msg --commit-msg-filename MESSAGE_PATH`。
 
+钩子根据仓库的 `commit.cleanup` 配置及常规编辑器流程解释编辑稿。清理模式通过仓库配置设置；使用单次 `--cleanup` 覆盖、`GIT_EDITOR=:` 配合 `--edit`，或编辑器重写自动注释前缀时，以提交后 `--range` 校验保存的实际消息为准。CI 同样校验实际提交。
+
 PR metadata 从受信 base 读取校验器，将 PR 提交对象、标题与正文作为数据检查；提交范围和模板结果分别发布到当前 head。等待当前 head 的检查与维护者审阅，squash 前再次校验最终消息。提交、推送、合并与发行按明确授权执行。
 
 ## Pull request checklist

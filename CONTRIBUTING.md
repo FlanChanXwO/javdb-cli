@@ -98,6 +98,8 @@ git config --local core.hooksPath scripts/hooks
 
 This setting applies to the repository and its linked worktrees. Inspect the current hooksPath first so existing personal hooks can be preserved or restored. To validate an edited message directly, use `pre-commit run commitcheck --hook-stage commit-msg --commit-msg-filename MESSAGE_PATH`.
 
+The hook interprets drafts using the repository's `commit.cleanup` setting and ordinary editor flows. Configure cleanup at repository level. For per-invocation `--cleanup` overrides, `GIT_EDITOR=:` combined with `--edit`, or editors rewriting automatic comment prefixes, validate the stored messages after committing with `--range`. CI also validates the stored commits.
+
 PR metadata runs trusted base-branch validators against commit objects, title and body as data. Commit and template results are published on the current head. Wait for its checks and maintainer review; validate the final squash message before merging. Commits, pushes, merges and releases follow explicit authorization.
 
 ## Pull request checklist

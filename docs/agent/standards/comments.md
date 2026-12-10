@@ -53,7 +53,7 @@ func (b *Budget) Reserve(n int64) bool
 
 ### SDK 注释
 
-`sdk/` 是组件开发者直接阅读的 API 文档，IDE 悬停、`go doc` 和 pkg.go.dev 都显示这些注释。`sdk/` 下的全部注释用英文，包括 `sdk/internal`、函数体内的注释和 `Example`；其他目录用简体中文。本页其他规则同样适用。格式遵循 [Go Doc Comments](https://go.dev/doc/comment)。
+`sdk/` 是 SDK 使用者直接阅读的 API 文档，IDE 悬停、`go doc` 和 pkg.go.dev 都显示这些注释。`sdk/` 下的全部注释用英文，包括 `sdk/internal`、函数体内的注释和 `Example`；其他目录用简体中文。本页其他规则同样适用。格式遵循 [Go Doc Comments](https://go.dev/doc/comment)。
 
 导出函数和方法的注释按以下顺序写，没有内容的部分省略：
 
@@ -63,14 +63,12 @@ func (b *Budget) Reserve(n int64) bool
 4. 文档站链接。文档站有对应章节时才写。
 
 ```go
-// FetchLoginCaptcha fetches a challenge using this client's host and device.
+// CheckAuth checks whether the client's current token is accepted by the server.
 //
-//	challenge, err := client.FetchLoginCaptcha(ctx)
-//	if err != nil { return err }
-//	// Display challenge.Image and collect the user's answer.
+//	if err := client.CheckAuth(ctx); err != nil { return err }
 //
 // Cancellation and upstream failures leave the existing token unchanged.
-func (c *Client) FetchLoginCaptcha(ctx context.Context) (LoginCaptcha, error)
+func (c *Client) CheckAuth(ctx context.Context) error
 ```
 
 - **用法代码**：用 `//` 加一个 Tab 缩进，前后各留一行 `//`；Go 文档注释把三个反引号当普通文字。开发者会直接调用的入口都写，能用一行说清就只写一行；getter 和一句话已经说清的函数省略。参数形式、可选设置或处理方式较多的入口写多段，从最常用的开始，各段之间用一句话说明这段解决什么问题。`go test` 不编译注释里的代码，新增或修改后把它放进 `*_local_test.go` 编译，示例使用的参数和错误语义必须与实际 SDK 一致。
@@ -137,7 +135,7 @@ func (s *Session) Call(ctx context.Context, req Request) (Response, error) {
 - 一组连续卫语句可在函数头或组前说明共同目的；常规 nil、空值、身份检查和错误传递不逐个注释。业务例外、协议约束或不明显的状态重置与顺序要求，在实际分支旁简短说明原因。注释的适用条件、范围和顺序必须与真实判断一致。
 - 不承诺代码没有提供的保证，例如线程安全、原子性、幂等或可重试。
 - 介绍一段代码的注释（包括 step 注释）先写这段代码做成什么，再写注意事项：失败时怎样、顺序要求、并发或取消的影响。「做成什么」写结果，例如「删除本候选的代次和数据库」，不逐条复述语句。
-- 注释里的名词用[架构说明](../../maintainers/architecture.md)中的叫法。表里没有的概念，用刚加入项目的开发者也能看懂的平实说法，不用只有作者明白的自造词，例如「旧树」「恢复材料」；同一个概念反复出现时补进术语表。作者过几个月也会忘记当时的上下文，按新开发者的标准写。
+- 注释里的名词用[架构说明](../../maintainers/architecture.md)中的叫法。说明中没有的概念，用刚加入项目的开发者也能看懂的平实说法，不用只有作者明白的自造词，例如「旧树」「恢复材料」；同一个概念反复出现时补进架构说明的相关章节。作者过几个月也会忘记当时的上下文，按新开发者的标准写。
 
 ### 写现状，不写进度
 

@@ -164,7 +164,7 @@ func TestRepositoryPRTemplateMatchesValidator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := strings.ReplaceAll(string(template), "- [ ]", "- [x]")
+	body := strings.ReplaceAll(strings.ReplaceAll(string(template), "\r\n", "\n"), "- [ ]", "- [x]")
 	for _, heading := range []string{"## 变更与原因", "## 验证", "## 兼容性与风险"} {
 		body = strings.Replace(body, heading+"\n", heading+"\n\n已核对实际变更。\n", 1)
 	}

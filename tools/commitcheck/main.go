@@ -120,7 +120,7 @@ func validateCommitMessage(path string) error {
 			autoPrefix = prefix
 		}
 
-		if edited && prefix != "" {
+		if edited && mode != "verbatim" && prefix != "" {
 			message = message[:scissorsOffset(message, prefix)]
 		}
 	}
@@ -180,32 +180,10 @@ func scissorsOffset(message []byte, prefix string) int {
 	return len(message)
 }
 
-// findAutoCommentPrefix 从剪切线或 Git 编辑提示还原注释前缀，缺少线索时返回空串。
+// findAutoCommentPrefix 从 Git 编辑提示还原注释前缀，缺少线索时返回空串。
 func findAutoCommentPrefix(message []byte) string {
-	// 1. 优先使用剪切线，正文里可能先出现其他前缀的示例。
+	// Git 的编辑提示会引用自己的注释字符，并用一行空注释分隔状态区。
 	var prefix string
-	var previous, confirmed string
-	for line := range bytes.Lines(message) {
-		if previous != "" && bytes.HasPrefix(line, []byte(previous+" ")) {
-			confirmed = previous
-		}
-
-		previous = ""
-		if len(line) == len(scissorsLine)+2 && line[1] == ' ' &&
-			strings.ContainsRune(autoCommentChars, rune(line[0])) && string(line[2:]) == scissorsLine {
-			previous = string(line[:1])
-			prefix = previous
-		}
-	}
-
-	if confirmed != "" {
-		return confirmed
-	}
-	if prefix != "" {
-		return prefix
-	}
-
-	// 2. Git 的编辑提示会引用自己的注释字符，并用一行空注释分隔状态区。
 	var hint byte
 	for line := range bytes.Lines(message) {
 		line = bytes.TrimRight(line, " \t\r\n")

@@ -10,7 +10,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: pr-gates-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'metadata' || 'head' }}
+  group: pr-metadata-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -59,9 +59,11 @@ jobs:
         env:
           BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --no-recurse-submodules origin "$HEAD_SHA"
+          git fetch --no-tags --no-recurse-submodules origin "refs/pull/$PR/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
           go run ./tools/commitcheck --range "$BASE_SHA" "$HEAD_SHA"
 
       - name: Validate template and verification declaration
@@ -160,7 +162,8 @@ jobs:
             old_state=$(printf '%s\n' "$old_body" | sed -n 's/^<!-- pr-policy-state:\(.*\) -->$/\1/p' | head -1)
             if [ -n "$old_state" ] && printf '%s' "$old_state" | jq -e . >/dev/null 2>&1; then
               old_hash=$(printf '%s' "$old_state" | jq -r '.body_sha256 // ""')
-              if [ "$old_hash" = "$body_hash" ]; then
+              old_title=$(printf '%s' "$old_state" | jq -r '.title // ""')
+              if [ "$old_hash" = "$body_hash" ] && [ "$old_title" = "$PR_TITLE" ]; then
                 first_failed_at=$(printf '%s' "$old_state" | jq -r '.first_failed_at // ""')
               fi
             fi
@@ -168,10 +171,10 @@ jobs:
           if [ -z "$first_failed_at" ]; then
             first_failed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           fi
-          state=$(jq -nc --arg hash "$body_hash" --arg first "$first_failed_at" '{body_sha256:$hash,first_failed_at:$first}')
+          state=$(jq -nc --arg hash "$body_hash" --arg first "$first_failed_at" --arg title "$PR_TITLE" '{body_sha256:$hash,first_failed_at:$first,title:$title}')
           {
             printf '<!-- pr-policy-state:%s -->\n\n' "$state"
-            printf '%s\n' 'PR metadata is currently invalid. If the PR body remains unchanged and invalid for 7 days, the PR will be closed automatically.'
+            printf '%s\n' 'PR metadata is currently invalid. If the PR title and body remain unchanged and invalid for 7 days, the PR will be closed automatically.'
           } > "$RUNNER_TEMP/pr-policy-state.md"
           if [ -n "$state_comment" ]; then
             gh api --method PATCH "repos/$REPO/issues/comments/$state_comment" -F body=@"$RUNNER_TEMP/pr-policy-state.md" >/dev/null
