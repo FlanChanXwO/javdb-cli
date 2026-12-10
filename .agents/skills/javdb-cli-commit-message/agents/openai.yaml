@@ -1,4 +1,4 @@
 interface:
-  display_name: "JavDB CLI Commit Message"
-  short_description: "Write an accurate message for the staged diff."
-  default_prompt: "Use $javdb-cli-commit-message to describe the staged change."
+  display_name: "编写提交消息"
+  short_description: "根据 javdb-cli 暂存差异和已验证意图编写、校验提交消息；提交与推送使用单独的明确授权。"
+  default_prompt: "使用 $javdb-cli-commit-message 完成本次已授权的任务，并报告实际结果。"

@@ -1,29 +1,19 @@
 ---
 name: javdb-cli-media
-description: Develop or review javdb-cli media assets, image decoding, HLS decryption, TS/MP4 remuxing, streaming probes, and no-replace file publication. Use for asset/download correctness, media corruption, memory regressions, or transport changes; not for full-movie or magnet downloading.
+description: 修改 javdb-cli 图片、HLS、TS/MP4、资源探测与文件发布行为时读取。
 ---
 
-# Maintain javdb-cli Media
+# 维护媒体处理
 
-Read `AGENTS.md`, `internal/cli/assets`, the public asset SDK methods, and the affected files in `internal/javdb/appapi/media`. Trace the real path before choosing a fix. Keep CLI selection/presentation separate from SDK/media transfer and validation.
+读取根 AGENTS.md、`internal/cli/assets`、公共 SDK 资源方法和受影响媒体实现，沿真实路径确定所有者。
 
-## Preserve the contract
+- `assets list` 先应用筛选，再执行可选探测；探测失败时可选宽高/时长保持缺失。下载成功必须满足完整验证。
+- 管道格式为 `TYPE<TAB>URL`；download 的 `-d` 生成名称，`-o` 接受单个资源，stdout 只列成功最终路径。
+- 图片完成必要 XOR 还原后解码验证。HLS 核对 playlist、key、IV、padding、segment、媒体模型和最终容器。
+- 保留 MP4 的 H.264/AAC-LC、PID、ADTS-block、单双声道约束，TS 保留模式沿用自己的契约。Timed ID3 不是 MP4 音轨。
+- 文件采用 no-replace 原子发布，已有目标保留，临时文件私有且失败清理，取消与损坏错误可区分。
+- spool 降低载荷保留量，当前 PES 和样本元数据仍驻留内存；性能结论依据测量。
 
-- `assets list` applies selectors before optional streaming metadata probes. Probe failures can leave optional width/height/duration absent; do not confuse that documented result with a successfully downloaded asset.
-- Piped list output is `TYPE<TAB>URL`, not `javdb.pipeline/v1`. `assets download` consumes that stream; `-d` generates names, `-o` accepts exactly one asset, and successful stdout lists final paths only.
-- Images must be decoded/validated after any required XOR restoration. HLS processing owns playlist, key, IV, padding, segment, media-model, and final-container integrity. Never publish encrypted, truncated, or partially verified bytes as success.
-- Preserve the supported MP4 H.264/AAC-LC, PID, ADTS-block, and mono/stereo constraints in the current parser and tests. TS-preservation mode has a different contract; do not impose MP4-only restrictions on it. Timed ID3 is not an MP4 audio track.
-- Keep no-replace atomic publication and cleanup: existing targets survive, partial files remain private and are removed on failure, and cancellation is distinguishable from corruption. Cross-filesystem and permission errors must remain visible.
-- Spooling reduces retained payload, but the implementation still keeps the current PES and sample metadata. Do not claim constant memory without measurement, or add buffering limits based on a guessed file size.
+按[测试提交规则](../../../docs/agent/standards/tests.md)复用完整合成夹具，先复现真实失败，再修复并验证相关媒体、SDK 和 CLI 主路径。按实际契约选择合法/损坏输入、时间戳、轨道变化、取消、短写和清理用例。
 
-## Test before changing behavior
-
-Create the smallest complete synthetic fixture that reproduces the defect; run it and observe the expected failure. Use existing media test builders rather than downloaded production media or a new codec dependency. Then implement the narrow correction and run related media, SDK, and CLI asset tests.
-
-Depending on the change, cover valid and corrupt image input, playlist/key/IV handling, missing or malformed segments, timestamp normalization, sample boundaries, repeated track changes, cancellation, short writes, existing targets, and cleanup. Select cases from the actual failure/contract, not every imagined format combination. Assert produced media semantics and status, not exact internal function order.
-
-For transport/probe/concurrency changes, run the relevant race checks and show request count/order or measured memory evidence where that is the requirement. A local remux fixture is not proof of a live upstream preview; live requests require separate authorization and must not leak signed URLs or keys.
-
-## Finish
-
-Use [javdb-cli-test](../javdb-cli-test/SKILL.md) and [javdb-cli-review](../javdb-cli-review/SKILL.md), then update the affected SDK/CLI documentation and product skill. Keep the supported thumbnail/preview scope explicit. Do not add transcoding, ffmpeg, full-movie downloading, or a new background service as an incidental fix.
+传输、探测与并发变化使用相应 race、请求数量或内存证据。真实预览请求按授权保护签名 URL 与 key。完成[审查](../javdb-cli-review/SKILL.md)并同步受影响指南及产品技能，保持缩略图和预览的既有能力范围。

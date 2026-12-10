@@ -1,3 +1,4 @@
+# 校验器只从受信 base 运行，PR 提交对象、标题与正文作为数据读取。
 name: PR metadata
 
 on:
@@ -51,16 +52,30 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Validate new commit messages
+        id: commits
+        continue-on-error: true
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --no-recurse-submodules origin "$HEAD_SHA"
+          go run ./tools/commitcheck --range "$BASE_SHA" "$HEAD_SHA"
+
       - name: Validate template and verification declaration
         id: policy
         continue-on-error: true
         shell: bash
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           set -euo pipefail
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
-          go run ./tools/prmeta --body-file "$RUNNER_TEMP/pr-body.md" --whitelist tools/verification/command-whitelist.txt --cli javdb --github-output "$GITHUB_OUTPUT"
+          printf '%s' "$PR_TITLE" > "$RUNNER_TEMP/pr-title.txt"
+          go run ./tools/prmeta --title-file "$RUNNER_TEMP/pr-title.txt" --body-file "$RUNNER_TEMP/pr-body.md" --whitelist tools/verification/command-whitelist.txt --cli javdb --github-output "$GITHUB_OUTPUT"
 
       - name: Publish stable PR gate statuses
         shell: bash
@@ -69,8 +84,10 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMITS_OK: ${{ steps.commits.outcome == 'success' }}
           TEMPLATE_OK: ${{ steps.policy.outputs.template_ok }}
           TEMPLATE_DESC: ${{ steps.policy.outputs.template_desc }}
           COMMANDS_OK: ${{ steps.policy.outputs.commands_ok }}
@@ -81,9 +98,11 @@ jobs:
           current_body="$RUNNER_TEMP/current-pr-body.md"
           printf '%s' "$PR_BODY" > "$event_body"
           metadata_is_current() {
-            gh api "repos/$REPO/pulls/$PR" | jq -j '.body // ""' > "$current_body"
-            if ! cmp -s "$event_body" "$current_body"; then
-              echo 'PR body changed since this event; skipping stale metadata status publication.'
+            gh api "repos/$REPO/pulls/$PR" > "$RUNNER_TEMP/current-pr.json"
+            jq -j '.body // ""' "$RUNNER_TEMP/current-pr.json" > "$current_body"
+            current_title=$(jq -r '.title' "$RUNNER_TEMP/current-pr.json")
+            if ! cmp -s "$event_body" "$current_body" || [ "$PR_TITLE" != "$current_title" ]; then
+              echo 'PR metadata changed since this event; skipping stale status publication.'
               return 1
             fi
           }
@@ -91,6 +110,14 @@ jobs:
           commands_state=failure
           [ "$TEMPLATE_OK" = true ] && template_state=success
           [ "$COMMANDS_OK" = true ] && commands_state=success
+          commits_state=failure
+          commits_description='New commit messages violate the contribution policy.'
+          if [ "$COMMITS_OK" = true ]; then
+            commits_state=success
+            commits_description='New commit messages follow the contribution policy.'
+          fi
+          metadata_is_current || exit 0
+          gh api --method POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$commits_state" -f context='PR commits gate' -f description="$commits_description" -f target_url="$RUN_URL"
           metadata_is_current || exit 0
           gh api --method POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$template_state" -f context='PR template gate' -f description="${TEMPLATE_DESC:0:140}" -f target_url="$RUN_URL"
           metadata_is_current || exit 0
@@ -104,14 +131,17 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
           TEMPLATE_OK: ${{ steps.policy.outputs.template_ok }}
           COMMANDS_OK: ${{ steps.policy.outputs.commands_ok }}
         run: |
           set -euo pipefail
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/event-pr-body-state.md"
-          gh api "repos/$REPO/pulls/$PR" | jq -j '.body // ""' > "$RUNNER_TEMP/current-pr-body-state.md"
-          if ! cmp -s "$RUNNER_TEMP/event-pr-body-state.md" "$RUNNER_TEMP/current-pr-body-state.md"; then
-            echo 'PR body changed since this event; skipping stale metadata state publication.'
+          gh api "repos/$REPO/pulls/$PR" > "$RUNNER_TEMP/current-pr-state.json"
+          jq -j '.body // ""' "$RUNNER_TEMP/current-pr-state.json" > "$RUNNER_TEMP/current-pr-body-state.md"
+          current_title=$(jq -r '.title' "$RUNNER_TEMP/current-pr-state.json")
+          if ! cmp -s "$RUNNER_TEMP/event-pr-body-state.md" "$RUNNER_TEMP/current-pr-body-state.md" || [ "$PR_TITLE" != "$current_title" ]; then
+            echo 'PR metadata changed since this event; skipping stale state publication.'
             exit 0
           fi
           state_comment=$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- pr-policy-state:"))) | .id' | head -1)
@@ -152,9 +182,11 @@ jobs:
       - name: Require metadata gates
         shell: bash
         env:
+          COMMITS_OK: ${{ steps.commits.outcome == 'success' }}
           TEMPLATE_OK: ${{ steps.policy.outputs.template_ok }}
           COMMANDS_OK: ${{ steps.policy.outputs.commands_ok }}
         run: |
           set -euo pipefail
+          test "$COMMITS_OK" = true
           test "$TEMPLATE_OK" = true
           test "$COMMANDS_OK" = true

@@ -1,41 +1,22 @@
-<!--
-提交前确认：不含 token、cookie、私有地址、下载内容或本地数据。
-Before submitting: no tokens, cookies, private URLs, downloads, or local data.
--->
+<!-- 标题采用 type(scope): 中文摘要；破坏性变更加 !，在兼容段独立写 BREAKING CHANGE: 影响及迁移方式。 -->
+<!-- Closes #123 -->
 
-<!--
-Closes #123
--->
+## 变更与原因
 
-## 变更点 / Changes
+<!-- 说明解决的问题、实际变化与原因。 -->
 
-<!--
-列要点：改动 + 原因。关联 Issue 用 `Closes #123`（合并后关闭）。
-Bullet the change and why. Link an issue with `Closes #123` (closes on merge).
--->
+## 验证
 
-## 验证步骤 / Verification
+<!-- 写实际命令、平台和结果；列新增提交测试行数及本地未提交测试，说明规范审查覆盖的文件与关键契约。 -->
+<!-- 按需真实验证继续使用 commands 围栏；已运行证据使用普通代码围栏。 -->
 
-<!--
-实际运行的命令和结果/截图。例如 / Commands and results/Screenshot. E.g.
-- `go test ./...`
-- `sh scripts/build.sh`
-未测试时说明原因。 / If not tested, explain why.
+## 兼容性与风险
 
-需要按需运行真实服务验证时，可额外提供一个 \`\`\`commands fenced block。
-When live service verification is useful, optionally provide one \`\`\`commands fenced block.
-只允许受信任白名单中的命令与受控管道；不会执行 shell。
-Only trusted-whitelist commands and controlled pipelines are accepted; no shell is invoked.
+<!-- 说明 CLI、SDK、配置、数据与运行方式的影响和必要恢复方法；无影响时写“无”。 -->
 
-\`\`\`commands
-javdb search ABC-123 --ndjson | javdb detail
-\`\`\`
--->
+## 检查清单
 
-## 检查清单 / Checklist
-
-- [ ] 我没有引入恶意代码 / No malicious code
-- [ ] 我没有新增依赖，或已在 `go.mod` 中添加依赖并在「变更点」说明名称、来源与用途 / No new dependencies, or added the dependency to `go.mod` and documented its name, source, and purpose in Changes
-- [ ] 这不是一次破坏性更新，或已在「变更点」标注迁移影响 / Not a breaking change, or migration impact noted in Changes
-- [ ] 受影响的文档已在 `docs/en/` 与 `docs/zh-CN/` 同步 / Affected docs synced under `docs/en/` and `docs/zh-CN/`
-- [ ] 改动方向和范围已在实现前与维护者确认 / The direction and scope of this change were confirmed with a maintainer before implementation
+- [ ] 改动在已确认范围内，不含凭据、真实用户数据或本地临时测试
+- [ ] 没有新增依赖，或已取得维护者明确批准并说明用途
+- [ ] 已按编码规范检查包文档、命名、注释与测试提交范围，或本次不涉及代码
+- [ ] 相关契约、文档和生成源已同步，或本次不需要同步

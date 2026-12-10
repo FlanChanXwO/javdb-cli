@@ -36,6 +36,8 @@ Read [the architecture guide (Simplified Chinese)](docs/maintainers/architecture
 
 ## Develop with tests
 
+New committed tests follow the [test policy](docs/agent/standards/tests.md): main-path integration tests and SDK Examples. Keep unit and regression checks in ignored `*_local_test.go` files and temporary scripts under `tmp/test/`. Existing committed tests remain.
+
 Use a red-green-refactor loop for features and behavior fixes:
 
 1. Inspect existing assertions; reuse a failing test or extend the smallest relevant case to expose the intended behavioral failure. Add a new test only for a coverage gap, not for each function or file.
@@ -43,7 +45,7 @@ Use a red-green-refactor loop for features and behavior fixes:
 3. Refactor without changing the verified public behavior.
 4. Run the focused tests, then the relevant regression suite.
 
-Pure restructuring reuses characterization before and after; ordinary comment-only edits use document/tool checks. See [test selection](.agents/skills/javdb-cli-test/SKILL.md#decide-whether-test-code-must-change) for coverage gaps, duplication, and applicable Red exceptions. A required regression or security check is not optional merely because its implementation is short.
+Pure restructuring reuses characterization before and after; ordinary comment-only edits use document/tool checks. See [test selection](.agents/skills/javdb-cli-test/SKILL.md#决定测试提交范围) for coverage gaps, duplication, and applicable Red exceptions. A required regression or security check is not optional merely because its implementation is short.
 
 Test public behavior through the public boundary whenever practical. Do not hide real authentication, network, JavDB API, filesystem, or encoding failures behind empty success results or silent fallback. Do not add arbitrary timeouts, truncation, pagination caps, retry limits, or hidden downgrade paths.
 
@@ -51,11 +53,11 @@ Real JavDB App API canaries are opt-in. Never run them with a user's local accou
 
 ## Agent-assisted development
 
-Start with [AGENTS.md](AGENTS.md). The checked-in `javdb-cli-*` skills define Go design, focused testing, media integrity, review, PR, CI, and release workflows without personal global instructions or CCS. Clients without skill discovery can open their `SKILL.md` files directly. Agent contracts, maintenance/product skills, references, and UI metadata are English; public locale documentation remains bilingual.
+Start with [AGENTS.md](AGENTS.md). The checked-in `javdb-cli-*` skills define Go design, focused testing, media integrity, review, PR, CI, and release workflows without personal global instructions or CCS. Clients without skill discovery can open their `SKILL.md` files directly. Maintainer documents, agent entry points, maintenance skills and their metadata use a single Simplified Chinese version. Product operator instructions and references also keep one copy each; public user documentation remains bilingual.
 
 ## Documentation
 
-Source comments may be English or Chinese. Follow [code commenting](.agents/skills/javdb-cli-code-commenting/SKILL.md) for accurate API contracts, intent, and optional numbered phases; the English instruction-file requirement does not impose English comments or per-function comment quotas.
+Follow the [coding standards](docs/agent/standards/README.md). Comments under `sdk/` use English; other source comments use Simplified Chinese. New files and touched declarations follow the [documentation-comment rules](docs/agent/standards/comments.md).
 
 Update documentation in the same pull request when changing a command, flag, SDK API, configuration key, environment variable, output contract, authentication flow, proxy behavior, or known limitation.
 
@@ -66,6 +68,37 @@ Update documentation in the same pull request when changing a command, flag, SDK
 - Check `skills/javdb-cli/` when CLI commands, flags, or safety semantics change.
 
 Keep stable rules in one authoritative document and link to them elsewhere instead of copying large sections.
+
+## Branches, commits and pull requests
+
+Start a focused branch from main, such as `fix/topic`, `feat/capability`, or `docs/topic`. Keep one coherent purpose per PR, including its callers and documentation.
+
+Commit messages, PR titles, and squash messages use the same Conventional Commits policy:
+
+- Use `type(scope): 中文摘要`, for example `fix(auth): 支持分阶段验证码登录`. The summary must contain Chinese characters and describe the actual change; omit task numbers and model/tool signatures.
+- Types are `feat`, `fix`, `docs`, `refactor`, `test`, `ci`, `build`, `chore`, `perf`, `revert`, and `style`.
+- Scope names the actual module using nonempty lowercase letters or digits, optionally joined by hyphens.
+- Breaking changes use `type(scope)!: 中文摘要` and a separate nonempty `BREAKING CHANGE: impact and migration` line in the commit body, PR compatibility section, and squash body.
+- Target main and use its actual PR template: changes and reasons, verification, compatibility and risks, and checklist. Link an issue with `Closes #NUMBER`. The new parser accepts legacy section headings during migration.
+- State actual commands, platforms and results, added committed-test lines, and local tests run without committing them. Identify the files and important contracts covered by standards review.
+
+Validate message files with `go run ./tools/commitcheck MESSAGE_PATH`, or new commits with `go run ./tools/commitcheck --range BASE_SHA HEAD_SHA`. Put the single-line PR title and body in separate files:
+
+```sh
+go run ./tools/prmeta --title-file TITLE_PATH --body-file BODY_PATH --cli javdb
+```
+
+The `commands` fence still declares on-demand verification; use ordinary fences for completed command evidence. Live `/test` runs require an authorized target and scope.
+
+After installing Go and pre-commit, contributors can enable the repository hooks manually:
+
+```sh
+git config --local core.hooksPath scripts/hooks
+```
+
+This setting applies to the repository and its linked worktrees. Inspect the current hooksPath first so existing personal hooks can be preserved or restored. To validate an edited message directly, use `pre-commit run commitcheck --hook-stage commit-msg --commit-msg-filename MESSAGE_PATH`.
+
+PR metadata runs trusted base-branch validators against commit objects, title and body as data. Commit and template results are published on the current head. Wait for its checks and maintainer review; validate the final squash message before merging. Commits, pushes, merges and releases follow explicit authorization.
 
 ## Pull request checklist
 
@@ -80,7 +113,7 @@ Before requesting review:
 - [ ] English and Simplified Chinese documentation are synchronized where required.
 - [ ] No credential, local state, or machine-specific artifact is included.
 
-Conventional Commits are recommended for commit messages, for example `feat(cli): add account selection` or `docs: clarify anonymous fallback`. The project does not require a CLA, DCO sign-off, or signed commits unless a future policy explicitly says otherwise.
+Contributions retain the MIT terms; a CLA, DCO sign-off, or signed commit is not additionally required.
 
 ## License
 

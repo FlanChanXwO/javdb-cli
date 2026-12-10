@@ -1,4 +1,4 @@
 interface:
-  display_name: "JavDB CLI Documentation"
-  short_description: "Align public documentation and portable agent skills."
-  default_prompt: "Use $javdb-cli-docs to update the affected documentation and skills."
+  display_name: "维护文档与技能"
+  short_description: "修改 javdb-cli 用户指南、维护说明、AGENTS、仓库维护技能或产品操作技能时读取。"
+  default_prompt: "使用 $javdb-cli-docs 完成本次已授权的任务，并报告实际结果。"

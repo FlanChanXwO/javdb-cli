@@ -93,8 +93,9 @@ if grep -F 'return_run_details' "$smoke_gates" >/dev/null; then
 fi
 grep -F 'git fetch --no-tags origin "+refs/pull/$PR/head:refs/remotes/pull/$PR/head"' "$smoke_gates" >/dev/null
 grep -F 'test "$(git rev-parse "refs/remotes/pull/$PR/head")" = "$HEAD_SHA"' "$smoke_gates" >/dev/null
-test "$(grep -Fc 'metadata_is_current || exit 0' "$metadata")" -eq 2
-test "$(grep -Fc 'if ! cmp -s "$RUNNER_TEMP/event-pr-body-state.md" "$RUNNER_TEMP/current-pr-body-state.md"; then' "$metadata")" -eq 1
+# 每次状态发布都先核对最新元数据，状态数量随实际门禁变化。
+test "$(grep -Fc 'metadata_is_current || exit 0' "$metadata")" -eq "$(grep -Fc 'gh api --method POST "repos/$REPO/statuses/' "$metadata")"
+grep -F 'if ! cmp -s "$RUNNER_TEMP/event-pr-body-state.md" "$RUNNER_TEMP/current-pr-body-state.md" || [ "$PR_TITLE" != "$current_title" ]; then' "$metadata" >/dev/null
 if grep -F 'check-runs' "$smoke_gates" >/dev/null || grep -F 'checks: write' "$smoke_gates" >/dev/null; then
 	echo 'required smoke gates must be real Actions jobs, not manually published Check Runs' >&2
 	exit 1

@@ -1,3 +1,5 @@
+# 提交前复用格式检查，commit-msg 使用统一消息规则。
+default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
@@ -6,3 +8,8 @@ repos:
         entry: sh -c 'test -z "$(gofmt -l "$@")"' --
         language: system
         types: [go]
+      - id: commitcheck
+        name: commit message
+        entry: go run ./tools/commitcheck --commit-msg
+        language: system
+        stages: [commit-msg]

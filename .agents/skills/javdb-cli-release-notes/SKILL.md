@@ -1,30 +1,28 @@
 ---
 name: javdb-cli-release-notes
-description: Prepare javdb-cli bilingual versioned changelogs with verified source attribution, coordinate an authorized release, recover downstream publishers, or synchronize historical Release bodies. Use for release work, not ordinary PR release metadata.
+description: 准备 javdb-cli 双语版本记录、审计来源、执行已授权发行或恢复下游发布时读取。
 ---
 
-# Prepare a javdb-cli Release
+# 准备发行与版本记录
 
-Read `AGENTS.md`, `docs/maintainers/development.md`, and current release/publisher workflows. Resolve the exact version, prior tag, target commit, and authorized actions. Choosing a version does not itself permit a release-prep PR, merge, tag, publication, or history rewrite.
+读取根 AGENTS.md、[开发指南](../../../docs/maintainers/development.md)和实际发行工作流。确认目标版本、上一 tag、源码提交与已授权操作。
 
-## Prepare and audit
+## 准备与审计
 
-1. Resolve the prior release with `sh scripts/previous-release-tag.sh vX.Y.Z`, using the approved target version.
-2. Use `go run ./scripts/releasenotes audit` for the exact range and keep its report in a temporary location. Inspect current help for arguments. Squash attribution only accepts a verified PR whose `merge_commit_sha` equals the commit; a title suffix alone is not evidence.
-3. Edit `changelog/vX.Y.Z/en.md` and `zh-CN.md` and their navigation following `changelog/README.md`: user-visible outcomes in the body, internal-only sources in a trailing `<!-- internal: ... -->` comment. Both locales retain the same source set; validation checks visible and internal sources against the audited range, and rendering omits internal comments. Check first-time external PR authors against merged history before the previous tag, thank them with their profile and first merged PR, and synchronize both READMEs' named contributor avatars against GitHub contributors. Returning contributors, bots, and the maintainer do not receive a first-contribution announcement. Remove shipped drafts from `unreleased/`.
-4. If `skills/javdb-cli/` changed since the previous release, update its sole `version` to the approved SemVer and synchronize the README's published-skill version. If unchanged, preserve its prior version and verify the publisher's unchanged-skill branch. Do not bump it mechanically for every CLI release or publish maintenance skills as the product.
-5. Run `sh scripts/test-releasenotes.sh` and the release-note tool's `validate` command with the version, previous tag, directory, and matching audit. Re-run audit and `validate --audit` on the exact final merged commit before creating a tag. Missing attribution, malformed notes, or API failures block tagging.
+1. 用 `sh scripts/previous-release-tag.sh vX.Y.Z` 确定上个版本，通过 `go run ./scripts/releasenotes audit` 审计准确范围，参数以实际 help 为准，结果放临时目录。squash 来源核对真实 PR 的 merge_commit_sha。
+2. 按 `changelog/README.md` 更新对应版本的 `en.md`、`zh-CN.md` 与导航。公开内容说明用户变化，内部来源放尾部 `<!-- internal: ... -->`；两种语言来源集合一致，render 隐去内部备注。
+3. 首次外部贡献者依据上个 tag 之前的合并历史核对，附用户资料和首次合并 PR；回归贡献者、bot 与维护者沿用现有规则。同步两份 README 的 contributor 头像，清理已发布草稿。
+4. 产品技能自上一发行变化时，将唯一 version 更新为已批准 SemVer，README published-skill 版本同步；未变化时保留原版本，检查发布器的未变化分支。
+5. 运行 `sh scripts/test-releasenotes.sh` 和工具 validate，提供版本、前一 tag、目录及对应 audit。tag 前对最终合并提交重跑 audit 和 `validate --audit`，来源缺口与 API 失败需先解决。
 
-Ordinary feature PRs do not fill release-note metadata or edit versioned notes. `changelog/unreleased/` is an optional manual draft area, not an automatic workflow input.
+普通 PR 沿用变更与验证说明；`changelog/unreleased/` 是可选手工草稿目录。
 
-## Publication and recovery
+## 发布与恢复
 
-JavDB's release workflow accepts tag pushes and an authorized `release_tag` dispatch, both subject to source verification. Tests, production archives, verified containers and the immutable handoff precede the single `release-approval` gate. Signing and publication consume the approved identity; do not retag, rebuild different bytes under it, or bypass approval.
+Release 支持 tag push 和已授权 release_tag dispatch，均验证源码来源。测试、归档、容器和不可变 handoff 先于 release-approval，签名与发布沿用批准的产物身份。
 
-Homebrew, ClawHub and the container publisher run independently from a successful Release handoff. Manual recovery takes the original `release_run_id`; `publish-dockerhub.yml` publishes both GHCR and Docker Hub. Follow current workflow inputs and artifact hashes instead of treating the latest main commit as the release source. Check channel outcomes separately and preserve stable/prerelease promotion rules.
+Homebrew、ClawHub 和容器发布分别检查结果；恢复使用原 Release run ID，容器发布覆盖 GHCR/Docker Hub，遵守稳定版和预发布提升规则。
 
-## Historical bodies
+历史正文通过既有 validate、audit、render、sync-history 操作。先对明确版本 dry-run，仅授权的 `--apply` 修改远端正文，完成后回读与本地双语渲染比对。tag、资产和历史改写各按明确授权执行。
 
-Use `validate`, `audit`, `render`, and `sync-history` through the existing tool. Dry-run each explicitly selected historical version first; only an approved `--apply` may change the remote Release body. Never create tags or replace assets as part of body synchronization. Read the result back and compare with local bilingual rendering.
-
-Report the version, source range, Release run, actual evidence, publisher state, and remaining blockers. Do not log GitHub tokens, signing keys, account credentials, or private data. A submitted skill awaiting review is not a publicly accepted publication.
+交付版本、来源、run、验证及渠道状态；token、签名密钥和账号凭据留在私有环境。

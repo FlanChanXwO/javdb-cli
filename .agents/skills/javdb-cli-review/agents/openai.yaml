@@ -1,4 +1,4 @@
 interface:
-  display_name: "JavDB CLI Review"
-  short_description: "Review SDK, pipeline, media, security, and evidence."
-  default_prompt: "Use $javdb-cli-review to review the requested diff without changing it."
+  display_name: "审查 javdb-cli 差异"
+  short_description: "审查 javdb-cli 分支、提交或 PR 的行为、编码规范、兼容性、凭据与验证证据时读取。"
+  default_prompt: "使用 $javdb-cli-review 完成本次已授权的任务，并报告实际结果。"

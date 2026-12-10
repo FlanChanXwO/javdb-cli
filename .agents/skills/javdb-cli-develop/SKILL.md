@@ -1,49 +1,27 @@
 ---
 name: javdb-cli-develop
-description: Implement, diagnose, refactor, and design javdb-cli Go changes across CLI commands, the public SDK, App API adapters, configuration, and state. Use before source changes or engineering design; use the media workflow for image/HLS changes. Does not depend on personal agent configuration.
+description: 实现、诊断、重构或设计 javdb-cli 的 Go 代码时读取，覆盖 CLI、SDK、App API、本地状态与必要相邻修改。
 ---
 
-# Develop javdb-cli
+# 开发 javdb-cli
 
-## Establish the change
+## 确定改动
 
-Read `AGENTS.md`, the relevant architecture section, exact owner code, and tests. Identify the requested result, compatibility boundary, and acceptance evidence. Reproduce bugs before selecting a fix. Resolve consequential design gaps for large work, but do not turn a clear local change into a multi-document planning exercise.
+先读根 AGENTS.md、[编码规范](../../../docs/agent/standards/README.md)、[架构](../../../docs/maintainers/architecture.md)、实际实现、调用方与当前 diff。确认范围、兼容契约和验收证据；复用当前独立 worktree，保护其他改动，使用明确工作目录。
 
-Inspect branch, base SHA, and `git status --short`. Reuse a suitable isolated worktree; otherwise use `git worktree add -b BRANCH PATH BASE` with verified values and an unused agreed path. Preserve unrelated work. Use explicit working directories and safely quoted inputs.
+优先使用可用的语义定义与引用查询；工具不可用时通过精确搜索、编译与相关检查补足。实现者亲自阅读基础契约与待修改代码。
 
-Use available semantic definitions/references/callers for symbol changes; disclose an unavailable LSP and inspect actual imports/callers with targeted search and compiler checks. Read exact edited code and foundational documents yourself.
+## 设计与实现
 
-## Go design and language rules
+- CLI 负责参数与展示，远程能力经过公共 SDK，App API 负责协议和响应解码。复用 session、display、target 和 record 的既有职责。
+- 采用具体类型，在真实消费边界定义窄接口；构造与依赖显式，不增加纯转发层或为测试暴露内部类型。保留现有公开兼容例外。
+- 优先标准库、平台能力和已有依赖；抽象、缓存、重试、限额与配置对应真实需求。已有超时和协议策略按实际契约维护。
+- 保留 context、取消、错误链及部分失败。明确 goroutine、锁、channel、连接与文件所有者，避免持锁执行不可控 I/O。
+- 输入校验放在真实边界；写操作通过精确 ID，公开查询保留匿名路径，认证恢复遵循显式配置。
+- 按[注释规则](../../../docs/agent/standards/comments.md)调整新增文件与触及部分。命名、状态归属和代码结构承担主要解释，注释说明契约与不明显的取舍。
 
-- Use the `go.mod` toolchain and `gofmt`, conventional Go initialisms, consistent receivers, and responsibility-based package names. Document affected exported contracts and state ownership, errors, cancellation, and side effects. Apply [javdb-cli-code-commenting](../javdb-cli-code-commenting/SKILL.md) to comments and numbered stages; English and Chinese prose are both acceptable, with valid Go doc syntax.
-- Prefer concrete types and consumer-owned narrow interfaces at genuine substitution boundaries. Keep constructors and dependencies explicit. Do not add facade/alias/forwarder layers to imitate another repository or expose internals solely to simplify a test.
-- CLI owners parse input and present output; `sdk/` owns the public capability surface; App API owns protocol/decoding. Reuse `session`, `display`, `target`, and `record` instead of copying lifecycle, projections, or stream parsing into commands.
-- Treat `Client.API()` and taxonomy internal return types as frozen compatibility debt, not a precedent for new public leaks. New capabilities use typed SDK operations; preserve existing scripts' flags, output shapes, and status semantics.
-- Pass context through network and media operations. Make goroutine ownership, cancellation, channels, lock scope, and cleanup explicit. Avoid shared process globals for per-invocation options and avoid locks held around uncontrolled I/O.
-- Preserve typed errors with `errors.Is`/`errors.As` and useful context. Keep passwords, JWTs, signed/private URLs, and raw upstream payloads out of logs and error wrapping. Distinguish a legitimate empty result from partial failure and a failed operation.
-- Keep schema validation and optional-field semantics at their real boundaries. Do not infer internal movie IDs from display names, select a fuzzy first hit for a write, or add implicit authentication recovery beyond the configured lifecycle.
-- Use standard-library/platform features and installed dependencies before new code. Introduce abstractions, caches, retries, limits, and configuration only for present evidenced needs; preserve established SDK timeout/protocol policies rather than deleting them indiscriminately.
+## 验证与完成
 
-Use the official [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) for additional language guidance; apply it within the repository's existing compatibility and ownership boundaries.
+按[测试技能](../javdb-cli-test/SKILL.md)选择主路径集成测试和本地验证。行为修复观察实际 Red 后实现最小 Green；结构整理复用改动前后的有效证据，所需工具缺失时说明实际影响。
 
-## Readability and the smallest design
-
-- Keep a coherent operation understandable in its owner. Extract a helper or package when it names a real responsibility, hides relevant complexity, or removes stable semantic duplication, not merely to shorten a function. Count the reader's cross-file jumps and parameters, not only lines removed.
-- A useful interface makes its consumer simpler while its implementation owns the difficult details. Reject pass-through layers, option bags, and general frameworks whose callers still manage those details. Use SOLID as a diagnostic for actual coupling, not a requirement for one interface per type or an extension point per branch.
-- Prefer explicit data flow, descriptive names, and a visible normal path over compressed expressions or clever reuse. Keep related validation and transformations near their data; remove nesting when it improves clarity without hiding distinct failures.
-- Tolerate small duplication when the cases have different reasons to change. Share code only when their semantics are stable; avoid boolean modes and configuration added merely to combine unrelated cases.
-- Do not build production abstractions to support oversized mocks. Select a real test boundary and the smallest fixture before changing design for test convenience. Preserve existing caller/security contracts while simplifying.
-
-## Execute with evidence
-
-Use [javdb-cli-test](../javdb-cli-test/SKILL.md), including its coverage-gap decision before adding tests. Reuse or extend a relevant test and observe behavioral Red before implementing a feature or fix, make the smallest change Green, then refactor with regression checks. A missing compiler, fixture, or dependency is a blocker, not a valid Red. For pure restructuring, reuse characterization before and after; any behavioral correction still needs failing evidence. Obtain an explicit exception when an applicable Red requirement cannot be run.
-
-For image/HLS or no-replace output, also read [javdb-cli-media](../javdb-cli-media/SKILL.md). Keep input acquisition, decryption, validation, remuxing, and publication with their existing owners. Do not introduce Rust, ffmpeg, an MCP service, or a download-service layer for directory symmetry.
-
-For new dependencies or persistent configuration, apply the root approval policy. For any new defensive constraint, name its evidence, trigger, and normal-path impact in comments and the existing delivery record; test the protected failure and valid path. Prefer fixing the underlying cause to hiding it.
-
-Update changed public contracts through [javdb-cli-docs](../javdb-cli-docs/SKILL.md). Run available affected-file semantic diagnostics and the checks selected by the test workflow. Keep additional work tied to the acceptance criteria, not hypothetical future reuse.
-
-## Finish
-
-Use [javdb-cli-review](../javdb-cli-review/SKILL.md) for a meaningful change. Report exact checks and results, unverified behavior, and remaining risk. A green local check does not authorize a merge, real account operation, or release.
+媒体改动另读[媒体技能](../javdb-cli-media/SKILL.md)。新依赖、工具安装、真实账号和持久配置按授权处理。同步全部受影响调用方及[文档](../javdb-cli-docs/SKILL.md)，完成[审查](../javdb-cli-review/SKILL.md)后交付位置、结果与实际缺口。
