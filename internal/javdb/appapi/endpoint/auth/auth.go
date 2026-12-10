@@ -3,7 +3,10 @@ package auth
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"time"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/codec"
@@ -22,13 +25,58 @@ func NewAuth(c *client.Client) *AuthEndpoint {
 
 // Login 提交用户名密码并把返回 token 写入 client。
 func (e *AuthEndpoint) Login(username, password string) (string, error) {
+	return e.LoginContext(context.Background(), username, password)
+}
+
+// LoginContext 保留密码登录协议，并将取消信号传递给请求。
+func (e *AuthEndpoint) LoginContext(ctx context.Context, username, password string) (string, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.PostFormJSON("/api/v1/sessions", map[string]string{
+	if err := e.c.PostFormJSONContext(ctx, "/api/v1/sessions", map[string]string{
 		"username": username,
 		"password": password,
 	}, &data); err != nil {
 		return "", err
 	}
+	return e.saveLoginToken(data)
+}
+
+// FetchLoginCaptcha 获取 App 登录图形验证码，复用当前线路及设备。
+func (e *AuthEndpoint) FetchLoginCaptcha(ctx context.Context) (model.LoginCaptcha, error) {
+	var data struct {
+		Type      string `json:"captcha_type"`
+		Key       string `json:"captcha_key"`
+		Image     string `json:"image"`
+		ExpiresIn int64  `json:"expires_in"`
+	}
+	if err := e.c.PostFormJSONContext(ctx, "/api/v1/auth/captcha", nil, &data); err != nil {
+		return model.LoginCaptcha{}, err
+	}
+	if data.Type != "image" || data.Key == "" || data.Image == "" {
+		return model.LoginCaptcha{}, fmt.Errorf("invalid login captcha response (type=%q)", data.Type)
+	}
+	image, err := base64.StdEncoding.DecodeString(data.Image)
+	if err != nil {
+		return model.LoginCaptcha{}, fmt.Errorf("decode login captcha image: %w", err)
+	}
+	return model.LoginCaptcha{Type: data.Type, Key: data.Key, Image: image, ExpiresIn: time.Duration(data.ExpiresIn) * time.Second}, nil
+}
+
+// LoginWithCaptcha 使用同次挑战的 key 和用户输入验证码完成 App 登录。
+func (e *AuthEndpoint) LoginWithCaptcha(ctx context.Context, username, password, captchaKey, captcha string) (string, error) {
+	var data map[string]json.RawMessage
+	if err := e.c.PostMultipartJSONContext(ctx, "/api/v1/sessions", map[string]string{
+		"username": username, "password": password,
+		"captcha_key": captchaKey, "captcha": captcha,
+		// 新登录协议的字段含义与旧公共版本字段不同，覆盖范围仅限本次请求。
+		"app_version": "official", "app_version_number": "1.9.43",
+	}, &data); err != nil {
+		return "", err
+	}
+	return e.saveLoginToken(data)
+}
+
+// saveLoginToken 在响应含有效 token 时更新 client，失败时保留现有 token。
+func (e *AuthEndpoint) saveLoginToken(data map[string]json.RawMessage) (string, error) {
 	token := codec.RawString(data, "token")
 	if token == "" {
 		token = codec.RawString(data, "access_token")

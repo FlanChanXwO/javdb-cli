@@ -2,11 +2,15 @@
 package cli
 
 import (
+	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
+	authcmd "github.com/FlanChanXwO/javdb-cli/internal/cli/auth"
+	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
@@ -49,6 +53,11 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer) (*cobra.Command, *enviro
 	command.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		err := configureLogging(cmd, streams)
 		options.Logger = streams.Logger
+		if streams.InIsTerminal {
+			options.LoginCaptchaPrompt = func(ctx context.Context, challenge javdb.LoginCaptcha) (string, error) {
+				return authcmd.PromptLoginCaptcha(ctx, challenge, bufio.NewReader(streams.In), streams.Err)
+			}
+		}
 		return err
 	}
 	command.SetHelpTemplate("{{with (or .Long .Short)}}{{. | trimTrailingWhitespaces}}\n\n{{end}}{{if or .Runnable .HasSubCommands}}{{.UsageString}}{{end}}")

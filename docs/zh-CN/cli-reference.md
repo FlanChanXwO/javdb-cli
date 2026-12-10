@@ -55,15 +55,45 @@ javdb auth check [--json]
 ```
 
 - 省略 `-u` 或 `-p` 时交互输入；TTY 密码不会回显。
+- 登录时从 App API 获取图形验证码，在 stderr 输出私有临时图片路径，从 stdin
+  读取用户输入。查看本地图片后，在显示的有效期内输入；输入结束即清理图片。
+  验证码错误或过期时，重新运行 `auth login` 获取新挑战。
 - `auth login` 与 `auth check` 不会打印 JWT。
 - 账号数据位于 `~/.javdb-cli/auth.json`；支持 POSIX 权限的平台使用 `0600`，Windows
   不以相同方式公开 POSIX mode bits。
 - `auth use` 会修改默认账号，`auth remove` 会删除账号；两者都是明确状态变更。
 
+### AI 两阶段登录
+
+```bash
+javdb auth login --json
+javdb auth login --challenge CHALLENGE_ID --captcha USER_CODE --json
+```
+
+第一次调用退出 0，返回 `status: "captcha_required"`、`challenge_id`、`image_path`
+和 `expires_at`。AI 展示本地图片，等待用户在聊天中回复验证码。第二次调用保存账号后
+退出 0，返回 `status: "signed_in"`、`user_id` 和 `username`。两次调用均直接结束，
+全程输出中保留账号身份信息，并保护密码和 JWT。
+
+第二次调用复用默认账号及已保存密码。首次登录时，在第二次调用附加
+`--credentials-file PATH`：私有 JSON 文件包含 `username` 和 `password`，也接受
+`account` 作为 `username` 的别名。AI 直接将已授权文件路径传给 CLI，由进程读取内容。
+原有用户名和密码参数继续可用。
+
+host、proxy 在获取验证码时确定，提交时沿用已记录的线路、代理和设备，支持跨进程继续。
+状态和图片保存在 `~/.javdb-cli/login-challenges/`，POSIX 系统下目录权限为 `0700`、
+文件为 `0600`；挑战状态只保存协议上下文。成功后清理挑战；提交已过期的挑战时也会清理，
+过期或上游拒绝验证码后重新获取。失败时保留原账号；`--use=false` 沿用已有默认账号选择规则。
+
 所有 JavDB 业务命令统一携带默认账号 token。没有 token 时，公开查询继续匿名访问；
 个人列表、TOP250 与写操作提前检查登录。匿名请求被拒绝时，提示运行 `javdb auth login`；
 已有凭证失效时提示重新登录，显式开启 `auto_relogin=true` 后才自动重登一次。
 新 token 成功持久化后重试失败操作，并发调用共享重登结果；成功项和反搜图片上传保持原样。
+
+密码重登遇到服务端的 `UpgradeRequired` 验证码要求时，有交互终端的调用共享一次验证码
+提示，并通过 multipart 提交登录。stdin 来自管道或自动化程序时，命令返回非零退出码和
+两阶段登录提示，保留已保存的账号。关闭 `auto_relogin` 时继续提示显式登录。
+验证码提示写 stderr，业务结果继续写 stdout；定时执行交给用户的 cronjob 或外部程序。
 
 `auth check` 通过服务端验证当前 token，直接报告验证结果。检查失败退出 1，
 包括 `--json` 的 `ok=false` 情况；网络与上游错误完整保留。图片下载和反搜 provider

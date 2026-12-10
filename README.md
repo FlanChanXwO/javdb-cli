@@ -267,6 +267,11 @@ and session token in the local multi-account store
 `~/.javdb-cli/auth.json` (mode `0600` where POSIX permissions exist). Do not
 commit, print, paste, or upload that file, passwords, or JWTs.
 
+AI callers use `javdb auth login --json` to retrieve a captcha image and challenge
+ID, then submit the user's answer in a second call. The user can stay in chat
+throughout; see [two-stage sign-in](docs/en/cli-reference.md#two-stage-sign-in-for-ai-callers).
+Interactive `auth login` prints an image path to stderr and reads the code from stdin.
+
 ```bash
 javdb auth list
 javdb auth use USER_ID
@@ -284,7 +289,10 @@ javdb config set auto_relogin true
 All business commands reuse the saved default account. Public queries support
 anonymous access when the upstream route allows it; authentication failures tell
 you to run `javdb auth login`. The opt-in `auto_relogin` setting applies consistently
-to normal and piped commands. `auth check` checks the current token with the server.
+to normal and piped commands. When the server requires a captcha, a foreground
+command with terminal input prompts for the code; non-interactive calls exit with
+login guidance. Schedule commands using your own cronjob or external program.
+`auth check` checks the current token with the server.
 See the [authentication contract](docs/en/cli-reference.md#authentication-and-local-state).
 
 Diagnostics use stderr; select JSON with `--log-format json` or adjust verbosity

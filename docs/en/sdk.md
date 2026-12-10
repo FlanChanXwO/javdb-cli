@@ -78,16 +78,29 @@ transport's existing 20-second default. A cancelled context aborts selection imm
 
 ```go
 ctx := context.Background()
-token, err := client.Login(ctx, username, password)
+challenge, err := client.FetchLoginCaptcha(ctx)
 if err != nil {
     return err
 }
-client.SetToken(token)
+```
+
+Present `challenge.Image` (decoded GIF bytes) to the user and collect `answer`.
+`challenge.ExpiresIn` is the server-reported validity duration. Keep the same
+client and submit that challenge's key with the answer:
+
+```go
+token, err := client.LoginWithCaptcha(ctx, username, password, challenge.Key, answer)
+if err != nil {
+    return err
+}
 userID, username, err := client.ResolveUserID(ctx)
 ```
 
-The caller owns credentials and persistence. Do not put a JWT or password in a
-log, panic, error wrapper, or test fixture.
+Successful login stores the token on the client. The existing
+`Login(ctx, username, password)` method retains the password-only protocol for
+callers whose server accepts it. Captcha retrieval and both login methods honor
+context cancellation. The caller owns credentials and persistence. Do not put a
+JWT or password in a log, panic, error wrapper, or test fixture.
 
 `client.CheckAuth(ctx)` verifies the current token with the server and returns
 an authentication error when rejected; it never refreshes or persists credentials.

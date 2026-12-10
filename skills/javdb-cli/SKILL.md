@@ -23,7 +23,7 @@ Drive the installed `javdb` binary, not a guessed API or a source checkout. Read
 ## Safety and authorization
 
 - `~/.javdb-cli/auth.json` contains usernames, passwords, and JWTs. Never read, print, upload, quote, or summarize its contents. Supported POSIX systems use private `0600` permissions.
-- For login and credential handling, read [auth.md](references/auth.md). Do not launch a hidden prompt in an agent terminal the user cannot type into. Never request an undisclosed password in chat as a workaround.
+- For login and credential handling, read [auth.md](references/auth.md). Use two-stage `auth login --json`, show the captcha to the user, and submit their answer in a second call. Use saved credentials or an authorized private credentials file. Never request an undisclosed password in chat as a workaround.
 - Account/config changes, `mark`/`unmark`, cache clearing/refresh, updates, and file downloads require the user's explicit current target and action. Prior authorization does not extend to a new target. Reuse an already explicit instruction rather than asking the same question again.
 - Use the App API. Do not substitute browser cookies or scraping after an error. Public queries retain anonymous access. Saved credentials follow the shared, explicitly configured `auto_relogin` policy; additional recovery steps require authorization.
 - Image search uploads the image to AVScan or a configured provider. Explain that privacy effect and use only an authorized source. Media assets are previews/thumbnails, not full movies or magnet-target downloads.

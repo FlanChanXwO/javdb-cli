@@ -2,11 +2,13 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/url"
 	"strings"
 	"sync"
@@ -210,6 +212,7 @@ func successTruthy(v any) bool {
 
 // doContext 发送一次签名请求。retries 为 0 时单次尝试即返回，不会因退避睡眠污染测速样本；
 // 退避期间观察 ctx 取消，避免重试在取消后继续空等。
+// doContext 执行原有请求和网络重试，再统一解码响应信封。
 func (c *Client) doContext(ctx context.Context, method, path string, extra map[string]string, retries int) (json.RawMessage, error) {
 	var last error
 	for attempt := 0; attempt <= retries; attempt++ {
@@ -253,30 +256,75 @@ func (c *Client) doContext(ctx context.Context, method, path string, extra map[s
 			}
 			return nil, err
 		}
-		body, err := httpx.ReadAll(resp)
-		if err != nil {
-			return nil, err
-		}
-		if resp.StatusCode >= 400 {
-			return nil, fmt.Errorf("http %d: %s", resp.StatusCode, truncate(string(body), 200))
-		}
-		var env envelope
-		if err := json.Unmarshal(body, &env); err != nil {
-			return nil, fmt.Errorf("decode: %w; body=%s", err, truncate(string(body), 200))
-		}
-		if !successTruthy(env.Success) {
-			ae := Error{Action: env.Action, Message: env.Message}
-			if authActions[env.Action] {
-				return nil, &AuthRequired{API: ae}
-			}
-			return nil, &ae
-		}
-		if len(env.Data) == 0 || string(env.Data) == "null" {
-			return json.RawMessage("{}"), nil
-		}
-		return env.Data, nil
+		return decodeResponse(resp)
 	}
 	return nil, last
+}
+
+// decodeResponse 读取响应信封并保留上游认证错误与原有解码语义。
+func decodeResponse(resp *http.Response) (json.RawMessage, error) {
+	body, err := httpx.ReadAll(resp)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("http %d: %s", resp.StatusCode, truncate(string(body), 200))
+	}
+	var env envelope
+	if err := json.Unmarshal(body, &env); err != nil {
+		return nil, fmt.Errorf("decode: %w; body=%s", err, truncate(string(body), 200))
+	}
+	if !successTruthy(env.Success) {
+		ae := Error{Action: env.Action, Message: env.Message}
+		if authActions[env.Action] {
+			return nil, &AuthRequired{API: ae}
+		}
+		return nil, &ae
+	}
+	if len(env.Data) == 0 || string(env.Data) == "null" {
+		return json.RawMessage("{}"), nil
+	}
+	return env.Data, nil
+}
+
+// PostMultipartJSONContext 提交签名 multipart 请求，复用公共参数和响应错误解析。
+// 验证码随挑战消费，本次提交只发送一次，避免网络重试重放同一个答案。
+func (c *Client) PostMultipartJSONContext(ctx context.Context, path string, form map[string]string, dest any) error {
+	// 1. 合并公共字段并完整编码 multipart，再生成对应的请求头。
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	for key, values := range c.mergeParams(form) {
+		for _, value := range values {
+			if err := writer.WriteField(key, value); err != nil {
+				return err
+			}
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return err
+	}
+
+	// 2. 验证码只提交一次，保留取消和传输错误。
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.host+path, &body)
+	if err != nil {
+		return err
+	}
+	req.Header = c.headers(time.Now().Unix())
+	req.Header.Set("content-type", writer.FormDataContentType())
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+
+	// 3. 复用信封与认证错误解码，再按调用方需要解析结果。
+	raw, err := decodeResponse(resp)
+	if err != nil {
+		return err
+	}
+	if dest == nil {
+		return nil
+	}
+	return json.Unmarshal(raw, dest)
 }
 
 func truncate(s string, n int) string {
