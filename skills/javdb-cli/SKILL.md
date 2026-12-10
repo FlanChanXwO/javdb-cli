@@ -33,9 +33,9 @@ Drive the installed `javdb` binary, not a guessed API or a source checkout. Read
 | Task | Commands and scope |
 | --- | --- |
 | Read discovery/details | `search`, `detail`, `comments`, `magnets`, entity commands, `rankings`, `tags`, `browse`; see [discover.md](references/discover.md) |
-| Read authenticated lists | `top250`, `watched`, `want`, `recent`, `collections`, default `lists`; require the selected local account |
+| Read authenticated lists | `top250`, `watched`, `want`, `recent`, `collections`, default `lists`, `lists simple`; require the selected local account |
 | Diagnose identity | `auth list`, `auth check`; only when needed |
-| Change remote/local state | `mark`, `unmark`, `auth login/use/remove`, `config set/unset`; see [state.md](references/state.md) |
+| Change remote/local state | `mark`, `unmark`, `lists add`, `lists remove`, `auth login/use/remove`, `config set/unset`; see [state.md](references/state.md) |
 | Save media assets | `assets list` then a scoped pipe into `assets download`; see [media.md](references/media.md) |
 | Inspect/update installation | `update --check --json` is read-only; actual `update` requires explicit authorization |
 | Manage caches | `tags --refresh` rebuilds tags; `cache reverse-search --clear` clears only reverse-search cache; use only for the requested cache task |

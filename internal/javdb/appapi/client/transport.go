@@ -367,6 +367,18 @@ func (c *Client) PostFormJSONContext(ctx context.Context, path string, form map[
 	return json.Unmarshal(raw, dest)
 }
 
+// PostFormJSONOnceContext 提交单次签名 POST 表单，不在传输错误后自动重试。
+func (c *Client) PostFormJSONOnceContext(ctx context.Context, path string, form map[string]string, dest any) error {
+	raw, err := c.doContext(ctx, http.MethodPost, path, form, 0)
+	if err != nil {
+		return err
+	}
+	if dest == nil {
+		return nil
+	}
+	return json.Unmarshal(raw, dest)
+}
+
 // DeleteJSON performs a signed DELETE.
 func (c *Client) DeleteJSON(path string, params map[string]string, dest any) error {
 	return c.DeleteJSONContext(context.Background(), path, params, dest)

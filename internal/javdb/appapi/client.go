@@ -43,7 +43,6 @@ type (
 	BrowseOptions       = model.BrowseOptions
 	EntityMoviesOptions = model.EntityMoviesOptions
 	LoginResponse       = model.LoginResponse
-	SimpleList          = model.SimpleList
 	SearchResult        = model.SearchResult
 	Error               = model.Error
 	AuthRequired        = model.AuthRequired
@@ -124,15 +123,6 @@ func New(opts Options) (*Client, error) {
 		mediaClient:     md,
 		routeClient:     rt,
 	}, nil
-}
-
-// ListsEndpoint 返回根 Client 内部组合的片单端点指针，供包内 SDK 调用，
-// 避免通过根 Client 方法提升扩大 Client.API() 的兼容方法集。
-func ListsEndpoint(c *Client) *lists.ListsEndpoint {
-	if c == nil {
-		return nil
-	}
-	return c.listsClient
 }
 
 // AllPages 对分页回调聚合并按 id 去重。

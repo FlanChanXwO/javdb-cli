@@ -296,6 +296,12 @@ javdb lists remove -l LIST_REF NUMBER [--id] [--json|--ndjson]
 的 movie 信封时直接使用该 authoritative movie ID，不会把它重新解析成打印出的番号。原始位置
 输入的 legacy 人类输出与聚合 JSON 保持不变。
 
+`lists simple` 需要已登录账号，返回当前用户各清单及目标影片的 `has_movie` 归属状态。
+位置参数 `NUMBER` 的 `--json` 保持 `{"movie_id":...,"lists":[...]}`；管道输入的
+`kind=movie` 信封按上文数量规则输出 `kind=list` 信封，非 TTY 文本逐行输出清单 ID。
+`lists add` 与 `lists remove` 通过 `-l`/`--list` 指定目标清单 ID 或唯一名称，支持
+位置参数 `NUMBER`（或 `-i`/`--id`）以及管道输入的 `kind=movie` NDJSON 信封。
+
 ## 磁力、排行与个人状态
 
 ```bash

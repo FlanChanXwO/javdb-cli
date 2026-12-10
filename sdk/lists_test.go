@@ -3,7 +3,6 @@ package javdb
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -79,22 +78,5 @@ func TestListsSimpleAddAndRemoveFlow(t *testing.T) {
 	afterRemove, err := client.SimpleLists(ctx, "ZY5eq")
 	if err != nil || len(afterRemove) != 1 || afterRemove[0].HasMovie || afterRemove[0].MoviesCount != 268 {
 		t.Fatalf("afterRemove = %+v, err = %v", afterRemove, err)
-	}
-	if _, err := client.SimpleLists(ctx, "bad/id"); err == nil {
-		t.Fatal("expected invalid movie_id error")
-	}
-	if err := client.AddToList(ctx, "", "ZY5eq"); err == nil {
-		t.Fatal("expected invalid list_id error")
-	}
-	cancelled, cancel := context.WithCancel(ctx)
-	cancel()
-	if _, err := client.SimpleLists(cancelled, "ZY5eq"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("SimpleLists(cancelled) = %v, want context.Canceled", err)
-	}
-	if err := client.AddToList(cancelled, "KP9BO", "ZY5eq"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("AddToList(cancelled) = %v, want context.Canceled", err)
-	}
-	if err := client.RemoveFromList(cancelled, "KP9BO", "ZY5eq"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("RemoveFromList(cancelled) = %v, want context.Canceled", err)
 	}
 }

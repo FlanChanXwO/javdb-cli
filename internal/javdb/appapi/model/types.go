@@ -106,16 +106,6 @@ type LoginCaptcha struct {
 	ExpiresIn time.Duration
 }
 
-// SimpleList 表示 GET /api/v1/lists/simple 返回的单条用户片单及影片归属状态。
-type SimpleList struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Privacy     string `json:"privacy,omitempty"`
-	IsDefault   bool   `json:"is_default"`
-	MoviesCount int    `json:"movies_count"`
-	HasMovie    bool   `json:"has_movie"`
-}
-
 // LoginResponse 是 POST /api/v1/sessions 的 data payload。
 type LoginResponse struct {
 	Token       string                     `json:"token"`

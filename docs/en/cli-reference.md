@@ -382,6 +382,14 @@ non-empty `id` is used as the authoritative movie ID; it is not reparsed as a
 printed number. Legacy human output and aggregate JSON for raw positional input
 remain unchanged.
 
+`lists simple` requires an authenticated account and returns each user playlist
+with `has_movie` for the target movie. Positional `NUMBER` with `--json` keeps
+`{"movie_id":...,"lists":[...]}`; piped `kind=movie` envelopes emit `kind=list`
+envelopes following the cardinality rules above, and non-TTY text emits one list
+ID per line. `lists add` and `lists remove` require `-l`/`--list` (playlist ID
+or unique name) and support positional `NUMBER` (or `-i`/`--id`) as well as
+piped `kind=movie` NDJSON envelopes.
+
 ## Magnets, rankings, and personal state
 
 ```bash

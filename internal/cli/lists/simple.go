@@ -3,6 +3,7 @@ package lists
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 
 	"github.com/spf13/cobra"
@@ -14,7 +15,7 @@ import (
 	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
-// NewSimple builds the lists simple command.
+// NewSimple 构造 lists simple 子命令。
 func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Command {
 	var isID bool
 	var asJSON, asNDJSON bool
@@ -33,12 +34,18 @@ func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Co
 		}
 		return mid, items, nil
 	}
-	runner := &record.BatchRunner{
-		Name:       "lists simple",
-		LegacyJSON: true,
-		Kinds:      []record.Kind{record.KindMovie},
+	var runner *record.BatchRunner
+	runner = &record.BatchRunner{
+		Name:                     "lists simple",
+		LegacyJSON:               true,
+		RouteTextThroughPipeline: true,
+		Kinds:                    []record.Kind{record.KindMovie},
 		ClientFactory: func() (*session.Client, error) {
 			return session.NewRequired(options)
+		},
+		RenderText: func(w io.Writer, envelope record.Envelope) error {
+			_, err := fmt.Fprintln(w, envelope.ID)
+			return err
 		},
 		RunMany: func(c *session.Client, ctx context.Context, input record.Envelope) ([]record.Envelope, error) {
 			ref := record.ConsumerRef(input)
@@ -65,7 +72,8 @@ func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Co
 		},
 		Legacy: func(args []string) error {
 			return session.WithRequiredAuth(options, streams.Err, func(c *session.Client) error {
-				mid, items, err := runOne(c, context.Background(), args[0], isID)
+				ctx := runnerContext(runner)
+				mid, items, err := runOne(c, ctx, args[0], isID)
 				if err != nil {
 					return err
 				}
@@ -91,6 +99,7 @@ func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Co
 		Short: i18n.T("command.lists_simple"),
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			runner.Context = cmd.Context()
 			return runner.Execute(streams, args, asNDJSON, asJSON)
 		},
 	}
@@ -98,4 +107,11 @@ func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Co
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd
+}
+
+func runnerContext(r *record.BatchRunner) context.Context {
+	if r != nil && r.Context != nil {
+		return r.Context
+	}
+	return context.Background()
 }

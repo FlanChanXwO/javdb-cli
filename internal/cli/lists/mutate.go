@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/spf13/cobra"
 
@@ -13,7 +14,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 )
 
-// NewAdd builds the lists add command.
+// NewAdd 构造 lists add 子命令。
 func NewAdd(options *session.Options, streams *environment.Streams) *cobra.Command {
 	return newMovieActionCommand(options, streams, "add", "command.lists_add", "added",
 		func(c *session.Client, ctx context.Context, listID, movieID string) error {
@@ -21,7 +22,7 @@ func NewAdd(options *session.Options, streams *environment.Streams) *cobra.Comma
 		})
 }
 
-// NewRemove builds the lists remove command.
+// NewRemove 构造 lists remove 子命令。
 func NewRemove(options *session.Options, streams *environment.Streams) *cobra.Command {
 	return newMovieActionCommand(options, streams, "remove", "command.lists_remove", "removed",
 		func(c *session.Client, ctx context.Context, listID, movieID string) error {
@@ -38,8 +39,23 @@ func newMovieActionCommand(
 	var listRef string
 	var isID bool
 	var asJSON, asNDJSON bool
-	runOne := func(c *session.Client, ctx context.Context, movieRef string, useMovieID bool) (string, string, error) {
+	var resolveMu sync.Mutex
+	var resolvedListID string
+	resolveOnce := func(ctx context.Context, c *session.Client) (string, error) {
+		resolveMu.Lock()
+		defer resolveMu.Unlock()
+		if resolvedListID != "" {
+			return resolvedListID, nil
+		}
 		lid, err := resolveUserListID(ctx, c, listRef)
+		if err != nil {
+			return "", err
+		}
+		resolvedListID = lid
+		return lid, nil
+	}
+	runOne := func(c *session.Client, ctx context.Context, movieRef string, useMovieID bool) (string, string, error) {
+		lid, err := resolveOnce(ctx, c)
 		if err != nil {
 			return "", "", err
 		}
@@ -55,7 +71,8 @@ func newMovieActionCommand(
 		}
 		return lid, mid, nil
 	}
-	runner := &record.BatchRunner{
+	var runner *record.BatchRunner
+	runner = &record.BatchRunner{
 		Name:  "lists " + use,
 		Kinds: []record.Kind{record.KindMovie},
 		ClientFactory: func() (*session.Client, error) {
@@ -75,7 +92,7 @@ func newMovieActionCommand(
 		},
 		Legacy: func(args []string) error {
 			return session.WithRequiredAuth(options, streams.Err, func(c *session.Client) error {
-				lid, mid, err := runOne(c, context.Background(), args[0], isID)
+				lid, mid, err := runOne(c, runnerContext(runner), args[0], isID)
 				if err != nil {
 					return err
 				}
@@ -92,6 +109,10 @@ func newMovieActionCommand(
 			if strings.TrimSpace(listRef) == "" {
 				return i18n.Errorf("lists.list_required")
 			}
+			resolveMu.Lock()
+			resolvedListID = ""
+			resolveMu.Unlock()
+			runner.Context = cmd.Context()
 			return runner.Execute(streams, args, asNDJSON, asJSON)
 		},
 	}
@@ -109,7 +130,8 @@ func resolveUserListID(ctx context.Context, c *session.Client, ref string) (stri
 		return "", i18n.Errorf("lists.list_required")
 	}
 	var matchedByName string
-	for page := 1; page <= 20; page++ {
+	seen := make(map[string]struct{})
+	for page := 1; ; page++ {
 		res, err := c.MyLists(ctx, page, 100, "created")
 		if err != nil {
 			return "", err
@@ -118,10 +140,15 @@ func resolveUserListID(ctx context.Context, c *session.Client, ref string) (stri
 		if len(items) == 0 {
 			break
 		}
+		added := 0
 		for _, item := range items {
 			id := display(item["id"])
 			if id == "" {
 				continue
+			}
+			if _, dup := seen[id]; !dup {
+				seen[id] = struct{}{}
+				added++
 			}
 			if id == want {
 				return id, nil
@@ -133,7 +160,7 @@ func resolveUserListID(ctx context.Context, c *session.Client, ref string) (stri
 				matchedByName = id
 			}
 		}
-		if len(items) < 100 {
+		if added == 0 {
 			break
 		}
 	}

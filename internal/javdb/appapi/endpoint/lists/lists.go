@@ -1,6 +1,7 @@
 package lists
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -15,6 +16,22 @@ const (
 	movieActionAdd    = "add"
 	movieActionRemove = "remove"
 )
+
+// Requester 定义片单上下文操作所需的最小签名请求接口。
+type Requester interface {
+	GetJSONContext(ctx context.Context, path string, params map[string]string, dest any) error
+	PostFormJSONOnceContext(ctx context.Context, path string, form map[string]string, dest any) error
+}
+
+// SimpleList 表示 GET /api/v1/lists/simple 返回的单条用户片单及影片归属状态。
+type SimpleList struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Privacy     string `json:"privacy,omitempty"`
+	IsDefault   bool   `json:"is_default"`
+	MoviesCount int    `json:"movies_count"`
+	HasMovie    bool   `json:"has_movie"`
+}
 
 // ListsEndpoint 提供用户列表与相关列表 capability。
 type ListsEndpoint struct {
@@ -82,16 +99,16 @@ func (e *ListsEndpoint) RelatedLists(movieID string, page, limit int) (model.Sea
 	return model.SearchResult(data), nil
 }
 
-// SimpleListsContext GET /api/v1/lists/simple?movie_id= — 带取消信号查询影片所属片单。
-func SimpleListsContext(e *ListsEndpoint, ctx context.Context, movieID string) ([]model.SimpleList, error) {
+// SimpleListsContext 携带取消信号请求 GET /api/v1/lists/simple?movie_id=。
+func SimpleListsContext(r Requester, ctx context.Context, movieID string) ([]SimpleList, error) {
 	id, err := validateListResourceID("movie_id", movieID)
 	if err != nil {
 		return nil, err
 	}
 	var payload struct {
-		Lists []model.SimpleList `json:"lists"`
+		Lists []SimpleList `json:"lists"`
 	}
-	if err := e.c.GetJSONContext(ctx, "/api/v1/lists/simple", map[string]string{
+	if err := r.GetJSONContext(ctx, "/api/v1/lists/simple", map[string]string{
 		"movie_id": id,
 	}, &payload); err != nil {
 		return nil, err
@@ -99,17 +116,17 @@ func SimpleListsContext(e *ListsEndpoint, ctx context.Context, movieID string) (
 	return payload.Lists, nil
 }
 
-// AddToListContext POST /api/v1/lists/{id}/movie_actions (name=add) — 带取消信号将影片加入指定片单。
-func AddToListContext(e *ListsEndpoint, ctx context.Context, listID, movieID string) error {
-	return e.movieActionContext(ctx, listID, movieID, movieActionAdd)
+// AddToListContext 携带取消信号将影片加入指定片单（单次发送，不自动重试）。
+func AddToListContext(r Requester, ctx context.Context, listID, movieID string) error {
+	return movieActionContext(r, ctx, listID, movieID, movieActionAdd)
 }
 
-// RemoveFromListContext POST /api/v1/lists/{id}/movie_actions (name=remove) — 带取消信号将影片从指定片单移出。
-func RemoveFromListContext(e *ListsEndpoint, ctx context.Context, listID, movieID string) error {
-	return e.movieActionContext(ctx, listID, movieID, movieActionRemove)
+// RemoveFromListContext 携带取消信号将影片从指定片单移出（单次发送，不自动重试）。
+func RemoveFromListContext(r Requester, ctx context.Context, listID, movieID string) error {
+	return movieActionContext(r, ctx, listID, movieID, movieActionRemove)
 }
 
-func (e *ListsEndpoint) movieActionContext(ctx context.Context, listID, movieID, action string) error {
+func movieActionContext(r Requester, ctx context.Context, listID, movieID, action string) error {
 	lid, err := validateListResourceID("list_id", listID)
 	if err != nil {
 		return err
@@ -118,7 +135,7 @@ func (e *ListsEndpoint) movieActionContext(ctx context.Context, listID, movieID,
 	if err != nil {
 		return err
 	}
-	return e.c.PostFormJSONContext(ctx, "/api/v1/lists/"+url.PathEscape(lid)+"/movie_actions", map[string]string{
+	return r.PostFormJSONOnceContext(ctx, "/api/v1/lists/"+url.PathEscape(lid)+"/movie_actions", map[string]string{
 		"movie_id": mid,
 		"name":     action,
 	}, nil)

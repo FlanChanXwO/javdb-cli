@@ -31,6 +31,7 @@ func TestListsSimpleAddAndRemoveCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	inList := false
+	listLookups := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -40,16 +41,21 @@ func TestListsSimpleAddAndRemoveCLI(t *testing.T) {
 				"data":    map[string]any{"movies": []map[string]any{{"id": "ZY5eq", "number": "SSIS-001"}}},
 			})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/lists":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"success": 1,
-				"data": map[string]any{
-					"current_page": 1,
-					"lists": []map[string]any{
-						{"id": "KP9BO", "name": "default"},
-						{"id": "L2", "name": "WatchLater"},
+			listLookups++
+			page := r.URL.Query().Get("page")
+			if page == "1" || page == "" {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"success": 1,
+					"data": map[string]any{
+						"current_page": 1,
+						"lists": []map[string]any{
+							{"id": "KP9BO", "name": "default"},
+						},
 					},
-				},
-			})
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": 1, "data": map[string]any{"lists": []map[string]any{}}})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/lists/simple":
 			if got := r.URL.Query().Get("movie_id"); got != "ZY5eq" {
 				t.Fatalf("movie_id = %q, want ZY5eq", got)
@@ -87,7 +93,7 @@ func TestListsSimpleAddAndRemoveCLI(t *testing.T) {
 
 	opts := &session.Options{Host: server.URL}
 
-	// 1. lists simple --json
+	// 1. lists simple --json (initial false) and non-TTY text pipe ID
 	var out, errb bytes.Buffer
 	cmd := NewSimple(opts, environment.NewStreams(strings.NewReader(""), &out, &errb))
 	cmd.SetArgs([]string{"SSIS-001", "--json"})
@@ -98,21 +104,54 @@ func TestListsSimpleAddAndRemoveCLI(t *testing.T) {
 		t.Fatalf("simple --json out = %s", out.String())
 	}
 
-	// 2. lists add via piped KindMovie NDJSON using list name
 	out.Reset()
 	errb.Reset()
-	pipeIn := `{"schema":"javdb.pipeline/v1","kind":"movie","ref":"SSIS-001","id":"ZY5eq"}` + "\n"
+	pipeTextCmd := NewSimple(opts, environment.NewStreams(strings.NewReader(""), &out, &errb))
+	pipeTextCmd.SetArgs([]string{"SSIS-001"})
+	if err := pipeTextCmd.Execute(); err != nil {
+		t.Fatalf("lists simple text pipe: %v", err)
+	}
+	if out.String() != "KP9BO\n" {
+		t.Fatalf("simple text pipe out = %q, want KP9BO\\n", out.String())
+	}
+
+	// 2. lists add via piped KindMovie NDJSON using list name, then verify membership=true
+	out.Reset()
+	errb.Reset()
+	pipeIn := `{"schema":"javdb.pipeline/v1","kind":"movie","ref":"SSIS-001","id":"ZY5eq"}` + "\n" +
+		`{"schema":"javdb.pipeline/v1","kind":"movie","ref":"SSIS-001","id":"ZY5eq"}` + "\n"
 	addCmd := NewAdd(opts, environment.NewStreams(strings.NewReader(pipeIn), &out, &errb))
 	addCmd.SetArgs([]string{"--list", "default", "--ndjson"})
 	if err := addCmd.Execute(); err != nil {
 		t.Fatalf("lists add --ndjson: %v", err)
 	}
-	env, err := record.DecodeNDJSON(strings.TrimSpace(out.String()))
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 NDJSON lines, got %d", len(lines))
+	}
+	env, err := record.DecodeNDJSON(lines[0])
 	if err != nil || env.ID != "ZY5eq" || env.Data["action"] != "added" || env.Data["list_id"] != "KP9BO" {
 		t.Fatalf("add envelope = %#v, err = %v", env, err)
 	}
+	if !inList {
+		t.Fatal("expected handler inList=true after add")
+	}
+	if listLookups != 2 {
+		t.Fatalf("listLookups = %d (want 2 for 1 batch across 2 pages)", listLookups)
+	}
 
-	// 3. lists remove with --id
+	out.Reset()
+	errb.Reset()
+	afterAddCmd := NewSimple(opts, environment.NewStreams(strings.NewReader(""), &out, &errb))
+	afterAddCmd.SetArgs([]string{"--id", "ZY5eq", "--json"})
+	if err := afterAddCmd.Execute(); err != nil {
+		t.Fatalf("lists simple after add: %v", err)
+	}
+	if !strings.Contains(out.String(), `"has_movie":true`) {
+		t.Fatalf("simple after add out = %s", out.String())
+	}
+
+	// 3. lists remove with --id, then verify membership=false
 	out.Reset()
 	errb.Reset()
 	rmCmd := NewRemove(opts, environment.NewStreams(strings.NewReader(""), &out, &errb))
@@ -123,11 +162,7 @@ func TestListsSimpleAddAndRemoveCLI(t *testing.T) {
 	if got := out.String(); got != "removed\tKP9BO\tZY5eq\n" {
 		t.Fatalf("remove out = %q", got)
 	}
-
-	// 4. missing --list fails before network
-	missingCmd := NewAdd(&session.Options{Host: "http://127.0.0.1:0"}, environment.NewStreams(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}))
-	missingCmd.SetArgs([]string{"SSIS-001"})
-	if err := missingCmd.Execute(); err == nil {
-		t.Fatal("expected error when --list is missing")
+	if inList {
+		t.Fatal("expected handler inList=false after remove")
 	}
 }

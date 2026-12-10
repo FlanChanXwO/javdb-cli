@@ -66,7 +66,7 @@ CLI 只保留命令树、执行入口和依赖装配，以及各真实命令或�
 ### `sdk/`（`package javdb`）
 
 公开 Go SDK，导入路径为 `github.com/FlanChanXwO/javdb-cli/sdk`，声明为
-`package javdb`。它提供 client options、稳定的操作方法、`CheckAuth` 服务端认证检查、`LinkImageCandidates` 候选关联、公开的请求/错误别名、本机
+`package javdb`。它提供 client options、稳定的操作方法、`CheckAuth` 服务端认证检查、`LinkImageCandidates` 候选关联、片单归属查询与影片增删（`SimpleLists`、`AddToList`、`RemoveFromList`）、公开的请求/错误别名、本机
 device UUID helper、排行参数 helper、显式自动选线 `SelectAutoHost`，以及影片单页评论和
 本地影片资源 API（`MovieAssets`、`DownloadMovieAsset` 与最小 `MovieAsset{Type,URL}` 模型，
 辅以 `MovieAssetsFromDetail`、`MovieAssetDescriptions`、`ImageAssetFormat`）。CLI 与外部 Go 调用方应共享这条能力面；`internal` 下的包不是外部

@@ -199,6 +199,8 @@ javdb rankings movies --type fc2 --period week
 javdb rankings movies --period week --json
 javdb actor 山手梨愛 --main m --has-magnets --json
 javdb lists search 巨乳 --zone all --json
+javdb lists simple ABC-123 --json
+javdb lists add -l Default ABC-123
 ```
 
 Movie and playback rankings accept `censored`, `uncensored`, `western`, or

@@ -174,6 +174,8 @@ javdb rankings movies --type fc2 --period week
 javdb rankings movies --period week --json
 javdb actor 山手梨愛 --main m --has-magnets --json
 javdb lists search 巨乳 --zone all --json
+javdb lists simple ABC-123 --json
+javdb lists add -l Default ABC-123
 ```
 
 影片榜与播放榜的分区参数可用 `censored`、`uncensored`、`western` 或 `fc2`；
