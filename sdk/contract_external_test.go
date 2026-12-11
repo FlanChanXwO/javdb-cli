@@ -44,6 +44,7 @@ var (
 
 // ---- Client 方法签名（编译期） ----
 var (
+	_ func(c *javdb.Client, ctx context.Context, listID, movieID string) error                                                                    = (*javdb.Client).AddToList
 	_ func(c *javdb.Client, ctx context.Context, kind, entityID string, opt javdb.EntityMoviesOptions, maxPages int) ([]map[string]any, error)    = (*javdb.Client).AllEntityMovies
 	_ func(c *javdb.Client, ctx context.Context, opt javdb.BrowseOptions) (javdb.SearchResult, error)                                             = (*javdb.Client).Browse
 	_ func(c *javdb.Client, ctx context.Context, kind string) ([]map[string]any, error)                                                           = (*javdb.Client).Collected
@@ -64,6 +65,8 @@ var (
 	_ func(c *javdb.Client, ctx context.Context, filterBy, period string) (javdb.SearchResult, error)                                             = (*javdb.Client).RankingsPlayback
 	_ func(c *javdb.Client, ctx context.Context) ([]map[string]any, error)                                                                        = (*javdb.Client).RecentViewed
 	_ func(c *javdb.Client, ctx context.Context, movieID string, page, limit int) (javdb.SearchResult, error)                                     = (*javdb.Client).RelatedLists
+	_ func(c *javdb.Client, ctx context.Context, listID, movieID string) error                                                                    = (*javdb.Client).RemoveFromList
+	_ func(c *javdb.Client, ctx context.Context, movieID string) ([]javdb.SimpleList, error)                                                      = (*javdb.Client).SimpleLists
 	_ func(c *javdb.Client, ctx context.Context, kind, ref, zone string) (string, error)                                                          = (*javdb.Client).ResolveEntity
 	_ func(c *javdb.Client, ctx context.Context, number string) (string, error)                                                                   = (*javdb.Client).ResolveMovieID
 	_ func(c *javdb.Client, ctx context.Context, refs []string, zone string) ([]string, error)                                                    = (*javdb.Client).ResolveTags

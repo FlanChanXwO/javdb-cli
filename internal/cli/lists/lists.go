@@ -85,6 +85,9 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 	cmd.AddCommand(NewShow(options, streams))
 	cmd.AddCommand(NewSearch(options, streams))
 	cmd.AddCommand(NewRelated(options, streams))
+	cmd.AddCommand(NewSimple(options, streams))
+	cmd.AddCommand(NewAdd(options, streams))
+	cmd.AddCommand(NewRemove(options, streams))
 	return cmd
 }
 

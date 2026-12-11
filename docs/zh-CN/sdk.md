@@ -112,7 +112,7 @@ App API transport（传入 `nil` 时安全回退为 `context.Background()`）。
 | 磁力 | `MovieMagnets`、`FilterMagnets`、`PickBestMagnet`、`RankMagnets`、`MagnetURI` |
 | 排行 | `RankingsMovies`、`RankingsActors`、`RankingsPlayback`、`Top250` |
 | 个人状态 | `WatchedMovies`、`WantMovies`、`Mark`、`Unmark`、`Collected`、`RecentViewed` |
-| 合集 | `MyLists`、`ListInfo`、`RelatedLists` |
+| 合集 | `MyLists`、`ListInfo`、`RelatedLists`、`SimpleLists`、`AddToList`、`RemoveFromList` |
 | 标签目录 | `RefreshTagTaxonomy`、`LoadOrRefreshTaxonomy` |
 
 `ResolveMovieID(ctx, number)` 会去除首尾空白，并优先进行大小写不敏感的完整番号匹配。

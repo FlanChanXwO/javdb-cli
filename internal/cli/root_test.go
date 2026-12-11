@@ -49,7 +49,7 @@ Available Commands:
   director    List movies for a director (id or name)
   help        Help about any command
   list        List movies inside a user playlist
-  lists       My playlists; subcommands: show/search/related
+  lists       My playlists; subcommands: show/search/related/simple/add/remove
   magnets     List magnet links for a movie
   maker       List movies for a maker/studio (id or name)
   mark        Mark a movie as watched (--watched) or want-to-watch (--want)
@@ -261,16 +261,19 @@ Global Flags:
       --log-level string    Diagnostic level: debug|info|warning|error (default: info)
       --proxy string        Proxy URL (else HTTPS_PROXY/ALL_PROXY/config)
 `},
-		{"lists", `My playlists; subcommands: show/search/related
+		{"lists", `My playlists; subcommands: show/search/related/simple/add/remove
 
 Usage:
   javdb lists [flags]
   javdb lists [command]
 
 Available Commands:
+  add         Add a movie to one of your playlists
   related     Public playlists related to a movie
+  remove      Remove a movie from one of your playlists
   search      Search public playlists
   show        Show playlist metadata (movies: use list <id>)
+  simple      Show your playlists and whether a movie is in each
 
 Flags:
   -h, --help             help for lists

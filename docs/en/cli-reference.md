@@ -363,6 +363,9 @@ javdb lists [--page N] [--limit N] [--sort-by ORDER] [--json|--ndjson]
 javdb lists show REF [--json|--ndjson]
 javdb lists search KEYWORD [--zone ZONE] [--page N] [--limit N] [--json|--ndjson]
 javdb lists related NUMBER [--id] [--page N] [--limit N] [--json|--ndjson]
+javdb lists simple NUMBER [--id] [--json|--ndjson]
+javdb lists add -l LIST_REF NUMBER [--id] [--json|--ndjson]
+javdb lists remove -l LIST_REF NUMBER [--id] [--json|--ndjson]
 ```
 
 Entity options include zone, repeated tag/main filters, sorting, page/limit,
@@ -378,6 +381,14 @@ ID when absent), and the raw list object in `data.list`. For `lists related`, a 
 non-empty `id` is used as the authoritative movie ID; it is not reparsed as a
 printed number. Legacy human output and aggregate JSON for raw positional input
 remain unchanged.
+
+`lists simple` requires an authenticated account and returns each user playlist
+with `has_movie` for the target movie. Positional `NUMBER` with `--json` keeps
+`{"movie_id":...,"lists":[...]}`; piped `kind=movie` envelopes emit `kind=list`
+envelopes following the cardinality rules above, and non-TTY text emits one list
+ID per line. `lists add` and `lists remove` require `-l`/`--list` (playlist ID
+or unique name) and support positional `NUMBER` (or `-i`/`--id`) as well as
+piped `kind=movie` NDJSON envelopes.
 
 ## Magnets, rankings, and personal state
 
