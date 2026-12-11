@@ -125,7 +125,15 @@ func reviewID(rev map[string]any) string {
 	if rev == nil {
 		return ""
 	}
-	id, ok := scalar.Int64(rev["id"])
+	rawID := rev["id"]
+	if number, ok := rawID.(json.Number); ok {
+		id, exact := scalar.TruncateJSONNumber(number)
+		if !exact || !id.IsInt64() || id.Sign() <= 0 {
+			return ""
+		}
+		return id.String()
+	}
+	id, ok := scalar.Int64(rawID)
 	if !ok || id <= 0 {
 		return ""
 	}

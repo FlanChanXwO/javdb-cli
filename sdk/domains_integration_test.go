@@ -22,7 +22,7 @@ import (
 
 // TestDomainsShareNativeTransport exercises construction, typed domains, raw failures and account writes.
 func TestDomainsShareNativeTransport(t *testing.T) {
-	const success = "{\n\"success\":1,\"data\":{\"movie\":{\"id\":\"source-id\",\"number\":\"ABC-123\",\"title\":\"Fixture\",\"duration\":120,\"extra\":9007199254740993},\"source_extra\":{\"x\":true}}}\n"
+	const success = "{\n\"success\":1,\"data\":{\"movie\":{\"id\":\"source-id\",\"number\":\"ABC-123\",\"title\":\"Fixture\",\"duration\":120.123456789123456789,\"extra\":9007199254740993},\"source_extra\":{\"x\":true}}}\n"
 	const partial = `{"success":0,"action":"TokenExpired","message":"expired","data":{"movie":{"id":"partial"},"extra":7}}`
 	var mu sync.Mutex
 	counts := map[string]int{}

@@ -297,7 +297,7 @@ func decodeRawResponse(resp *http.Response) (json.RawMessage, native.RawResponse
 		statusErr = fmt.Errorf("http %d", resp.StatusCode)
 	}
 	if decodeErr != nil {
-		if readErr != nil && len(env.Data) == 0 {
+		if len(env.Data) == 0 {
 			env.Data = receivedEnvelopeData(body)
 		}
 		return env.Data, raw, errors.Join(statusErr, readErr, closeErr, fmt.Errorf("decode: %w", decodeErr))
@@ -314,7 +314,7 @@ func decodeRawResponse(resp *http.Response) (json.RawMessage, native.RawResponse
 	return env.Data, raw, errors.Join(statusErr, readErr, closeErr, businessErr)
 }
 
-// receivedEnvelopeData 提取截断位置前完整解析的 data 字段，保留原始 JSON。
+// receivedEnvelopeData 提取非法或截断位置前已完整解析的 data 字段。
 func receivedEnvelopeData(body []byte) json.RawMessage {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	if start, err := decoder.Token(); err != nil || start != json.Delim('{') {

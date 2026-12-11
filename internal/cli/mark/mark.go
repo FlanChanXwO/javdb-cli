@@ -4,11 +4,10 @@ package mark
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/spf13/cobra"
 
-	"github.com/FlanChanXwO/javdb-cli/internal/common/scalar"
+	"github.com/FlanChanXwO/javdb-cli/internal/display"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
@@ -54,7 +53,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 				return record.Envelope{}, err
 			}
 			return record.New(record.KindMovie, input.Ref, mid).
-				WithData(map[string]any{"movie_id": mid, "status": status, "review_id": display(rev["id"])}), nil
+				WithData(map[string]any{"movie_id": mid, "status": status, "review_id": display.Value(rev["id"])}), nil
 		},
 		Legacy: func(args []string) error {
 			return session.WithRequiredAuth(options, streams.Err, func(c *session.Client) error {
@@ -68,7 +67,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 				if err != nil {
 					return err
 				}
-				_, err = fmt.Fprintf(streams.Out, i18n.T(message), args[0], mid, display(rev["id"]))
+				_, err = fmt.Fprintf(streams.Out, i18n.T(message), args[0], mid, display.Value(rev["id"]))
 				return err
 			})
 		},
@@ -92,18 +91,4 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd
-}
-
-func display(v any) string {
-	if v == nil {
-		return ""
-	}
-	switch t := v.(type) {
-	case string:
-		return t
-	case float64:
-		return strconv.FormatInt(int64(t), 10)
-	default:
-		return scalar.String(t)
-	}
 }

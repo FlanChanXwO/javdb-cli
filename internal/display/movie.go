@@ -6,7 +6,6 @@ package display
 
 import (
 	"encoding/json"
-	"math/big"
 	"strconv"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/common/scalar"
@@ -50,7 +49,7 @@ func ProjectMovies(items []map[string]any) []MovieRow {
 
 // MovieDurationMinutes 返回上游影片正片时长；单位为分钟，非正或无效值视为缺失。
 func MovieDurationMinutes(item map[string]any) (int64, bool) {
-	minutes, ok := truncatedInt64(item["duration"])
+	minutes, ok := scalar.Int64(item["duration"])
 	if !ok || minutes <= 0 {
 		return 0, false
 	}
@@ -83,17 +82,8 @@ func Value(v any) string {
 	case float64:
 		return strconv.FormatInt(int64(t), 10)
 	case json.Number:
-		if n, err := t.Int64(); err == nil {
-			return strconv.FormatInt(n, 10)
-		}
-		if f, err := t.Float64(); err == nil {
-			if f == 0 {
-				return "0"
-			}
-			// 直接截断十进制数，避免浮点舍入把小数推到相邻整数。
-			if n, ok := new(big.Rat).SetString(t.String()); ok {
-				return new(big.Int).Quo(n.Num(), n.Denom()).String()
-			}
+		if n, _ := scalar.TruncateJSONNumber(t); n != nil {
+			return n.String()
 		}
 		return t.String()
 	default:
@@ -111,17 +101,9 @@ func IntValue(v any) int {
 	case int64:
 		return int(t)
 	default:
-		if n, ok := truncatedInt64(v); ok {
+		if n, ok := scalar.Int64(v); ok {
 			return int(n)
 		}
 		return 0
 	}
-}
-
-// truncatedInt64 从精确 JSON 数字截断得到整数，其余值沿用共享标量转换。
-func truncatedInt64(v any) (int64, bool) {
-	if number, ok := v.(json.Number); ok {
-		return scalar.Int64(Value(number))
-	}
-	return scalar.Int64(v)
 }

@@ -39,7 +39,7 @@ func TestInt64(t *testing.T) {
 	}{
 		{name: "nil", in: nil},
 		{name: "json number", in: json.Number("42"), want: 42, ok: true},
-		{name: "invalid json number", in: json.Number("42.5")},
+		{name: "json number truncates", in: json.Number("42.5"), want: 42, ok: true},
 		{name: "int", in: int(-42), want: -42, ok: true},
 		{name: "int8", in: int8(-8), want: -8, ok: true},
 		{name: "int16", in: int16(-16), want: -16, ok: true},
