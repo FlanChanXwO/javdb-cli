@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -26,7 +27,21 @@ import (
 // TestModelLoginWorkflow 覆盖模型选择、人工登录，以及显式启用的原生 OCR 完整认证主路径。
 // 原生子测试只请求官方静态资源，JavDB 请求始终由本地协议协作方处理。
 func TestModelLoginWorkflow(t *testing.T) {
-	home := isolateHome(t)
+	home := os.Getenv("JAVDB_TEST_OCR_HOME")
+	if home == "" {
+		home = isolateHome(t)
+		if os.Getenv("JAVDB_TEST_NATIVE_OCR") == "1" {
+			// 原生库驻留到进程退出；父进程持有目录，在子进程退出后清理 Windows DLL。
+			command := exec.Command(os.Args[0], "-test.run=^TestModelLoginWorkflow$", "-test.v")
+			command.Env = append(os.Environ(), "JAVDB_TEST_OCR_HOME="+home)
+			output, err := command.CombinedOutput()
+			t.Logf("%s", output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
 	t.Setenv("LC_ALL", "C")
 	app := filepath.Join(home, ".javdb-cli")
 	if err := os.MkdirAll(app, 0700); err != nil {
