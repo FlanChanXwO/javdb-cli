@@ -23,7 +23,7 @@ sh scripts/build.sh
 ./build/javdb --version
 ```
 
-opt-in 真实 API 测试、发布门禁和平台细节见[开发流程](docs/maintainers/development.md)。
+本地构建与验证见[开发指南](docs/zh-CN/development.md)。真实 API 验证、发布门禁和平台详细流程见[维护指南](docs/maintainers/development.md)。
 
 ## 架构边界
 

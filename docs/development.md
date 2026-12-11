@@ -1,3 +1,5 @@
 # Development documentation moved
 
-See [`docs/maintainers/development.md`](maintainers/development.md).
+See the [English development guide](en/development.md).
+
+[简体中文](zh-CN/development.md)
