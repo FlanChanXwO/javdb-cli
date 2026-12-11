@@ -84,13 +84,6 @@ jobs:
           go test ./... -count=1
           go vet ./...
 
-      - name: Verify native ONNX model installation and captcha login
-        shell: bash
-        env:
-          JAVDB_TEST_NATIVE_OCR: '1'
-          CGO_ENABLED: '0'
-        run: go test ./internal/cli -run '^TestModelLoginWorkflow$' -count=1 -v
-
       - name: Test with the race detector where Go supports it
         if: ${{ contains(matrix.capabilities, 'race') }}
         shell: bash

@@ -117,20 +117,12 @@ CLI 命令包只通过 `sdk/` 执行远程 JavDB 操作；`session` 统一配置
 `v1.23.2` 六个平台 CPU 归档，归档摘要来自该官方 Release 的资产元数据。
 模型修订内容保持不可变，更新资源时增加修订并更新嵌入清单，通过 CLI 版本发布。
 
-普通 `go test ./...` 保持离线。完整原生主路径显式启用资源下载，JavDB 端点全部使用
-本地协议协作方和合成凭据：
-
-```fish
-env JAVDB_TEST_NATIVE_OCR=1 CGO_ENABLED=0 go test ./internal/cli -run '^TestModelLoginWorkflow$' -count=1 -v
-```
+普通 `go test ./...` 保持离线。
 
 Linux 二进制使用 glibc 加载器；`CGO_ENABLED=0` 保持编译方式，运行环境包含 glibc。
 使用项目既有 Debian 基镜像验证容器，musl 环境在启动时会报告缺少加载器。
 
-现有六平台 smoke 与 Release 验证 job 都执行此检查，覆盖清单资源安装、运行库加载、
-OCR 登录、并发补登及人工恢复。交叉编译只证明构建；各平台实际推理以原生 job 结果为准。
-`JAVDB_TEST_MODEL_CACHE` 可供本机测试复用已安装的同一清单资源，仅复制 `models/` 和
-`runtimes/`；CI 默认实际下载。实验 500 张样本与 Python `lower5` 结果保存在实验目录，
+实验 500 张样本与 Python `lower5` 结果保存在实验目录，
 普通测试和生产二进制均无需访问该实验环境。
 
 ## Release-note 工具
