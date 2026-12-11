@@ -23,7 +23,7 @@ sh scripts/build.sh
 ./build/javdb --version
 ```
 
-See the [development guide (Simplified Chinese)](docs/maintainers/development.md) for opt-in real API tests, release gates, and platform details.
+See the [development guide](docs/en/development.md) for local builds and checks. Detailed real API verification, release gates, and platform procedures are in the [maintenance guide (Simplified Chinese)](docs/maintainers/development.md).
 
 ## Architecture guardrails
 

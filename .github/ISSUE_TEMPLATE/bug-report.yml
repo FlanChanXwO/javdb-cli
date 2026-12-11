@@ -17,8 +17,10 @@ body:
       label: 发生了什么？ / What happened?
       description: 实际发生了什么，你期望的结果是什么。 / What happened, and what you expected instead.
       placeholder: |
-        运行某命令后退出码非 0，且没有可读输出。
-        Expected: 返回结果或给出可读错误。
+        实际：运行某命令后退出码非 0，且没有可读输出。
+        预期：返回结果或给出可读错误。
+        Actual: A command exits with a nonzero code and no readable output.
+        Expected: Return a result or a readable error.
     validations:
       required: true
 

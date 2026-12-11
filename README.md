@@ -334,8 +334,8 @@ file.
 | [Agent operator skill](skills/javdb-cli/SKILL.md) | Safe agent routing, secrets, writes, discovery, and errors |
 | [Go SDK](docs/en/sdk.md) | Public client, models, and options |
 | [Architecture (Simplified Chinese)](docs/maintainers/architecture.md) | Package boundaries and runtime flow |
-| [Development (Simplified Chinese)](docs/maintainers/development.md) | Toolchain, tests, platform builds, packaging, and releases |
-| [Documentation map](docs/index.md) | Localized public contracts and maintainer guides |
+| [Development](docs/en/development.md) | Local builds, checks, and contribution entry points |
+| [Documentation map](docs/en/index.md) | Public guides and detailed maintenance references |
 | [Contributing](CONTRIBUTING.md) | Local quality gates and contribution rules |
 | [Changelog](changelog/README.md) | Versioned bilingual release notes |
 

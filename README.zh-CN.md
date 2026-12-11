@@ -287,8 +287,8 @@ probe 默认启用，可用 `javdb config get/set assets.probe.enabled` 与
 | [Agent 操作 skill](skills/javdb-cli/SKILL.md) | Agent 路由、密钥、写操作、检索与错误 |
 | [Go SDK](docs/zh-CN/sdk.md) | 公开 client、模型和 options |
 | [架构说明](docs/maintainers/architecture.md) | 包边界与运行流程 |
-| [开发指南](docs/maintainers/development.md) | 工具链、测试、平台构建、打包与发版 |
-| [文档导航](docs/index.md) | 多语言公开契约与维护者指南 |
+| [开发指南](docs/zh-CN/development.md) | 本地构建、验证与贡献入口 |
+| [文档导航](docs/zh-CN/index.md) | 公开指南与详细维护参考 |
 | [贡献指南](CONTRIBUTING.zh-CN.md) | 本地质量门与贡献规范 |
 | [更新日志](changelog/README.zh-CN.md) | 按版本归档的双语发布说明 |
 

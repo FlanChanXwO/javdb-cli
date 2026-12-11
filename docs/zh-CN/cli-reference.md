@@ -1,6 +1,6 @@
 # javdb CLI 参考
 
-[文档导航](../index.md) · [English](../en/cli-reference.md)
+[文档导航](index.md) · [English](../en/cli-reference.md)
 
 本文是 `javdb` 二进制的公开命令契约。自动化前先运行
 `javdb <command> --help`；已安装版本的 help 才是精确可用 flag 的依据。

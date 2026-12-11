@@ -1,33 +1,17 @@
-# javdb-cli Documentation
+# javdb-cli Documentation / 文档导航
 
-`javdb-cli` is an unofficial JavDB command-line client and public Go SDK. Public
-interface documents are localized; maintainer documents have one canonical
-version so contributors can share the same architecture and delivery rules.
+| Language / 语言 | Documentation / 文档 |
+| --- | --- |
+| English | [Documentation](en/index.md) |
+| 简体中文 | [文档导航](zh-CN/index.md) |
 
-## User documentation
+Public guides live in `en/` and `zh-CN/`. Repository agent instructions live in
+[`agent/`](agent/README.md); detailed architecture and release procedures live in
+[`maintainers/`](maintainers/architecture.md), each maintained in Simplified Chinese.
 
-| Interface | English | 简体中文 |
-| --- | --- | --- |
-| Project overview | [README](../README.md) | [README](../README.zh-CN.md) |
-| CLI reference | [English](en/cli-reference.md) | [简体中文](zh-CN/cli-reference.md) |
-| Go SDK | [English](en/sdk.md) | [简体中文](zh-CN/sdk.md) |
-| Contributing | [English](../CONTRIBUTING.md) | [简体中文](../CONTRIBUTING.zh-CN.md) |
+公开指南分别位于 `en/` 和 `zh-CN/`。仓库 Agent 规范位于
+[`agent/`](agent/README.md)，详细架构和发行流程位于
+[`maintainers/`](maintainers/architecture.md)，各自保留单份中文内容。
 
-English is the canonical public contract. Translations must preserve command,
-flag, authentication, state-change, and error semantics; they should not be
-word-for-word copies.
-
-## Maintainer documentation
-
-- [Architecture](maintainers/architecture.md): package boundaries, runtime flow, and ownership.
-- [Development](maintainers/development.md): environment, tests, builds, and releases.
-- [AI collaboration](agent/README.md): repository instructions, review, and documentation policy.
-- [Changelog](../CHANGELOG.md): user-visible changes.
-
-Maintainer documents are currently canonical in Simplified Chinese. Agent-facing material has a single version; public user guides remain bilingual.
-
-## Compatibility paths
-
-The former top-level documentation paths remain as small navigation stubs for
-existing links. New documentation and links must use `docs/<locale>/` or
-`docs/maintainers/` or `docs/agent/` directly.
+The former top-level documentation paths remain as compatibility links.
+旧版顶层文档路径继续保留为兼容入口。
