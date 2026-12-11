@@ -16,21 +16,29 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 )
 
+// captchaLoader 是登录流程所需的模型加载接口，具体适配器由 captcha 包选择。
+type captchaLoader interface {
+	Open(context.Context, models.State) (captcha.Recognizer, error)
+}
+
+var _ captchaLoader = captcha.Loader(captcha.Open)
+
 // captchaLogin 在命令层协调模型准备、一次识别与用户主动选择的人工恢复。
 type captchaLogin struct {
 	options *session.Options
 	streams *environment.Streams
 	input   *bufio.Reader
+	loader  captchaLoader
 }
 
-// newCaptchaLogin 与凭据提示共享 reader，保留终端粘贴或管道中的后续输入。
-func newCaptchaLogin(options *session.Options, streams *environment.Streams, input *bufio.Reader) *captchaLogin {
-	return &captchaLogin{options: options, streams: streams, input: input}
+// newCaptchaLogin 注入模型加载器并与凭据提示共享 reader，保留后续输入。
+func newCaptchaLogin(options *session.Options, streams *environment.Streams, input *bufio.Reader, loader captchaLoader) *captchaLogin {
+	return &captchaLogin{options: options, streams: streams, input: input, loader: loader}
 }
 
 // CaptchaRelogin 装配补登回调；token 的持久化与并发发布继续由 session 管理。
 func CaptchaRelogin(options *session.Options, streams *environment.Streams) func(context.Context, string, string) (string, error) {
-	flow := newCaptchaLogin(options, streams, bufio.NewReader(streams.In))
+	flow := newCaptchaLogin(options, streams, bufio.NewReader(streams.In), captcha.Loader(captcha.Open))
 	return func(ctx context.Context, username, password string) (string, error) {
 		attempt, err := flow.run(ctx, username, password, false, true)
 		if err != nil {
@@ -44,7 +52,7 @@ func CaptchaRelogin(options *session.Options, streams *environment.Streams) func
 }
 
 // prepare 在验证码有效期开始之前完成下载和模型加载；拒绝安装时转入人工输入。
-func (f *captchaLogin) prepare(ctx context.Context) (*captcha.Recognizer, bool, error) {
+func (f *captchaLogin) prepare(ctx context.Context) (captcha.Recognizer, bool, error) {
 	manager, config, err := session.ModelResources(f.options)
 	if err != nil {
 		return nil, false, err
@@ -79,13 +87,13 @@ func (f *captchaLogin) prepare(ctx context.Context) (*captcha.Recognizer, bool, 
 			return nil, false, err
 		}
 	}
-	recognizer, err := captcha.Open(ctx, state)
+	recognizer, err := f.loader.Open(ctx, state)
 	return recognizer, false, err
 }
 
 // run 每次最多执行一次 OCR；人工重取挑战须由交互用户明确选择。
 func (f *captchaLogin) run(ctx context.Context, username, password string, manual, allowRecovery bool) (*session.LoginAttempt, error) {
-	var recognizer *captcha.Recognizer
+	var recognizer captcha.Recognizer
 	interactive := f.streams.InIsTerminal && allowRecovery
 	if !manual {
 		var err error

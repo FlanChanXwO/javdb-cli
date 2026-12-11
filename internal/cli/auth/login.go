@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/FlanChanXwO/javdb-cli/internal/captcha"
 	"github.com/FlanChanXwO/javdb-cli/internal/common/jsonx"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
@@ -21,7 +22,7 @@ const signedInStatus = "signed_in"
 
 // NewLogin 构造交互及 AI 两阶段登录命令，成功后保存账号，JSON 输出只含公开身份。
 func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Command {
-	var username, password, challengeID, captcha, credentialsFile string
+	var username, password, challengeID, captchaAnswer, credentialsFile string
 	var asJSON, ocr, manual bool
 	use := true
 	command := &cobra.Command{
@@ -30,8 +31,8 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 		Long:  i18n.T("auth.login_description"),
 		RunE: func(command *cobra.Command, args []string) error {
 			// 1. 校验两阶段参数组合，再决定本次调用的登录阶段。
-			captcha = strings.TrimSpace(captcha)
-			if (challengeID == "") != (captcha == "") {
+			captchaAnswer = strings.TrimSpace(captchaAnswer)
+			if (challengeID == "") != (captchaAnswer == "") {
 				return errors.New(i18n.T("auth.challenge_pair"))
 			}
 			if credentialsFile != "" && (username != "" || password != "") {
@@ -70,7 +71,7 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 			var identity session.LoginIdentity
 			if challengeID != "" {
 				var err error
-				identity, err = session.CompleteLogin(ctx, challengeID, captcha, username, password, use)
+				identity, err = session.CompleteLogin(ctx, challengeID, captchaAnswer, username, password, use)
 				if err != nil {
 					return err
 				}
@@ -105,7 +106,7 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 					return err
 				}
 			}
-			flow := newCaptchaLogin(options, streams, input)
+			flow := newCaptchaLogin(options, streams, input, captcha.Loader(captcha.Open))
 			attempt, err := flow.run(ctx, username, password, manual, !asJSON)
 			if err != nil {
 				if asJSON && attempt != nil && attempt.CanResume() {
@@ -142,7 +143,7 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 	command.Flags().BoolVar(&use, "use", true, i18n.T("flag.default_account"))
 	command.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	command.Flags().StringVar(&challengeID, "challenge", "", i18n.T("flag.login_challenge"))
-	command.Flags().StringVar(&captcha, "captcha", "", i18n.T("flag.login_captcha"))
+	command.Flags().StringVar(&captchaAnswer, "captcha", "", i18n.T("flag.login_captcha"))
 	command.Flags().StringVar(&credentialsFile, "credentials-file", "", i18n.T("flag.credentials_file"))
 	command.Flags().BoolVar(&ocr, "ocr", false, i18n.T("flag.login_ocr"))
 	command.Flags().BoolVar(&manual, "manual-captcha", false, i18n.T("flag.manual_captcha"))

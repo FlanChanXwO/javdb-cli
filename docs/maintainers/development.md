@@ -49,7 +49,7 @@ internal/session/                            # SDK 装配、账号和统一认�
 internal/session/authstore/                  # 默认认证文件打开
 internal/models/                             # 受信静态清单与本机资源安装
 internal/models/onnx/                         # 模型功能内的原生 ONNX Runtime 适配
-internal/captcha/                             # 验证码预处理与 CTC 解码
+internal/captcha/                            # 识别接口、模型装配与验证码适配
 internal/record/                             # 管道输入、JSON/NDJSON、批处理
 internal/display/                            # 文本投影与展示
 internal/target/                             # 共享实体查询
