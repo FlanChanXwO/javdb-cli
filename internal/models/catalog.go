@@ -20,10 +20,12 @@ const DefaultCaptcha = "ddddocr/common-old@r1"
 
 // Resource 描述固定来源的资源；Archive 为空时直接保存为 Name。
 type Resource struct {
-	Name    string `json:"name"`
-	URL     string `json:"url"`
-	SHA256  string `json:"sha256"`
-	Archive string `json:"archive,omitempty"`
+	Name    string            `json:"name"`
+	URL     string            `json:"url"`
+	SHA256  string            `json:"sha256"`
+	Archive string            `json:"archive,omitempty"`
+	Size    int64             `json:"size"`
+	Files   map[string]string `json:"files,omitempty"`
 }
 
 // Spec 定义一个可安装的模型修订与识别适配器。

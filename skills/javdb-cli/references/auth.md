@@ -4,7 +4,9 @@
 
 ## 自动识别登录
 
-用户已授权登录时，运行：
+先用 `javdb model list --json` 确认验证码模型及安装状态。资源缺失时，向用户说明将安装的
+受信修订与共享运行库；已有授权覆盖该安装时直接执行。授权仅覆盖人工登录时，使用下面的
+两阶段流程。用户已授权自动识别及所需资源准备时，运行：
 
 ```fish
 javdb auth login --ocr --json
@@ -14,7 +16,10 @@ CLI 使用已保存的默认账号与密码；首次登录或替换凭据时附�
 
 生产运行由 Go CLI 直接加载 ONNX Runtime；Linux CLI 启动需要 glibc。验证码按固定五位小写字母识别，每次只识别一次。资源缺失时，非 TTY 自动安装，TTY 询问是否安装；`--ocr --json` 拒绝安装后退出并提供人工入口。成功返回 `status: "signed_in"`、`user_id`、`username`，并保存账号。
 
-先检查退出码。识别失败且挑战尚未提交、仍有效时，非零退出同时返回 `status: "captcha_required"`、`challenge_id`、`image_path`、`expires_at`，可继续下面的人工流程。提交被拒绝后重新准备人工挑战，保留完整上游错误。
+先检查退出码。识别失败且挑战尚未提交、仍有效时，非零退出同时返回 `status: "captcha_required"`、`challenge_id`、`image_path`、`expires_at`，可继续下面的人工流程。原调用使用凭据文件时，恢复提交须附加同一个 `--credentials-file PATH`。
+
+`--ocr --json` 提交被拒绝后只返回错误，调用方再次执行 `javdb auth login --json` 获取新挑战。
+交互文本流程仅在用户同意人工恢复后重新取题。人工恢复再次失败时，诊断同时保留原始错误。
 
 ## 两阶段人工登录
 
@@ -40,5 +45,7 @@ javdb model use captcha ddddocr/common-old@r1
 `auth list` 只在需要选择账号或用户明确要求时使用，输出省略 token。`auth use USER_ID` 与 `auth remove USER_ID` 按用户明确的动作和账号 ID 执行。
 
 `auto_relogin=true` 在 JWT 过期时使用默认账号已保存的密码重登一次，遇验证码时共享一次 OCR 登录。仅在说明已保存密码的用途并取得授权后开启此设置。并发操作共享恢复结果，token 持久化后再重放失败操作。非 TTY 失败返回非零和人工入口；TTY 提供人工恢复选择。周期执行交给用户的 cronjob 或外部程序。
+
+认证成功后的挑战清理错误会明确报告，新 token 仍已保存。已提交失败或持久化失败的挑战会清理，未提交的有效挑战保留用于人工恢复。
 
 `auth check --json` 会真实请求服务端，检查当前 token；`ok=false` 同样退出 1。检查失败后，后续登录、账号和线路变更按用户授权执行。结果和诊断只提供公开身份与脱敏原因。

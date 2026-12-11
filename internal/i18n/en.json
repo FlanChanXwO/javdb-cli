@@ -252,7 +252,9 @@
   "flag.login_ocr": "Recognize the captcha automatically; combine with --json for one-step login",
   "flag.manual_captcha": "Enter the captcha manually",
   "auth.ocr_manual_prompt": "Automatic captcha login failed: %v\nContinue manually? [y/N] ",
-  "auth.ocr_resume": "%w; resume with javdb auth login --challenge %s --captcha CODE --json; image: %s; expires: %s",
+  "auth.cleanup_failed": "Signed in, but login challenge cleanup failed",
+  "auth.ocr_failed": "Automatic captcha login failed",
+  "auth.ocr_resume": "%w; resume with javdb auth login --challenge %s --captcha CODE --json; image: %s; expires: %s. If the original command used --credentials-file PATH, include the same file when resuming",
   "auth.ocr_restart": "%w; obtain a new manual challenge with javdb auth login --json",
   "auth.ocr_mode_conflict": "--ocr, --manual-captcha, and challenge completion are mutually exclusive; --manual-captcha requires text mode",
   "model.install_declined": "Model installation was declined."

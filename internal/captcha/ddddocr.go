@@ -21,6 +21,10 @@ const alphabet = "abcdefghijklmnopqrstuvwxyz"
 const answerLength = 5
 const inputHeight = 64
 
+// 验证码使用小图；分别约束源图与缩放像素，避免极端长宽比造成放大分配。
+const maxCaptchaPixels = 1 << 20
+const maxCaptchaBytes = 2 << 20
+
 // ddddocrRecognizer 持有 ddddocr 适配器的字符映射和原生推理会话。
 type ddddocrRecognizer struct {
 	runner     *onnx.Runner
@@ -90,15 +94,25 @@ func (r *ddddocrRecognizer) Recognize(ctx context.Context, image []byte) (string
 
 // preprocess 对齐 Pillow 调色板 GIF 的最近邻缩放及转灰度顺序。
 func preprocess(data []byte) ([]int64, []float32, error) {
+	if len(data) > maxCaptchaBytes {
+		return nil, nil, fmt.Errorf("captcha GIF exceeds %d bytes", maxCaptchaBytes)
+	}
+	config, err := gif.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, nil, fmt.Errorf("decode captcha GIF dimensions: %w", err)
+	}
+	if config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > maxCaptchaPixels {
+		return nil, nil, fmt.Errorf("captcha dimensions %dx%d exceed the source pixel budget", config.Width, config.Height)
+	}
+	width := int(float64(config.Width) * (float64(inputHeight) / float64(config.Height)))
+	if width <= 0 || int64(width)*inputHeight > maxCaptchaPixels {
+		return nil, nil, fmt.Errorf("resized captcha dimensions %dx%d exceed the pixel budget", width, inputHeight)
+	}
 	image, err := gif.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, nil, fmt.Errorf("decode captcha GIF: %w", err)
 	}
 	bounds := image.Bounds()
-	width := int(float64(bounds.Dx()) * (float64(inputHeight) / float64(bounds.Dy())))
-	if width <= 0 {
-		return nil, nil, fmt.Errorf("invalid captcha dimensions %v", bounds)
-	}
 	pixels := make([]float32, width*inputHeight)
 	for y := range inputHeight {
 		sourceY := bounds.Min.Y + int((float64(y)+0.5)*float64(bounds.Dy())/inputHeight)

@@ -252,7 +252,9 @@
   "flag.login_ocr": "自动识别验证码；配合 --json 一次完成登录",
   "flag.manual_captcha": "人工输入验证码",
   "auth.ocr_manual_prompt": "自动验证码登录失败：%v\n是否继续人工登录？[y/N] ",
-  "auth.ocr_resume": "%w；恢复命令：javdb auth login --challenge %s --captcha CODE --json；图片：%s；有效期至：%s",
+  "auth.cleanup_failed": "登录成功，但验证码挑战清理失败",
+  "auth.ocr_failed": "验证码自动登录失败",
+  "auth.ocr_resume": "%w；恢复命令：javdb auth login --challenge %s --captcha CODE --json；图片：%s；有效期至：%s。原调用使用 --credentials-file PATH 时，恢复时须附加同一个凭据文件",
   "auth.ocr_restart": "%w；使用 javdb auth login --json 获取新的人工登录挑战",
   "auth.ocr_mode_conflict": "--ocr、--manual-captcha 与挑战提交互斥；--manual-captcha 使用文本模式",
   "model.install_declined": "已取消模型安装。"

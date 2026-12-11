@@ -12,9 +12,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Manager 在指定本机根目录中准备受信资源，网络仅用于清单声明的固定来源。
@@ -22,7 +23,14 @@ type Manager struct {
 	root     string
 	http     *http.Client
 	platform string
+	proxy    string
+	httpOnce sync.Once
+	httpErr  error
 }
+
+// 下载期限覆盖响应体读取；错误响应超过预算时明确报告超限及已读取的诊断。
+const modelDownloadTimeout = 10 * time.Minute
+const maxDownloadErrorBytes = 1 << 20
 
 // State 展示模型与共享运行库分别是否已安装。
 type State struct {
@@ -41,6 +49,21 @@ type receipt struct {
 
 // New 构造模型资源管理器；代理沿用调用方解析后的配置。
 func New(root, proxy string) (*Manager, error) {
+	return &Manager{root: root, proxy: proxy, platform: runtime.GOOS + "-" + runtime.GOARCH}, nil
+}
+
+// downloadClient 只在需要网络下载时解析代理，保留本地查询、删除与推理的可用性。
+func (m *Manager) downloadClient() (*http.Client, error) {
+	m.httpOnce.Do(func() {
+		if m.http == nil {
+			m.http, m.httpErr = newDownloadClient(m.proxy)
+		}
+	})
+	return m.http, m.httpErr
+}
+
+// newDownloadClient 创建覆盖响应体读取期限的下载客户端。
+func newDownloadClient(proxy string) (*http.Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if proxy != "" {
 		u, err := url.Parse(proxy)
@@ -54,11 +77,15 @@ func New(root, proxy string) (*Manager, error) {
 		}
 		transport.Proxy = http.ProxyURL(u)
 	}
-	return &Manager{root: root, http: &http.Client{Transport: transport}, platform: runtime.GOOS + "-" + runtime.GOARCH}, nil
+	return &http.Client{Transport: transport, Timeout: modelDownloadTimeout}, nil
 }
 
 // Close 释放下载连接；不会影响已安装资源。
-func (m *Manager) Close() { m.http.CloseIdleConnections() }
+func (m *Manager) Close() {
+	if m.http != nil {
+		m.http.CloseIdleConnections()
+	}
+}
 
 // Inspect 读取安装状态，损坏或不完整的现有资源保留并返回错误。
 func (m *Manager) Inspect(ref string) (State, error) {
@@ -99,7 +126,7 @@ func inspectBundle(dir, reference string, resources []Resource, names []string) 
 	if err := json.Unmarshal(data, &installed); err != nil {
 		return false, fmt.Errorf("decode installed resource %s: %w", reference, err)
 	}
-	if installed.Reference != reference || !reflect.DeepEqual(installed.Resources, resources) {
+	if installed.Reference != reference || !sameResources(installed.Resources, resources) {
 		return false, fmt.Errorf("installed resource %s differs from the trusted catalog", reference)
 	}
 	for _, name := range names {
@@ -110,8 +137,53 @@ func inspectBundle(dir, reference string, resources []Resource, names []string) 
 		if !info.Mode().IsRegular() || info.Size() == 0 {
 			return false, fmt.Errorf("resource %s is not a non-empty regular file", name)
 		}
+		expected := ""
+		for _, resource := range resources {
+			if resource.Archive == "" && resource.Name == name {
+				expected = resource.SHA256
+			} else if digest, ok := resource.Files[name]; ok {
+				expected = digest
+			}
+		}
+		if expected == "" {
+			return false, fmt.Errorf("resource %s has no trusted installed-file digest", name)
+		}
+		if err := verifyInstalledFile(filepath.Join(dir, filepath.FromSlash(name)), expected); err != nil {
+			return false, err
+		}
 	}
 	return true, nil
+}
+
+// sameResources 比较不可变的资源身份，旧安装记录可省略后来补齐的大小和解包摘要。
+func sameResources(installed, trusted []Resource) bool {
+	if len(installed) != len(trusted) {
+		return false
+	}
+	for i, resource := range trusted {
+		previous := installed[i]
+		if previous.Name != resource.Name || previous.URL != resource.URL || previous.SHA256 != resource.SHA256 || previous.Archive != resource.Archive {
+			return false
+		}
+	}
+	return true
+}
+
+// verifyInstalledFile 按受信清单校验实际安装文件，归档摘要与动态库摘要分别使用。
+func verifyInstalledFile(path, expected string) (resultErr error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
+	digest := sha256.New()
+	if _, err := io.Copy(digest, file); err != nil {
+		return err
+	}
+	if hex.EncodeToString(digest.Sum(nil)) != expected {
+		return fmt.Errorf("installed resource %s SHA-256 does not match the trusted catalog", filepath.Base(path))
+	}
+	return nil
 }
 
 // Install 准备一个模型修订及其共享运行库，已安装的完整资源保持原样。
@@ -138,7 +210,11 @@ func (m *Manager) Install(ctx context.Context, ref string) (State, error) {
 			return state, err
 		}
 	}
-	return m.Inspect(ref)
+	state, err = m.Inspect(ref)
+	if err == nil && (!state.Installed || !state.RuntimeInstalled) {
+		err = fmt.Errorf("resources for %s disappeared during installation (model=%t runtime=%t)", ref, state.Installed, state.RuntimeInstalled)
+	}
+	return state, err
 }
 
 // Remove 删除受信身份对应的模型目录，保留共享运行库和用途绑定。
@@ -214,17 +290,25 @@ func (m *Manager) download(ctx context.Context, resource Resource, target string
 		}
 		source = file
 	} else {
+		client, err := m.downloadClient()
+		if err != nil {
+			return err
+		}
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, resource.URL, nil)
 		if err != nil {
 			return err
 		}
-		response, err := m.http.Do(request)
+		response, err := client.Do(request)
 		if err != nil {
 			return err
 		}
 		source = response.Body
 		if response.StatusCode != http.StatusOK {
-			body, readErr := io.ReadAll(source)
+			body, readErr := io.ReadAll(io.LimitReader(source, maxDownloadErrorBytes+1))
+			if len(body) > maxDownloadErrorBytes {
+				readErr = errors.Join(readErr, fmt.Errorf("download error response exceeds %d bytes; diagnostic body is incomplete", maxDownloadErrorBytes))
+				body = body[:maxDownloadErrorBytes]
+			}
 			return errors.Join(fmt.Errorf("download %s: %s: %s", resource.Name, response.Status, string(body)), readErr, source.Close())
 		}
 	}
@@ -235,8 +319,12 @@ func (m *Manager) download(ctx context.Context, resource Resource, target string
 	}
 	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
 	digest := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(file, digest), source); err != nil {
+	size, err := io.Copy(io.MultiWriter(file, digest), io.LimitReader(source, resource.Size+1))
+	if err != nil {
 		return err
+	}
+	if size != resource.Size {
+		return fmt.Errorf("resource %s downloaded %d bytes, expected %d", resource.Name, size, resource.Size)
 	}
 	if hex.EncodeToString(digest.Sum(nil)) != resource.SHA256 {
 		return fmt.Errorf("resource %s SHA-256 does not match the trusted catalog", resource.Name)

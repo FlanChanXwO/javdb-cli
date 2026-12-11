@@ -52,12 +52,17 @@ JSON 数组；`--ndjson` 为每个展示键输出一个信封。每个信封以 
 javdb model list --json
 javdb model install ddddocr/common-old@r1
 javdb model use captcha ddddocr/common-old@r1
-javdb model remove ddddocr/common-old@r1
 ```
 
 四个子命令均支持 `--json`。`list` 展示可用模型、用途、模型与运行库各自的安装状态、
 当前选择及资源路径。`install` 准备指定模型修订及共享运行库，`use` 单独保存用途选择，
 也可选择尚未安装的受信修订。`remove` 保留用途绑定和共享运行库；下次需要该模型时再次准备。
+
+删除模型修订：
+
+```fish
+javdb model remove ddddocr/common-old@r1
+```
 
 缺省验证码模型为 `ddddocr/common-old@r1`。显式选择写入：
 
@@ -77,6 +82,9 @@ captcha = "ddddocr/common-old@r1"
 可信清单随 CLI 发布，固定模型修订、资源来源和完整性摘要。新增模型通过升级 CLI 获取；
 下载内容在解包或加载前完成校验，校验失败保留已有可用资源。模型下载使用当前 proxy 配置，
 支持 HTTP(S) 与 SOCKS5 代理。生产识别直接加载 ONNX Runtime，运行环境无需 Python。
+下载代理仅在实际下载时校验。每次下载的十分钟期限覆盖响应体读取，文件大小须与清单一致。
+错误响应正文最多读取 1 MiB，超限时明确报告诊断内容不完整。
+已安装的模型、字符表和动态库按受信文件摘要校验实际内容。
 OCR 支持 Linux、macOS、Windows 的 amd64 与 arm64。其他构建目标保留人工验证码登录，
 加载 ddddocr 适配器时返回包含目标平台的明确错误。
 Linux CLI 启动需要 glibc，包括基础命令；项目容器使用 Debian。
@@ -104,6 +112,8 @@ javdb auth check [--json]
   获取新挑战；TTY 用户明确选择人工恢复后才重新取题。
 - 交互终端的识别或提交失败会保留原因并询问人工恢复；`--ocr --json` 使用机器结果模式。
   `--ocr`、`--manual-captcha`、`--challenge/--captcha` 互斥，`--manual-captcha` 使用文本模式。
+- GIF 预处理最多接受 2 MiB 编码数据，源图和缩放结果分别最多 1,048,576 像素。
+  超限时返回错误并沿用人工恢复流程；无效 host/proxy 参数在模型准备前报错。
 - `auth login` 与 `auth check` 不会打印 JWT。
 - 账号数据位于 `~/.javdb-cli/auth.json`；支持 POSIX 权限的平台使用 `0600`，Windows
   不以相同方式公开 POSIX mode bits。
@@ -125,11 +135,13 @@ javdb auth login --challenge CHALLENGE_ID --captcha USER_CODE --json
 `--credentials-file PATH`：私有 JSON 文件包含 `username` 和 `password`，也接受
 `account` 作为 `username` 的别名。AI 直接将已授权文件路径传给 CLI，由进程读取内容。
 原有用户名和密码参数继续可用。
+恢复失败的 OCR 挑战时，沿用原调用的 `--credentials-file PATH`。
 
 host、proxy 在获取验证码时确定，提交时沿用已记录的线路、代理和设备，支持跨进程继续。
 状态和图片保存在 `~/.javdb-cli/login-challenges/`，POSIX 系统下目录权限为 `0700`、
 文件为 `0600`；挑战状态只保存协议上下文。成功后清理挑战；提交已过期的挑战时也会清理，
 过期或上游拒绝验证码后重新获取。失败时保留原账号；`--use=false` 沿用已有默认账号选择规则。
+已消耗的挑战也会在提交被拒绝或持久化失败后清理。
 
 所有 JavDB 业务命令统一携带默认账号 token。没有 token 时，公开查询继续匿名访问；
 个人列表、TOP250 与写操作提前检查登录。匿名请求被拒绝时，提示运行 `javdb auth login`；
@@ -140,6 +152,7 @@ host、proxy 在获取验证码时确定，提交时沿用已记录的线路、�
 资源准备与人工恢复规则沿用普通登录。非 TTY 失败退出非零，诊断包含人工恢复入口；
 未提交的有效挑战可继续使用。新 token 持久化成功后才发布给并发调用。
 关闭 `auto_relogin` 时继续提示显式登录。
+认证成功后若挑战清理失败，新 token 仍会保存并发布，同时明确返回清理错误。
 验证码提示写 stderr，业务结果继续写 stdout；定时执行交给用户的 cronjob 或外部程序。
 
 `auth check` 通过服务端验证当前 token，直接报告验证结果。检查失败退出 1，

@@ -45,7 +45,7 @@ func CaptchaRelogin(options *session.Options, streams *environment.Streams) func
 			return "", recoveryError(attempt, err)
 		}
 		if err := attempt.Remove(); err != nil {
-			return "", err
+			return attempt.Client.Token(), &session.LoginCleanupError{Cause: err}
 		}
 		return attempt.Client.Token(), nil
 	}
@@ -92,7 +92,13 @@ func (f *captchaLogin) prepare(ctx context.Context) (captcha.Recognizer, bool, e
 }
 
 // run 每次最多执行一次 OCR；人工重取挑战须由交互用户明确选择。
-func (f *captchaLogin) run(ctx context.Context, username, password string, manual, allowRecovery bool) (*session.LoginAttempt, error) {
+func (f *captchaLogin) run(ctx context.Context, username, password string, manual, allowRecovery bool) (result *session.LoginAttempt, resultErr error) {
+	var recoveryCause error
+	defer func() {
+		if resultErr != nil && recoveryCause != nil {
+			resultErr = errors.Join(recoveryCause, resultErr)
+		}
+	}()
 	var recognizer captcha.Recognizer
 	interactive := f.streams.InIsTerminal && allowRecovery
 	if !manual {
@@ -105,6 +111,7 @@ func (f *captchaLogin) run(ctx context.Context, username, password string, manua
 			if recoverErr := f.offerManual(ctx, err); recoverErr != nil {
 				return nil, recoverErr
 			}
+			recoveryCause = err
 			manual = true
 		}
 		if recognizer != nil {
@@ -127,6 +134,7 @@ func (f *captchaLogin) run(ctx context.Context, username, password string, manua
 			if recoverErr := f.offerManual(ctx, err); recoverErr != nil {
 				return attempt, recoverErr
 			}
+			recoveryCause = err
 			answer, err = f.prompt(ctx, attempt)
 			manual = true
 		}
@@ -141,6 +149,7 @@ func (f *captchaLogin) run(ctx context.Context, username, password string, manua
 	if recoverErr := f.offerManual(ctx, err); recoverErr != nil {
 		return attempt, recoverErr
 	}
+	recoveryCause = err
 	if err := attempt.Remove(); err != nil {
 		return nil, err
 	}
@@ -207,7 +216,7 @@ func (f *captchaLogin) prompt(ctx context.Context, a *session.LoginAttempt) (str
 // recoveryError 为自动化补登保留人工入口，未提交挑战可直接恢复。
 func recoveryError(a *session.LoginAttempt, cause error) error {
 	if a != nil && a.CanResume() {
-		return fmt.Errorf(i18n.T("auth.ocr_resume"), cause, a.Prepared.ChallengeID, a.Prepared.ImagePath, a.Prepared.ExpiresAt.Format(time.RFC3339))
+		return &session.LoginError{Key: "auth.ocr_failed", Cause: fmt.Errorf(i18n.T("auth.ocr_resume"), cause, a.Prepared.ChallengeID, a.Prepared.ImagePath, a.Prepared.ExpiresAt.Format(time.RFC3339))}
 	}
-	return fmt.Errorf(i18n.T("auth.ocr_restart"), cause)
+	return &session.LoginError{Key: "auth.ocr_failed", Cause: fmt.Errorf(i18n.T("auth.ocr_restart"), cause)}
 }

@@ -67,7 +67,6 @@ Prepare resources ahead of automatic login:
 javdb model list --json
 javdb model install ddddocr/common-old@r1
 javdb model use captcha ddddocr/common-old@r1
-javdb model remove ddddocr/common-old@r1
 ```
 
 All four subcommands support `--json`. `list` shows available models, purposes,
@@ -75,6 +74,12 @@ separate model/runtime installation states, selection, and resource paths.
 `install` prepares a revision and its shared runtime. `use` independently saves a
 purpose selection, including a trusted revision not yet installed. `remove` retains
 the selection and shared runtime; the model is prepared again on its next use.
+
+To remove a model revision:
+
+```fish
+javdb model remove ddddocr/common-old@r1
+```
 
 The default captcha model is `ddddocr/common-old@r1`. An explicit selection writes:
 
@@ -97,6 +102,10 @@ integrity digests. Upgrade the CLI to obtain new model entries. Downloads are
 verified before extraction or loading; a failed verification preserves installed
 resources. Downloads honor the effective proxy configuration, supporting HTTP(S)
 and SOCKS5. Production inference loads ONNX Runtime directly and requires no Python.
+Proxy transport validation runs only when downloading. Each download has a ten-minute
+deadline covering the response body and must match the catalog's byte size. Error response
+bodies are limited to 1 MiB; an oversized diagnostic is explicitly reported as incomplete.
+Installed model, charset, and native-library contents are checked against trusted file digests.
 OCR supports Linux, macOS, and Windows on amd64 and arm64. Other build targets
 retain manual captcha login; loading the ddddocr adapter reports the unsupported target.
 Linux CLI startup requires glibc, including basic commands; the project container uses Debian.
@@ -129,6 +138,9 @@ javdb auth check [--json]
 - Interactive recognition or submission failures show their cause and offer manual recovery;
   `--ocr --json` uses machine-result mode. `--ocr`, `--manual-captcha`, and
   `--challenge/--captcha` are mutually exclusive; `--manual-captcha` uses text mode.
+- GIF preprocessing accepts at most 2 MiB of encoded data and 1,048,576 pixels in both
+  the source image and resized result. Oversized images return an error through the same
+  manual-recovery flow. Invalid host/proxy options fail before model preparation.
 - `auth login` and `auth check` never print the JWT.
 - Account data lives in `~/.javdb-cli/auth.json`; supported POSIX platforms use
   mode `0600`. Windows does not expose POSIX mode bits in the same way.
@@ -153,6 +165,7 @@ append `--credentials-file PATH` to the second call: the private JSON file must
 contain `username` and `password`; `account` is also accepted for `username`.
 Pass the authorized file path directly to the CLI instead of reading its contents
 into an agent transcript. Existing username/password options remain available.
+When resuming a failed OCR attempt, repeat the original `--credentials-file PATH` option.
 
 Host/proxy options apply when preparing the challenge. Completion continues the
 recorded host, proxy and device, even across separate processes. Private state and
@@ -160,6 +173,7 @@ the image live under `~/.javdb-cli/login-challenges/` with `0700` directories an
 `0600` files on POSIX systems; they contain no account password or bearer token.
 Successful completion removes the challenge. An expired challenge is removed when
 submitted; obtain a new challenge after expiry or upstream captcha rejection.
+Consumed challenges are also removed after submission rejection or persistence failure.
 Failed completion preserves the existing account store. `--use=false` retains the
 existing default-account selection behavior.
 
@@ -177,6 +191,8 @@ and manual recovery rules as normal login. Non-terminal failures exit nonzero wi
 recovery guidance, including an unsubmitted valid challenge when available. The fresh
 token is published only after persistence succeeds. Disabling `auto_relogin` keeps
 explicit sign-in guidance. Captcha prompts use stderr, preserving stdout results.
+If challenge cleanup fails after authentication, the fresh token is still saved and
+published, and the command reports the cleanup error.
 Recurring execution belongs to the user's cronjob or external automation.
 
 `auth check` verifies the current token with the server, without refreshing it.

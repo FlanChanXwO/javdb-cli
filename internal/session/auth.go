@@ -149,7 +149,13 @@ func (c *Client) execute(ctx context.Context, fn func() error) error {
 	}
 	if refreshErr := c.refresh(ctx); refreshErr != nil {
 		key := "auth.retry_failed"
-		if captchaLoginRequired(refreshErr) {
+		var cleanup *LoginCleanupError
+		c.state.mu.Lock()
+		persisted := c.state.recovered
+		c.state.mu.Unlock()
+		if persisted && errors.As(refreshErr, &cleanup) {
+			key = "auth.cleanup_failed"
+		} else if captchaLoginRequired(refreshErr) {
 			key = "auth.captcha_required"
 		}
 		return &LoginError{Key: key, Cause: errors.Join(err, refreshErr)}
@@ -194,11 +200,16 @@ func (c *Client) refresh(ctx context.Context) error {
 		err = logErr
 	}
 	token := ""
+	var cleanupErr error
 	if err == nil {
 		token, err = login.Login(ctx, s.account.Username, s.account.Password)
 		if captchaLoginRequired(err) && s.captchaLogin != nil {
 			passwordErr := err
 			token, err = s.captchaLogin(ctx, s.account.Username, s.account.Password)
+			var cleanup *LoginCleanupError
+			if token != "" && errors.As(err, &cleanup) {
+				cleanupErr, err = err, nil
+			}
 			if err != nil {
 				err = errors.Join(passwordErr, err)
 			}
@@ -211,14 +222,14 @@ func (c *Client) refresh(ctx context.Context) error {
 		}
 	}
 	s.mu.Lock()
-	s.err = err
+	s.err = errors.Join(err, cleanupErr)
 	if err == nil {
 		s.token = token
 		s.recovered = true
 	}
 	close(s.done)
 	s.mu.Unlock()
-	return err
+	return errors.Join(err, cleanupErr)
 }
 
 // captchaLoginRequired 根据上游明确动作识别验证码登录要求。

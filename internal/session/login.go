@@ -38,6 +38,22 @@ type LoginAttempt struct {
 	submitted bool
 }
 
+// LoginCleanupError 表示远端认证已成功，挑战清理仍有错误；有效 token 可继续持久化。
+type LoginCleanupError struct {
+	Cause error
+}
+
+// Error 保留清理失败的完整原因。
+func (e *LoginCleanupError) Error() string {
+	return i18n.T(e.MessageKey()) + ": " + e.Cause.Error()
+}
+
+// MessageKey 提供认证成功但清理失败的用户提示。
+func (e *LoginCleanupError) MessageKey() string { return "auth.cleanup_failed" }
+
+// Unwrap 保留文件系统错误链。
+func (e *LoginCleanupError) Unwrap() error { return e.Cause }
+
 // Image 返回识别或人工展示所需的原始图片。
 func (a *LoginAttempt) Image() []byte { return a.challenge.Image }
 
@@ -49,12 +65,12 @@ func (a *LoginAttempt) CanResume() bool {
 // Submit 沿用获取挑战的客户端提交答案，只尝试一次，不持久化账号。
 func (a *LoginAttempt) Submit(ctx context.Context, username, password, answer string) (string, error) {
 	if !time.Now().Before(a.Prepared.ExpiresAt) {
-		return "", errors.Join(&LoginError{Key: "auth.challenge_expired"}, a.Remove())
+		return "", &LoginError{Key: "auth.challenge_expired", Cause: a.Remove()}
 	}
 	a.submitted = true
 	token, err := a.Client.LoginWithCaptcha(ctx, username, password, a.challenge.Key, answer)
 	if err != nil {
-		return "", &LoginError{Key: "auth.login_failed", Cause: err}
+		return "", &LoginError{Key: "auth.login_failed", Cause: errors.Join(err, a.Remove())}
 	}
 	return token, nil
 }
@@ -72,10 +88,10 @@ func (a *LoginAttempt) Remove() error {
 func (a *LoginAttempt) Finish(ctx context.Context, username, password string, use bool) (LoginIdentity, error) {
 	identity, err := PersistLogin(ctx, a.Client, username, password, use)
 	if err != nil {
-		return LoginIdentity{}, err
+		return LoginIdentity{}, errors.Join(err, a.Remove())
 	}
 	if err := a.Remove(); err != nil {
-		return identity, fmt.Errorf("signed in, but could not remove login challenge: %w", err)
+		return identity, &LoginCleanupError{Cause: err}
 	}
 	return identity, nil
 }
@@ -133,7 +149,7 @@ func CompleteLogin(ctx context.Context, id, answer, username, password string, u
 		return LoginIdentity{}, err
 	}
 	if !time.Now().Before(pending.ExpiresAt) {
-		return LoginIdentity{}, errors.Join(&LoginError{Key: "auth.challenge_expired"}, auth.RemoveLoginChallenge(dir, id))
+		return LoginIdentity{}, &LoginError{Key: "auth.challenge_expired", Cause: auth.RemoveLoginChallenge(dir, id)}
 	}
 
 	// 2. 沿用获取挑战时的协议上下文提交用户答案。
@@ -142,16 +158,16 @@ func CompleteLogin(ctx context.Context, id, answer, username, password string, u
 		return LoginIdentity{}, err
 	}
 	if _, err := client.LoginWithCaptcha(ctx, username, password, pending.CaptchaKey, answer); err != nil {
-		return LoginIdentity{}, &LoginError{Key: "auth.login_failed", Cause: err}
+		return LoginIdentity{}, &LoginError{Key: "auth.login_failed", Cause: errors.Join(err, auth.RemoveLoginChallenge(dir, id))}
 	}
 
 	// 3. 先持久化账号，再清理已完成挑战；清理失败明确报告已登录状态。
 	identity, err := PersistLogin(ctx, client, username, password, use)
 	if err != nil {
-		return LoginIdentity{}, err
+		return LoginIdentity{}, errors.Join(err, auth.RemoveLoginChallenge(dir, id))
 	}
 	if err := auth.RemoveLoginChallenge(dir, id); err != nil {
-		return identity, fmt.Errorf("signed in, but could not remove login challenge: %w", err)
+		return identity, &LoginCleanupError{Cause: err}
 	}
 	return identity, nil
 }

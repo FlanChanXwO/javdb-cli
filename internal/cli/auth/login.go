@@ -42,6 +42,11 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 				return errors.New(i18n.T("auth.ocr_mode_conflict"))
 			}
 			ctx := command.Context()
+			if challengeID == "" {
+				if err := session.ValidateLoginOptions(options); err != nil {
+					return err
+				}
+			}
 
 			// 2. 准备阶段只获取验证码并结束，账号凭据留到完成阶段读取。
 			if asJSON && !ocr && challengeID == "" {
