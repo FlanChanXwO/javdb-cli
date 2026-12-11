@@ -1,158 +1,105 @@
-// Package javdb is the public Go SDK for the JavDB app JSON API.
+// Package javdb constructs a JavDB client with typed domain capabilities.
+// New performs no network requests. Authentication and native requests share one transport.
 package javdb
 
 import (
-	"context"
-	"net/http"
-	"sync"
 	"time"
 
-	"github.com/FlanChanXwO/javdb-cli/internal/common/proxyutil"
-	"github.com/FlanChanXwO/javdb-cli/internal/config/settings"
-	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi"
-	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/endpoint/auth"
+	source "github.com/FlanChanXwO/javdb-cli/internal/sources/javdb"
+	auth "github.com/FlanChanXwO/javdb-cli/sdk/auth"
+	imagesearch "github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	library "github.com/FlanChanXwO/javdb-cli/sdk/library"
+	list "github.com/FlanChanXwO/javdb-cli/sdk/list"
+	media "github.com/FlanChanXwO/javdb-cli/sdk/media"
+	movie "github.com/FlanChanXwO/javdb-cli/sdk/movie"
+	ranking "github.com/FlanChanXwO/javdb-cli/sdk/ranking"
+	routing "github.com/FlanChanXwO/javdb-cli/sdk/routing"
+	tag "github.com/FlanChanXwO/javdb-cli/sdk/tag"
 )
 
-// Host constants.
-const (
-	HostMirror = settings.HostMirror
-	HostMain   = settings.HostMain
-)
+// HostMirror selects the default JavDB mirror.
+const HostMirror = "mirror"
 
-// Client is a concrete app-API client.
-type Client struct {
-	api *appapi.Client
-	// proxy 是 WithProxy 的原始值，用于惰性装配反搜 HTTP client。
-	proxy string
+// HostMain selects the main JavDB site.
+const HostMain = "main"
 
-	reverseSearch ReverseSearchOptions
-	reverseHTTP   *http.Client
-	reverseOnce   sync.Once
-	reverseErr    error
-}
+// Client provides domain capabilities backed by one in-process JavDB source.
+type Client struct{ source *source.Client }
 
-// Option configures New.
+// Option configures a client before construction.
 type Option func(*options)
 
-type options struct {
-	host          string
-	token         string
-	proxy         string
-	deviceUUID    string
-	timeout       time.Duration
-	lang          string
-	reverseSearch ReverseSearchOptions
-}
+// options holds construction settings before a source exists.
+type options struct{ source source.Options }
 
-// WithHost sets logical host (mirror|main) or absolute base URL.
-func WithHost(host string) Option {
-	return func(o *options) { o.host = host }
-}
-
-// WithToken sets the bearer token.
-func WithToken(token string) Option {
-	return func(o *options) { o.token = token }
-}
-
-// WithProxy sets an HTTP(S) proxy URL.
-func WithProxy(proxy string) Option {
-	return func(o *options) { o.proxy = proxy }
-}
-
-// WithDeviceUUID sets the app device_uuid public param.
-func WithDeviceUUID(id string) Option {
-	return func(o *options) { o.deviceUUID = id }
-}
-
-// WithTimeout sets request timeout.
-func WithTimeout(d time.Duration) Option {
-	return func(o *options) { o.timeout = d }
-}
-
-// WithLang sets Accept-Language / app lang.
-func WithLang(lang string) Option {
-	return func(o *options) { o.lang = lang }
-}
-
-// New builds a Client.
+// New constructs the SDK without fetching routes, credentials or remote data.
+//
+// client, err := javdb.New(javdb.WithHost(javdb.HostMirror))
 func New(opts ...Option) (*Client, error) {
-	o := options{
-		host:    HostMirror,
-		timeout: 20 * time.Second,
-		lang:    "en",
+	cfg := options{source: source.Options{Host: HostMirror, Timeout: 20 * time.Second, Lang: "en"}}
+	for _, option := range opts {
+		option(&cfg)
 	}
-	for _, fn := range opts {
-		fn(&o)
-	}
-	base := o.host
-	if u, ok := settings.HostURLs[o.host]; ok {
-		base = u
-	}
-	api, err := appapi.New(appapi.Options{
-		Host:       base,
-		Token:      o.token,
-		DeviceUUID: o.deviceUUID,
-		Proxy:      o.proxy,
-		Timeout:    o.timeout,
-		Lang:       o.lang,
-	})
+	s, err := source.New(cfg.source)
 	if err != nil {
 		return nil, err
 	}
-	return &Client{api: api, proxy: o.proxy, reverseSearch: o.reverseSearch}, nil
+	return &Client{source: s}, nil
 }
 
-// reverseHTTPClient 装配反搜 HTTP client；WithProxy 的最终代理同时用于图片
-// URL、provider 与 JavDB 请求。构建是惰性的，New 保持无网络。
-// transport 使用 httpx（tls-client），与 JavDB transport 一样支持 CLI 接受的
-// http/https/socks4/socks4a/socks5/socks5h 全部代理 scheme；该 client 只供
-// SDK 内部使用，不通过公开方法暴露。
-func (c *Client) reverseHTTPClient() (*http.Client, error) {
-	c.reverseOnce.Do(func() {
-		if c.proxy == "" {
-			c.reverseHTTP = http.DefaultClient
-			return
-		}
-		transport, err := proxyutil.Transport(c.proxy)
-		if err != nil {
-			c.reverseErr = err
-			return
-		}
-		if transport == nil {
-			c.reverseHTTP = http.DefaultClient
-			return
-		}
-		c.reverseHTTP = &http.Client{Transport: transport}
-	})
-	return c.reverseHTTP, c.reverseErr
+// Movies returns the movie capability sharing this client's state.
+func (c *Client) Movies() movie.Service { return c.source.Movies() }
+
+// Entities returns the entity capability sharing this client's state.
+func (c *Client) Entities() native.Entities { return c.source.Entities() }
+
+// Lists returns the list capability sharing this client's state.
+func (c *Client) Lists() list.Service { return c.source.Lists() }
+
+// Library returns the library capability sharing this client's state.
+func (c *Client) Library() library.Service { return c.source.Library() }
+
+// Tags returns the tag capability sharing this client's state.
+func (c *Client) Tags() tag.Reader { return c.source.Tags() }
+
+// Rankings returns the ranking capability sharing this client's state.
+func (c *Client) Rankings() ranking.Service { return c.source.Rankings() }
+
+// Auth returns the auth capability sharing this client's state.
+func (c *Client) Auth() auth.Service { return c.source.Auth() }
+
+// Media returns the media capability sharing this client's state.
+func (c *Client) Media() media.Service { return c.source.Media() }
+
+// ImageSearch returns the imagesearch capability sharing this client's state.
+func (c *Client) ImageSearch() imagesearch.Service { return c.source.ImageSearch() }
+
+// Routing returns the routing capability sharing this client's state.
+func (c *Client) Routing() routing.Service { return c.source.Routing() }
+
+// JavDB returns the javdb capability sharing this client's state.
+func (c *Client) JavDB() native.Client { return c.source }
+
+// WithHost sets Host before constructing the source.
+func WithHost(value string) Option { return func(o *options) { o.source.Host = value } }
+
+// WithToken sets Token before constructing the source.
+func WithToken(value string) Option { return func(o *options) { o.source.Token = value } }
+
+// WithProxy sets Proxy before constructing the source.
+func WithProxy(value string) Option { return func(o *options) { o.source.Proxy = value } }
+
+// WithDeviceUUID sets DeviceUUID before constructing the source.
+func WithDeviceUUID(value string) Option { return func(o *options) { o.source.DeviceUUID = value } }
+
+// WithLang sets Lang before constructing the source.
+func WithLang(value string) Option { return func(o *options) { o.source.Lang = value } }
+
+// WithTimeout sets Timeout before constructing the source.
+func WithTimeout(value time.Duration) Option { return func(o *options) { o.source.Timeout = value } }
+
+// WithReverseSearch sets ReverseSearch before constructing the source.
+func WithReverseSearch(value imagesearch.ReverseSearchOptions) Option {
+	return func(o *options) { o.source.ReverseSearch = value }
 }
-
-// Token returns the current bearer token.
-func (c *Client) Token() string { return c.api.Token() }
-
-// SetToken updates the bearer token.
-func (c *Client) SetToken(token string) { c.api.SetToken(token) }
-
-// LoadOrCreateDeviceUUID loads the stable device identifier at path or creates
-// one when the file is absent. CLI callers use it before constructing a client;
-// SDK callers may use it when they need the same identifier across processes.
-func LoadOrCreateDeviceUUID(path string) (string, error) {
-	return appapi.LoadOrCreateDeviceUUID(path)
-}
-
-// Login authenticates and stores the token on the client.
-func (c *Client) Login(ctx context.Context, username, password string) (string, error) {
-	return c.api.LoginContext(ctx, username, password)
-}
-
-// ResolveUserID returns the numeric user id (and optional display name) for the current token.
-func (c *Client) ResolveUserID(ctx context.Context) (userID int64, username string, err error) {
-	return auth.ResolveUserIDContext(appapi.GetCapabilities(c.api).Auth, ctx, "")
-}
-
-// API 为兼容旧调用方返回底层 adapter。该返回值不是稳定的外部 SDK 契约；新代码应优先使用 typed 方法。
-// Deprecated: use the documented Client methods instead.
-func (c *Client) API() *appapi.Client { return c.api }
-
-// CheckAuth verifies the current token with the server without refreshing or persisting it.
-func (c *Client) CheckAuth(ctx context.Context) error { return c.api.CheckAuthContext(ctx) }

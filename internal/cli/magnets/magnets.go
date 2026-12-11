@@ -4,6 +4,7 @@ package magnets
 import (
 	"context"
 	"fmt"
+	"github.com/FlanChanXwO/javdb-cli/internal/display"
 	"io"
 	"log/slog"
 	"math"
@@ -17,7 +18,6 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 // New builds the magnet listing and best-magnet selection command.
@@ -61,7 +61,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 				return "", nil, err
 			}
 		}
-		items = javdb.FilterMagnets(items, cnsub, hd, minMiB)
+		items = display.FilterMagnets(items, cnsub, hd, minMiB)
 		return mid, items, nil
 	}
 	runOne := func(c *session.Client, ctx context.Context, input record.Envelope) (record.Envelope, error) {
@@ -74,9 +74,9 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 		}
 		data := map[string]any{"movie_id": mid, "magnets": items}
 		if best {
-			b := javdb.PickBestMagnet(items)
+			b := display.PickBestMagnet(items)
 			data["best"] = b
-			data["magnet_uri"] = javdb.MagnetURI(b)
+			data["magnet_uri"] = display.MagnetURI(b)
 		}
 		return record.New(record.KindMagnet, input.Ref, mid).WithData(data), nil
 	}
@@ -105,12 +105,12 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 					return err
 				}
 				if best {
-					b := javdb.PickBestMagnet(items)
+					b := display.PickBestMagnet(items)
 					if asJSON {
 						return writeJSON(streams.Out, map[string]any{
 							"movie_id":   mid,
 							"best":       b,
-							"magnet_uri": javdb.MagnetURI(b),
+							"magnet_uri": display.MagnetURI(b),
 						})
 					}
 					if b == nil {
@@ -165,7 +165,7 @@ func renderText(w io.Writer, envelope record.Envelope, best bool) error {
 	}
 	magnets, _ := envelope.Data["magnets"].([]map[string]any)
 	for _, magnet := range magnets {
-		uri := javdb.MagnetURI(magnet)
+		uri := display.MagnetURI(magnet)
 		if uri == "" {
 			continue
 		}

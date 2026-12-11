@@ -179,7 +179,7 @@ func TestDownloadConcurrentAutoNamesPublishWithoutOverwrite(t *testing.T) {
 			defer wg.Done()
 			_, errs[index] = downloadAutoNamed(
 				context.Background(),
-				client,
+				client.Media(),
 				assetRecord{Type: "image", URL: server.URL + "/image.jpg"},
 				dir,
 				1,

@@ -23,7 +23,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 	var ignoreWatched, hasMagnets bool
 	var asJSON, asNDJSON bool
 	var generatedAt string
-	producer := &record.MovieListProducer{
+	producer := &record.ListProducer{
 		Name: "top250",
 		ClientFactory: func() (*session.Client, error) {
 			return session.NewRequired(options)

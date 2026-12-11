@@ -12,11 +12,12 @@ import (
 	"testing"
 
 	"github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkimagesearch "github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
 )
 
 var testJPEG = []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x01}
 
-// providerServer 模拟统一反搜响应。
+// providerServer serves normalized reverse-search responses.
 func providerServer(t *testing.T, payload string) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -24,8 +25,8 @@ func providerServer(t *testing.T, payload string) *httptest.Server {
 	}))
 }
 
-// javdbServer 模拟 JavDB search 与 movie detail 端点（app api envelope）。
-// search 按 q 参数大小写不敏感过滤 movies。
+// javdbServer serves JavDB search and movie details in App API envelopes.
+// Search filters movies by case-insensitive q.
 func javdbServer(t *testing.T, movies []map[string]any, details map[string]map[string]any) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -55,15 +56,15 @@ func javdbServer(t *testing.T, movies []map[string]any, details map[string]map[s
 
 type memoryCache struct {
 	mu      sync.Mutex
-	entries map[string]javdb.ReverseSearchResponse
+	entries map[string]sdkimagesearch.ReverseSearchResponse
 	calls   int
 }
 
 func newMemoryCache() *memoryCache {
-	return &memoryCache{entries: map[string]javdb.ReverseSearchResponse{}}
+	return &memoryCache{entries: map[string]sdkimagesearch.ReverseSearchResponse{}}
 }
 
-func (c *memoryCache) Get(_ context.Context, key string) (javdb.ReverseSearchResponse, bool, error) {
+func (c *memoryCache) Get(_ context.Context, key string) (sdkimagesearch.ReverseSearchResponse, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.calls++
@@ -71,7 +72,7 @@ func (c *memoryCache) Get(_ context.Context, key string) (javdb.ReverseSearchRes
 	return response, ok, nil
 }
 
-func (c *memoryCache) Put(_ context.Context, key string, response javdb.ReverseSearchResponse) error {
+func (c *memoryCache) Put(_ context.Context, key string, response sdkimagesearch.ReverseSearchResponse) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.calls++
@@ -84,14 +85,14 @@ func TestReverseSearchExternalSource(t *testing.T) {
 		{"image_name":"SSIS-589_01-04-53.jpg","similarity":95.2}]}]}`)
 	defer server.Close()
 
-	client, err := javdb.New(javdb.WithReverseSearch(javdb.ReverseSearchOptions{Retries: 1}))
+	client, err := javdb.New(javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{Retries: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	response, err := client.ReverseSearch(context.Background(), javdb.ReverseSearchRequest{
+	response, err := client.ImageSearch().Search(context.Background(), sdkimagesearch.ReverseSearchRequest{
 		Image:    testJPEG,
 		Filename: "frame.jpg",
-		Source:   javdb.ReverseSearchSource{Name: "test", URL: server.URL},
+		Source:   sdkimagesearch.ReverseSearchSource{Name: "test", URL: server.URL},
 	})
 	if err != nil {
 		t.Fatalf("ReverseSearch: %v", err)
@@ -109,25 +110,25 @@ func TestReverseSearchCacheHitSkipsProvider(t *testing.T) {
 	server := providerServer(t, "never reached")
 	defer server.Close()
 
-	client, err := javdb.New(javdb.WithReverseSearch(javdb.ReverseSearchOptions{
+	client, err := javdb.New(javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{
 		Cache:   cache,
 		Retries: 1,
 	}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	request := javdb.ReverseSearchRequest{
+	request := sdkimagesearch.ReverseSearchRequest{
 		Image:    testJPEG,
 		Filename: "frame.jpg",
-		Source:   javdb.ReverseSearchSource{Name: "test", URL: server.URL},
+		Source:   sdkimagesearch.ReverseSearchSource{Name: "test", URL: server.URL},
 	}
-	// 预填充缓存：key 必须含 source 前缀（source + 原图 SHA-256 隔离契约）。
-	expected := javdb.ReverseSearchResponse{Source: "test", Candidates: []javdb.ReverseSearchCandidate{
+	// Prefill a cache key containing the source prefix and the existing image digest.
+	expected := sdkimagesearch.ReverseSearchResponse{Source: "test", Candidates: []sdkimagesearch.ReverseSearchCandidate{
 		{VideoCode: "SSIS-589"},
 	}}
 	_ = cache.Put(context.Background(), "test:"+sha256Hex(t, testJPEG), expected)
 
-	response, err := client.ReverseSearch(context.Background(), request)
+	response, err := client.ImageSearch().Search(context.Background(), request)
 	if err != nil {
 		t.Fatalf("ReverseSearch: %v", err)
 	}
@@ -135,10 +136,10 @@ func TestReverseSearchCacheHitSkipsProvider(t *testing.T) {
 		t.Fatalf("cached response not returned: %+v", response.Candidates)
 	}
 
-	// BypassCache 必须真正走 provider（server 返回非 JSON 会被当作协议错误）。
+	// BypassCache reaches the provider; a non-JSON response is a protocol failure.
 	bypassRequest := request
 	bypassRequest.BypassCache = true
-	if _, err := client.ReverseSearch(context.Background(), bypassRequest); err == nil {
+	if _, err := client.ImageSearch().Search(context.Background(), bypassRequest); err == nil {
 		t.Fatal("bypass cache still used the cache")
 	}
 }
@@ -164,22 +165,22 @@ func TestSearchByImageLinksCandidatesInOrder(t *testing.T) {
 	)
 	defer javdbServer.Close()
 
-	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithReverseSearch(javdb.ReverseSearchOptions{Retries: 1}))
+	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{Retries: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	result, err := client.SearchByImage(context.Background(), javdb.ReverseSearchRequest{
+	result, err := client.ImageSearch().SearchAndLink(context.Background(), sdkimagesearch.ReverseSearchRequest{
 		Image:    testJPEG,
 		Filename: "frame.jpg",
-		Source:   javdb.ReverseSearchSource{Name: "test", URL: provider.URL},
-	}, javdb.ImageSearchOptions{})
+		Source:   sdkimagesearch.ReverseSearchSource{Name: "test", URL: provider.URL},
+	}, sdkimagesearch.ImageSearchOptions{})
 	if err != nil {
 		t.Fatalf("SearchByImage: %v", err)
 	}
 	if len(result.Matches) != 3 {
 		t.Fatalf("matches = %d, want 3", len(result.Matches))
 	}
-	// 顺序必须与 provider 返回一致。
+	// Preserve provider order.
 	want := []string{"SSIS-589", "HZGD-246", "MIDV-854"}
 	for index, match := range result.Matches {
 		if match.Error != nil {
@@ -191,7 +192,7 @@ func TestSearchByImageLinksCandidatesInOrder(t *testing.T) {
 		if match.MovieID != map[string]string{"SSIS-589": "id-a", "HZGD-246": "id-b", "MIDV-854": "id-c"}[want[index]] {
 			t.Errorf("match %d movie id = %q", index, match.MovieID)
 		}
-		if match.Movie["number"] != want[index] {
+		if match.Movie.Number != want[index] {
 			t.Errorf("match %d movie = %+v", index, match.Movie)
 		}
 	}
@@ -209,15 +210,15 @@ func TestSearchByImagePartialFailureKeepsOrder(t *testing.T) {
 	)
 	defer javdbServer.Close()
 
-	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithReverseSearch(javdb.ReverseSearchOptions{Retries: 1}))
+	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{Retries: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	result, err := client.SearchByImage(context.Background(), javdb.ReverseSearchRequest{
+	result, err := client.ImageSearch().SearchAndLink(context.Background(), sdkimagesearch.ReverseSearchRequest{
 		Image:    testJPEG,
 		Filename: "frame.jpg",
-		Source:   javdb.ReverseSearchSource{Name: "test", URL: provider.URL},
-	}, javdb.ImageSearchOptions{})
+		Source:   sdkimagesearch.ReverseSearchSource{Name: "test", URL: provider.URL},
+	}, sdkimagesearch.ImageSearchOptions{})
 	if err != nil {
 		t.Fatalf("SearchByImage: %v", err)
 	}
@@ -233,8 +234,8 @@ func TestSearchByImagePartialFailureKeepsOrder(t *testing.T) {
 	}
 }
 
-// TestSearchByImageSkipMovieDetail SkipMovieDetail=true 时仅做番号→ID 解析，
-// 不请求完整详情；Match.MovieID 有值，Match.Movie 为 nil。
+// TestSearchByImageSkipMovieDetail resolves only movie IDs when SkipMovieDetail is true.
+// It skips details, populates Match.MovieID, and leaves Match.Movie nil.
 func TestSearchByImageSkipMovieDetail(t *testing.T) {
 	provider := providerServer(t, `{"results":[
 		{"video_code":"SSIS-589","best_similarity":95.2,"frames":[]}]}`)
@@ -246,15 +247,15 @@ func TestSearchByImageSkipMovieDetail(t *testing.T) {
 	)
 	defer javdbServer.Close()
 
-	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithReverseSearch(javdb.ReverseSearchOptions{Retries: 1}))
+	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{Retries: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	result, err := client.SearchByImage(context.Background(), javdb.ReverseSearchRequest{
+	result, err := client.ImageSearch().SearchAndLink(context.Background(), sdkimagesearch.ReverseSearchRequest{
 		Image:    testJPEG,
 		Filename: "frame.jpg",
-		Source:   javdb.ReverseSearchSource{Name: "test", URL: provider.URL},
-	}, javdb.ImageSearchOptions{SkipMovieDetail: true})
+		Source:   sdkimagesearch.ReverseSearchSource{Name: "test", URL: provider.URL},
+	}, sdkimagesearch.ImageSearchOptions{SkipMovieDetail: true})
 	if err != nil {
 		t.Fatalf("SearchByImage: %v", err)
 	}
@@ -268,7 +269,7 @@ func TestSearchByImageSkipMovieDetail(t *testing.T) {
 	if match.MovieID != "id-a" {
 		t.Errorf("MovieID = %q, want id-a", match.MovieID)
 	}
-	if match.Movie != nil {
+	if match.Movie.Fields != nil {
 		t.Errorf("Movie should be nil when SkipMovieDetail is true, got %+v", match.Movie)
 	}
 }
@@ -283,7 +284,7 @@ func TestResolveMovieIDExactCaseInsensitive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	id, err := client.ResolveMovieIDExact(context.Background(), "MIDV-854")
+	id, err := client.Movies().ResolveNumberExact(context.Background(), "MIDV-854")
 	if err != nil {
 		t.Fatalf("ResolveMovieIDExact: %v", err)
 	}
@@ -311,7 +312,7 @@ func TestResolveMovieIDExactRejectsZeroAndMultiple(t *testing.T) {
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}
-			if _, err := client.ResolveMovieIDExact(context.Background(), "SSIS-589"); err == nil {
+			if _, err := client.Movies().ResolveNumberExact(context.Background(), "SSIS-589"); err == nil {
 				t.Fatal("ResolveMovieIDExact accepted ambiguous input")
 			}
 		})
@@ -323,7 +324,7 @@ func TestReverseSearchRejectsEmptyImage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if _, err := client.ReverseSearch(context.Background(), javdb.ReverseSearchRequest{}); err == nil {
+	if _, err := client.ImageSearch().Search(context.Background(), sdkimagesearch.ReverseSearchRequest{}); err == nil {
 		t.Fatal("ReverseSearch accepted empty image bytes")
 	}
 }
@@ -334,8 +335,8 @@ func sha256Hex(t *testing.T, raw []byte) string {
 	return fmt.Sprintf("%x", sum)
 }
 
-// TestReverseSearchCacheIsolatedBySource 同一 Client + 同一缓存实例切换
-// provider 时，第二个 source 不得命中第一个 source 的缓存。
+// TestReverseSearchCacheIsolatedBySource switches providers on one Client and cache.
+// The second provider must use its own isolated entry.
 func TestReverseSearchCacheIsolatedBySource(t *testing.T) {
 	cache := newMemoryCache()
 	first := providerServer(t, `{"results":[{"video_code":"SSIS-589","best_similarity":95.2,"frames":[]}]}`)
@@ -343,40 +344,40 @@ func TestReverseSearchCacheIsolatedBySource(t *testing.T) {
 	second := providerServer(t, `{"results":[{"video_code":"HZGD-246","best_similarity":90.0,"frames":[]}]}`)
 	defer second.Close()
 
-	client, err := javdb.New(javdb.WithReverseSearch(javdb.ReverseSearchOptions{
+	client, err := javdb.New(javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{
 		Cache:   cache,
 		Retries: 1,
 	}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	request := func(sourceURL, name string) javdb.ReverseSearchRequest {
-		return javdb.ReverseSearchRequest{
+	request := func(sourceURL, name string) sdkimagesearch.ReverseSearchRequest {
+		return sdkimagesearch.ReverseSearchRequest{
 			Image:    testJPEG,
 			Filename: "frame.jpg",
-			Source:   javdb.ReverseSearchSource{Name: name, URL: sourceURL},
+			Source:   sdkimagesearch.ReverseSearchSource{Name: name, URL: sourceURL},
 		}
 	}
-	firstResult, err := client.ReverseSearch(context.Background(), request(first.URL, "src-a"))
+	firstResult, err := client.ImageSearch().Search(context.Background(), request(first.URL, "src-a"))
 	if err != nil {
 		t.Fatalf("first ReverseSearch: %v", err)
 	}
 	if firstResult.Candidates[0].VideoCode != "SSIS-589" {
 		t.Fatalf("first source result = %+v", firstResult.Candidates)
 	}
-	// 同一图片 + 不同 source：必须真正请求第二个 provider，不得命中缓存。
-	secondResult, err := client.ReverseSearch(context.Background(), request(second.URL, "src-b"))
+	// The same image with a different source must reach the second provider.
+	secondResult, err := client.ImageSearch().Search(context.Background(), request(second.URL, "src-b"))
 	if err != nil {
 		t.Fatalf("second ReverseSearch: %v", err)
 	}
 	if secondResult.Candidates[0].VideoCode != "HZGD-246" {
 		t.Fatalf("second source leaked the first source cache: %+v", secondResult.Candidates)
 	}
-	// 同一 source 再次请求应命中缓存：不产生新的 Put（entries 不增长）。
+	// Repeating the same source hits cache without adding entries or calling Put.
 	cache.mu.Lock()
 	entriesBefore := len(cache.entries)
 	cache.mu.Unlock()
-	if _, err := client.ReverseSearch(context.Background(), request(first.URL, "src-a")); err != nil {
+	if _, err := client.ImageSearch().Search(context.Background(), request(first.URL, "src-a")); err != nil {
 		t.Fatalf("cached ReverseSearch: %v", err)
 	}
 	cache.mu.Lock()
@@ -386,10 +387,10 @@ func TestReverseSearchCacheIsolatedBySource(t *testing.T) {
 	}
 }
 
-// TestReverseSearchRejectsInvalidImages SDK 必须拒绝空/未知格式/超限图片，
-// 与 CLI 共用同一校验契约，且在缓存与上传之前执行。
+// TestReverseSearchRejectsInvalidImages rejects empty, unknown-format and oversized images
+// using the CLI contract, before cache access or upload.
 func TestReverseSearchRejectsInvalidImages(t *testing.T) {
-	client, err := javdb.New(javdb.WithReverseSearch(javdb.ReverseSearchOptions{Retries: 1}))
+	client, err := javdb.New(javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{Retries: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -404,7 +405,7 @@ func TestReverseSearchRejectsInvalidImages(t *testing.T) {
 		{name: "oversize", raw: oversize},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := client.ReverseSearch(context.Background(), javdb.ReverseSearchRequest{Image: tc.raw}); err == nil {
+			if _, err := client.ImageSearch().Search(context.Background(), sdkimagesearch.ReverseSearchRequest{Image: tc.raw}); err == nil {
 				t.Fatal("ReverseSearch accepted invalid image bytes")
 			}
 		})

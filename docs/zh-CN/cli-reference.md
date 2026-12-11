@@ -1,5 +1,7 @@
 # javdb CLI 参考
 
+Go SDK 现使用具名领域入口；CLI 命令、JSON、管道记录和已有账号、配置数据继续沿用现有格式。见 [SDK 迁移指南](sdk.md#破坏性迁移)。
+
 [文档导航](index.md) · [English](../en/cli-reference.md)
 
 本文是 `javdb` 二进制的公开命令契约。自动化前先运行

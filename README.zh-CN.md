@@ -201,6 +201,7 @@ import (
 	"fmt"
 
 	"github.com/FlanChanXwO/javdb-cli/sdk"
+	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
 func main() {
@@ -209,11 +210,11 @@ func main() {
 		panic(err)
 	}
 
-	res, err := c.Search(context.Background(), "ABC-123", javdb.SearchOptions{Limit: 5})
+	res, err := c.Movies().Search(context.Background(), movie.SearchRequest{Keyword: "ABC-123", Page: 1})
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(len(res.Movies()))
+	fmt.Println(len(res.Items))
 }
 ```
 

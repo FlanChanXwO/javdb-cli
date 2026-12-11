@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 )
 
 func probePNGFixture(t *testing.T, width, height int) []byte {
@@ -25,13 +27,13 @@ func probePNGFixture(t *testing.T, width, height int) []byte {
 	return out.Bytes()
 }
 
-// TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort 是核心 SDK 契约：
-// 输入顺序、Type+URL 去重、成功 metadata、单项 HTTP 失败、单项 transport 超时、
-// unsupported type，最终整体仍然成功。
+// TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort covers the SDK probe contract:
+// input order, Type+URL deduplication, successful metadata, HTTP errors, transport timeouts,
+// and unsupported types, with overall best-effort success.
 func TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort(t *testing.T) {
 	payload := probePNGFixture(t, 31, 17)
-	// slowRelease 让挂起的 /slow.png handler 在测试完成后立即退出，
-	// 避免 httptest.Server.Close 等待一个永远不会被取消的 handler。
+	// slowRelease lets the blocked /slow.png handler exit before closing the server,
+	// avoiding an indefinite httptest.Server.Close wait.
 	slowRelease := make(chan struct{})
 	var (
 		mu       sync.Mutex
@@ -47,7 +49,7 @@ func TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort(t *testing.
 		case "/bad.png":
 			http.Error(writer, "broken", http.StatusBadGateway)
 		case "/slow.png":
-			// 先发出 header 让 client 进入 body 读取，再挂起超过 client timeout。
+			// Flush headers before blocking beyond the client timeout.
 			writer.WriteHeader(http.StatusOK)
 			if flusher, ok := writer.(http.Flusher); ok {
 				flusher.Flush()
@@ -57,30 +59,30 @@ func TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort(t *testing.
 			http.NotFound(writer, request)
 		}
 	}))
-	// 先释放挂起的 handler，再关闭 server；单个 defer 保证顺序。
+	// Release the blocked handler before closing the server; one defer fixes the order.
 	defer func() {
 		close(slowRelease)
 		server.Close()
 	}()
 
-	// transport 的 timeout 以秒为单位取整，必须 >= 1s 才会生效。
+	// Transport timeouts are rounded to seconds and require at least one second.
 	client, err := New(WithHost(server.URL), WithTimeout(1*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
-	assets := []MovieAsset{
-		{Type: assetTypeImage, URL: server.URL + "/good.png"},
-		{Type: assetTypeImage, URL: server.URL + "/bad.png"},
-		{Type: assetTypeImage, URL: server.URL + "/slow.png"},
-		{Type: assetTypeImage, URL: server.URL + "/good.png"},
-		{Type: assetTypeVideo, URL: server.URL + "/good.png"},
+	assets := []sdkmedia.MovieAsset{
+		{Type: "image", URL: server.URL + "/good.png"},
+		{Type: "image", URL: server.URL + "/bad.png"},
+		{Type: "image", URL: server.URL + "/slow.png"},
+		{Type: "image", URL: server.URL + "/good.png"},
+		{Type: "video", URL: server.URL + "/good.png"},
 		{Type: "audio", URL: server.URL + "/good.png"},
 	}
-	// 负数 concurrency 在发任何请求前被拒绝，属于同一 contract。
-	if _, err := client.ProbeMovieAssets(context.Background(), assets, MovieAssetProbeOptions{Concurrency: -1}); err == nil {
+	// Negative concurrency is rejected before sending requests.
+	if _, err := client.Media().Probe(context.Background(), assets, sdkmedia.MovieAssetProbeOptions{Concurrency: -1}); err == nil {
 		t.Fatal("ProbeMovieAssets() accepted negative concurrency")
 	}
-	infos, err := client.ProbeMovieAssets(context.Background(), assets, MovieAssetProbeOptions{Concurrency: 2})
+	infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.MovieAssetProbeOptions{Concurrency: 2})
 	if err != nil {
 		t.Fatalf("ProbeMovieAssets() error = %v", err)
 	}
@@ -92,13 +94,13 @@ func TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort(t *testing.
 			t.Fatalf("infos[%d].Asset = %+v, want %+v", index, infos[index].Asset, assets[index])
 		}
 	}
-	wantImage := MovieAssetMetadata{Width: 31, Height: 17}
+	wantImage := sdkmedia.MovieAssetMetadata{Width: 31, Height: 17}
 	if infos[0].Metadata != wantImage || infos[3].Metadata != wantImage {
 		t.Fatalf("deduplicated image metadata = %+v / %+v, want %+v", infos[0].Metadata, infos[3].Metadata, wantImage)
 	}
-	// 单项 HTTP failure、单项 transport timeout、unsupported type 只丢失 metadata。
+	// HTTP failures, transport timeouts and unsupported types leave only metadata absent.
 	for _, index := range []int{1, 2, 4, 5} {
-		if infos[index].Metadata != (MovieAssetMetadata{}) {
+		if infos[index].Metadata != (sdkmedia.MovieAssetMetadata{}) {
 			t.Fatalf("infos[%d].Metadata = %+v, want zero value", index, infos[index].Metadata)
 		}
 	}
@@ -115,8 +117,8 @@ func TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort(t *testing.
 	}
 }
 
-// TestProbeMovieAssetsUsesBoundedWorkerPool 证明并发上限由 worker pool 约束：
-// 同时在途请求数不超过 concurrency，且每个 asset 恰好一个请求。
+// TestProbeMovieAssetsUsesBoundedWorkerPool checks that concurrency bounds in-flight requests
+// and that each unique asset produces exactly one request.
 func TestProbeMovieAssetsUsesBoundedWorkerPool(t *testing.T) {
 	const (
 		assetCount  = 16
@@ -144,17 +146,17 @@ func TestProbeMovieAssetsUsesBoundedWorkerPool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assets := make([]MovieAsset, assetCount)
+	assets := make([]sdkmedia.MovieAsset, assetCount)
 	for index := range assets {
-		assets[index] = MovieAsset{Type: assetTypeImage, URL: server.URL + "/image/" + strconv.Itoa(index)}
+		assets[index] = sdkmedia.MovieAsset{Type: "image", URL: server.URL + "/image/" + strconv.Itoa(index)}
 	}
 	type probeResult struct {
-		infos []MovieAssetInfo
+		infos []sdkmedia.MovieAssetInfo
 		err   error
 	}
 	result := make(chan probeResult, 1)
 	go func() {
-		infos, err := client.ProbeMovieAssets(context.Background(), assets, MovieAssetProbeOptions{Concurrency: concurrency})
+		infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.MovieAssetProbeOptions{Concurrency: concurrency})
 		result <- probeResult{infos: infos, err: err}
 	}()
 	for range concurrency {
@@ -190,7 +192,7 @@ func TestProbeMovieAssetsReturnsContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan error, 1)
 	go func() {
-		_, err := client.ProbeMovieAssets(ctx, []MovieAsset{{Type: assetTypeImage, URL: server.URL + "/blocked.png"}}, MovieAssetProbeOptions{})
+		_, err := client.Media().Probe(ctx, []sdkmedia.MovieAsset{{Type: "image", URL: server.URL + "/blocked.png"}}, sdkmedia.MovieAssetProbeOptions{})
 		result <- err
 	}()
 	<-started
@@ -200,7 +202,7 @@ func TestProbeMovieAssetsReturnsContextCancellation(t *testing.T) {
 	}
 }
 
-// updateAtomicMax 以 CAS 循环维护原子最大值：普通并发测试与 stress 测试共用。
+// updateAtomicMax uses CAS to share a peak counter across concurrency and stress tests.
 func updateAtomicMax(target *atomic.Int64, value int64) {
 	for {
 		current := target.Load()

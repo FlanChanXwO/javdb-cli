@@ -10,7 +10,7 @@ import (
 
 	"github.com/FlanChanXwO/javdb-cli/internal/config/settings"
 	storageroute "github.com/FlanChanXwO/javdb-cli/internal/storage/route"
-	"github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkrouting "github.com/FlanChanXwO/javdb-cli/sdk/routing"
 )
 
 // isolateHome points the platform home lookups at a fresh temp directory so config
@@ -26,10 +26,10 @@ func isolateHome(t *testing.T) string {
 }
 
 // fakeAutoHost 构造注入 fake cache/selector 的 autoHost，并记录调用。
-func fakeAutoHost(t *testing.T, host string, reused bool) (autoHost, func() string, func() *javdb.AutoHostOptions) {
+func fakeAutoHost(t *testing.T, host string, reused bool) (autoHost, func() string, func() *sdkrouting.AutoHostOptions) {
 	t.Helper()
 	var saved string
-	var captured javdb.AutoHostOptions
+	var captured sdkrouting.AutoHostOptions
 	ah := autoHost{
 		loadCache: func(path string) (storageroute.Document, bool, error) {
 			return storageroute.Document{}, false, nil
@@ -38,12 +38,12 @@ func fakeAutoHost(t *testing.T, host string, reused bool) (autoHost, func() stri
 			saved = doc.Host
 			return nil
 		},
-		selectHost: func(ctx context.Context, opts javdb.AutoHostOptions) (javdb.AutoHostResult, error) {
+		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
 			captured = opts
-			return javdb.AutoHostResult{Host: host, ReusedPreferred: reused}, nil
+			return sdkrouting.AutoHostResult{Host: host, ReusedPreferred: reused}, nil
 		},
 	}
-	return ah, func() string { return saved }, func() *javdb.AutoHostOptions { return &captured }
+	return ah, func() string { return saved }, func() *sdkrouting.AutoHostOptions { return &captured }
 }
 
 func TestNewBuildsFixedHostClientWithoutNetwork(t *testing.T) {
@@ -55,7 +55,7 @@ func TestNewBuildsFixedHostClientWithoutNetwork(t *testing.T) {
 	if c == nil {
 		t.Fatal("New returned nil client")
 	}
-	if got := c.Token(); got != "" {
+	if got := c.Auth().Token(); got != "" {
 		t.Fatalf("Token() = %q, want empty", got)
 	}
 }
@@ -74,7 +74,7 @@ func TestNewCreatesAndPersistsDeviceUUID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New error = %v", err)
 	}
-	id1 := first.API().DeviceUUID()
+	id1 := first.Auth().DeviceUUID()
 	if id1 == "" {
 		t.Fatal("DeviceUUID() is empty")
 	}
@@ -87,7 +87,7 @@ func TestNewCreatesAndPersistsDeviceUUID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second New error = %v", err)
 	}
-	if got := second.API().DeviceUUID(); got != id1 {
+	if got := second.Auth().DeviceUUID(); got != id1 {
 		t.Fatalf("reused DeviceUUID = %q, want %q", got, id1)
 	}
 }
@@ -98,7 +98,7 @@ func TestNewCarriesToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New error = %v", err)
 	}
-	if got := c.Token(); got != "tok" {
+	if got := c.Auth().Token(); got != "tok" {
 		t.Fatalf("Token() = %q, want tok", got)
 	}
 }
@@ -109,10 +109,10 @@ func TestBuildClientCarriesTokenAndDevice(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildClient error = %v", err)
 	}
-	if got := c.Token(); got != "tok" {
+	if got := c.Auth().Token(); got != "tok" {
 		t.Fatalf("Token() = %q, want tok", got)
 	}
-	if got := c.API().DeviceUUID(); got != "dev-1" {
+	if got := c.Auth().DeviceUUID(); got != "dev-1" {
 		t.Fatalf("DeviceUUID() = %q, want dev-1", got)
 	}
 }
@@ -128,9 +128,9 @@ func TestResolveBaseURLFixedBypassesCacheAndSelector(t *testing.T) {
 			called = true
 			return nil
 		},
-		selectHost: func(ctx context.Context, opts javdb.AutoHostOptions) (javdb.AutoHostResult, error) {
+		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
 			called = true
-			return javdb.AutoHostResult{}, nil
+			return sdkrouting.AutoHostResult{}, nil
 		},
 	}
 	rt := settings.Runtime{Host: settings.HostMirror, BaseURL: "https://jdforrepam.com"}
@@ -157,11 +157,11 @@ func TestResolveBaseURLAutoCacheHitReusesWithoutSaving(t *testing.T) {
 			saveCalled = true
 			return nil
 		},
-		selectHost: func(ctx context.Context, opts javdb.AutoHostOptions) (javdb.AutoHostResult, error) {
+		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
 			if opts.PreferredHost != cached {
 				t.Fatalf("PreferredHost = %q, want %q", opts.PreferredHost, cached)
 			}
-			return javdb.AutoHostResult{Host: cached, ReusedPreferred: true}, nil
+			return sdkrouting.AutoHostResult{Host: cached, ReusedPreferred: true}, nil
 		},
 	}
 	baseURL, err := resolveBaseURL(settings.Runtime{Host: settings.HostAuto}, ah)
@@ -217,8 +217,8 @@ func TestResolveBaseURLAutoCacheFailureErrors(t *testing.T) {
 			return storageroute.Document{}, false, errors.New("corrupt cache")
 		},
 		saveCache: func(path string, doc storageroute.Document) error { return nil },
-		selectHost: func(ctx context.Context, opts javdb.AutoHostOptions) (javdb.AutoHostResult, error) {
-			return javdb.AutoHostResult{}, nil
+		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
+			return sdkrouting.AutoHostResult{}, nil
 		},
 	}
 	_, err := resolveBaseURL(settings.Runtime{Host: settings.HostAuto}, ah)
@@ -233,8 +233,8 @@ func TestResolveBaseURLAutoSelectorFailureErrors(t *testing.T) {
 			return storageroute.Document{}, false, nil
 		},
 		saveCache: func(path string, doc storageroute.Document) error { return nil },
-		selectHost: func(ctx context.Context, opts javdb.AutoHostOptions) (javdb.AutoHostResult, error) {
-			return javdb.AutoHostResult{}, errors.New("all hosts offline")
+		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
+			return sdkrouting.AutoHostResult{}, errors.New("all hosts offline")
 		},
 	}
 	_, err := resolveBaseURL(settings.Runtime{Host: settings.HostAuto}, ah)
@@ -251,8 +251,8 @@ func TestResolveBaseURLAutoSaveFailureErrors(t *testing.T) {
 		saveCache: func(path string, doc storageroute.Document) error {
 			return errors.New("disk full")
 		},
-		selectHost: func(ctx context.Context, opts javdb.AutoHostOptions) (javdb.AutoHostResult, error) {
-			return javdb.AutoHostResult{Host: "https://selected.example"}, nil
+		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
+			return sdkrouting.AutoHostResult{Host: "https://selected.example"}, nil
 		},
 	}
 	_, err := resolveBaseURL(settings.Runtime{Host: settings.HostAuto}, ah)
@@ -311,8 +311,8 @@ func TestResolveClientCreatesConfigBeforeSelection(t *testing.T) {
 			return storageroute.Document{}, false, nil
 		},
 		saveCache: func(path string, doc storageroute.Document) error { return nil },
-		selectHost: func(ctx context.Context, opts javdb.AutoHostOptions) (javdb.AutoHostResult, error) {
-			return javdb.AutoHostResult{}, errors.New("selection failed")
+		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
+			return sdkrouting.AutoHostResult{}, errors.New("selection failed")
 		},
 	}
 	// 默认 auto host；selectHost 注入失败以模拟断网选线失败。

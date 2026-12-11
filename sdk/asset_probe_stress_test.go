@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 )
 
 type probeStressResult struct {
@@ -19,7 +21,7 @@ type probeStressResult struct {
 	requestCount    int64
 	maxActive       int64
 	invalidMetadata int
-	// peakHeapAlloc 是 Go heap peak sample，不是 RSS。
+	// peakHeapAlloc samples peak Go heap allocation, not RSS.
 	peakHeapAlloc uint64
 	wallTime      time.Duration
 }
@@ -67,12 +69,12 @@ func runProbeStressCase(t *testing.T, assetCount, concurrency int) probeStressRe
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	assets := make([]MovieAsset, assetCount)
+	assets := make([]sdkmedia.MovieAsset, assetCount)
 	paths := make(map[string]struct{}, assetCount)
 	for index := range assets {
 		path := "/img/" + strconv.Itoa(index) + ".png"
 		paths[path] = struct{}{}
-		assets[index] = MovieAsset{Type: assetTypeImage, URL: server.URL + path}
+		assets[index] = sdkmedia.MovieAsset{Type: "image", URL: server.URL + path}
 	}
 	if len(paths) != assetCount {
 		t.Fatalf("generated %d unique URLs, want %d", len(paths), assetCount)
@@ -101,7 +103,7 @@ func runProbeStressCase(t *testing.T, assetCount, concurrency int) probeStressRe
 		}
 	}()
 	start := time.Now()
-	infos, err := client.ProbeMovieAssets(context.Background(), assets, MovieAssetProbeOptions{Concurrency: concurrency})
+	infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.MovieAssetProbeOptions{Concurrency: concurrency})
 	wallTime := time.Since(start)
 	close(stopSampling)
 	sampler.Wait()
@@ -111,7 +113,7 @@ func runProbeStressCase(t *testing.T, assetCount, concurrency int) probeStressRe
 	}
 	invalidMetadata := 0
 	for _, info := range infos {
-		if info.Metadata != (MovieAssetMetadata{Width: 31, Height: 17}) {
+		if info.Metadata != (sdkmedia.MovieAssetMetadata{Width: 31, Height: 17}) {
 			invalidMetadata++
 		}
 	}

@@ -19,7 +19,7 @@ import (
 func NewShow(options *session.Options, streams *environment.Streams) *cobra.Command {
 	var asJSON, asNDJSON bool
 	runOne := func(c *session.Client, ctx context.Context, ref string) (string, map[string]any, error) {
-		eid, err := c.ResolveEntity(ctx, "list", ref, "censored")
+		eid, err := c.Entities().Resolve(ctx, "list", ref, "censored")
 		if err != nil {
 			return "", nil, err
 		}

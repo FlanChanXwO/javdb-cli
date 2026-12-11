@@ -3,10 +3,12 @@ package tags
 import (
 	"fmt"
 	"strings"
+
+	contracttag "github.com/FlanChanXwO/javdb-cli/sdk/tag"
 )
 
 // AliasMap 将大小写折叠后的 id、英文名、中文名映射到 canonical id。
-func AliasMap(doc *Doc) map[string]string {
+func AliasMap(doc *contracttag.Doc) map[string]string {
 	aliases := make(map[string]string)
 	if doc == nil {
 		return aliases

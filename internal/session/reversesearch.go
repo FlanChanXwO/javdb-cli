@@ -11,6 +11,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/reversesearch/cache"
 	"github.com/FlanChanXwO/javdb-cli/internal/reversesearch/provider"
 	"github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkimagesearch "github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
 )
 
 // ReverseSearchSetup 是一次反搜调用所需的公开 SDK client 与已解析 source。
@@ -18,7 +19,7 @@ type ReverseSearchSetup struct {
 	Client *Client
 	// Source 是本次调用选中的 source（已展开环境 header）；builtin 时
 	// Name 为 "builtin"。
-	Source javdb.ReverseSearchSource
+	Source sdkimagesearch.ReverseSearchSource
 	// CacheEnabled 反映配置与 --no-cache 之外的缓存开关。
 	CacheEnabled bool
 	// HTTPClient 是装配了最终代理配置的 HTTP client，供图片 URL 读取与
@@ -56,7 +57,7 @@ func NewReverseSearchClient(options *Options, explicitSource string) (*ReverseSe
 		return nil, err
 	}
 
-	var cacheAdapter javdb.ReverseSearchCache
+	var cacheAdapter sdkimagesearch.ReverseSearchCache
 	if resolved.Cache {
 		cacheDir, err := paths.ReverseSearchCacheDir()
 		if err != nil {
@@ -91,7 +92,7 @@ func NewReverseSearchClient(options *Options, explicitSource string) (*ReverseSe
 		javdb.WithToken(token),
 		javdb.WithDeviceUUID(rt.DeviceUUID),
 		javdb.WithLang(rt.Lang),
-		javdb.WithReverseSearch(javdb.ReverseSearchOptions{
+		javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{
 			Cache:          cacheAdapter,
 			Retries:        resolved.Retries,
 			RetryWait:      resolved.RetryWait,
@@ -110,20 +111,20 @@ func NewReverseSearchClient(options *Options, explicitSource string) (*ReverseSe
 }
 
 // selectResolvedSource 返回 sourceName 对应的已展开 source；builtin 返回保留名。
-func selectResolvedSource(resolved settings.ResolvedReverseSearch, sourceName string) (javdb.ReverseSearchSource, error) {
+func selectResolvedSource(resolved settings.ResolvedReverseSearch, sourceName string) (sdkimagesearch.ReverseSearchSource, error) {
 	if sourceName == provider.BuiltinName {
-		return javdb.ReverseSearchSource{Name: provider.BuiltinName}, nil
+		return sdkimagesearch.ReverseSearchSource{Name: provider.BuiltinName}, nil
 	}
 	for _, source := range resolved.Sources {
 		if source.Name == sourceName {
-			return javdb.ReverseSearchSource{
+			return sdkimagesearch.ReverseSearchSource{
 				Name:    source.Name,
 				URL:     source.URL,
 				Headers: source.Headers,
 			}, nil
 		}
 	}
-	return javdb.ReverseSearchSource{}, fmt.Errorf("reverse search source %q is not defined", sourceName)
+	return sdkimagesearch.ReverseSearchSource{}, fmt.Errorf("reverse search source %q is not defined", sourceName)
 }
 
 // sdkCacheAdapter 把本机文件缓存适配为公开 SDK 缓存接口；source 由本次调用
@@ -134,24 +135,24 @@ type sdkCacheAdapter struct {
 	source string
 }
 
-func (a sdkCacheAdapter) Get(ctx context.Context, key string) (javdb.ReverseSearchResponse, bool, error) {
+func (a sdkCacheAdapter) Get(ctx context.Context, key string) (sdkimagesearch.ReverseSearchResponse, bool, error) {
 	response, hit, err := a.store.Get(a.source, key)
 	if err != nil || !hit {
-		return javdb.ReverseSearchResponse{}, hit, err
+		return sdkimagesearch.ReverseSearchResponse{}, hit, err
 	}
 	return mapStoreResponse(response), true, nil
 }
 
-func (a sdkCacheAdapter) Put(ctx context.Context, key string, response javdb.ReverseSearchResponse) error {
+func (a sdkCacheAdapter) Put(ctx context.Context, key string, response sdkimagesearch.ReverseSearchResponse) error {
 	return a.store.Put(a.source, key, mapSDKResponse(response))
 }
 
-func mapStoreResponse(response *provider.Response) javdb.ReverseSearchResponse {
-	normalized := javdb.ReverseSearchResponse{Source: response.Source}
+func mapStoreResponse(response *provider.Response) sdkimagesearch.ReverseSearchResponse {
+	normalized := sdkimagesearch.ReverseSearchResponse{Source: response.Source}
 	for _, candidate := range response.Candidates {
-		mapped := javdb.ReverseSearchCandidate{VideoCode: candidate.VideoCode, Similarity: candidate.Similarity}
+		mapped := sdkimagesearch.ReverseSearchCandidate{VideoCode: candidate.VideoCode, Similarity: candidate.Similarity}
 		for _, frame := range candidate.Frames {
-			mapped.Frames = append(mapped.Frames, javdb.ReverseSearchFrame{
+			mapped.Frames = append(mapped.Frames, sdkimagesearch.ReverseSearchFrame{
 				ImageName:    frame.ImageName,
 				Similarity:   frame.Similarity,
 				Timestamp:    frame.Timestamp,
@@ -163,7 +164,7 @@ func mapStoreResponse(response *provider.Response) javdb.ReverseSearchResponse {
 	return normalized
 }
 
-func mapSDKResponse(response javdb.ReverseSearchResponse) *provider.Response {
+func mapSDKResponse(response sdkimagesearch.ReverseSearchResponse) *provider.Response {
 	normalized := &provider.Response{Source: response.Source}
 	for _, candidate := range response.Candidates {
 		mapped := provider.Candidate{VideoCode: candidate.VideoCode, Similarity: candidate.Similarity}

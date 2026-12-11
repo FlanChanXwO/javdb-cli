@@ -7,7 +7,45 @@ package jsonx
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 )
+
+// Object 保留数字 ID 原文，其余数字沿用既有 float64 语义。
+type Object map[string]any
+
+// UnmarshalJSON 解码源对象，避免数字 ID 在通用 map 中丢失精度。
+func (o *Object) UnmarshalJSON(raw []byte) error {
+	var fields map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&fields); err != nil {
+		return err
+	}
+	keepIDs(fields, "")
+	*o = fields
+	return nil
+}
+
+// keepIDs 保留嵌套对象的数字 ID，维持其他字段的既有数值类型。
+func keepIDs(value any, key string) any {
+	switch v := value.(type) {
+	case map[string]any:
+		for k, item := range v {
+			v[k] = keepIDs(item, k)
+		}
+	case []any:
+		for i, item := range v {
+			v[i] = keepIDs(item, key)
+		}
+	case json.Number:
+		if key != "id" && !strings.HasSuffix(key, "_id") {
+			if number, err := v.Float64(); err == nil {
+				return number
+			}
+		}
+	}
+	return value
+}
 
 // ObjectArray 解码 JSON object 数组；空值、null、非法 JSON 或非数组返回 nil。
 // 数组中的 null 元素按 encoding/json 的既有语义保留为 nil map。
@@ -15,9 +53,13 @@ func ObjectArray(raw json.RawMessage) []map[string]any {
 	if len(raw) == 0 {
 		return nil
 	}
-	var out []map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil {
+	var objects []Object
+	if err := json.Unmarshal(raw, &objects); err != nil || objects == nil {
 		return nil
+	}
+	out := make([]map[string]any, len(objects))
+	for i, object := range objects {
+		out[i] = object
 	}
 	return out
 }

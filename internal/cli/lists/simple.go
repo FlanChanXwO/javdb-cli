@@ -3,6 +3,7 @@ package lists
 import (
 	"context"
 	"fmt"
+	sdklist "github.com/FlanChanXwO/javdb-cli/sdk/list"
 	"io"
 	"log/slog"
 
@@ -12,14 +13,13 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 // NewSimple 构造 lists simple 子命令。
 func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Command {
 	var isID bool
 	var asJSON, asNDJSON bool
-	runOne := func(c *session.Client, ctx context.Context, ref string, useID bool) (string, []javdb.SimpleList, error) {
+	runOne := func(c *session.Client, ctx context.Context, ref string, useID bool) (string, []sdklist.Membership, error) {
 		mid := ref
 		var err error
 		if !useID {

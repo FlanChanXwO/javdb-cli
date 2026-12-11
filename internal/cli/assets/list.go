@@ -2,6 +2,8 @@ package assets
 
 import (
 	"fmt"
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
+	sdkmovie "github.com/FlanChanXwO/javdb-cli/sdk/movie"
 	"io"
 	"strconv"
 	"strings"
@@ -15,7 +17,6 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 type assetListItem struct {
@@ -60,8 +61,8 @@ func NewList(options *session.Options, streams *environment.Streams) *cobra.Comm
 				if err != nil {
 					return err
 				}
-				assets := javdb.MovieAssetsFromDetail(movie)
-				descs := javdb.MovieAssetDescriptions(movie)
+				assets := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: movie})
+				descs := sdkmedia.Descriptions(sdkmovie.Movie{Fields: movie})
 				assets, descs, err = filterAssets(assets, descs, typeFilter)
 				if err != nil {
 					return err
@@ -72,7 +73,7 @@ func NewList(options *session.Options, streams *environment.Streams) *cobra.Comm
 				}
 				infos := assetInfosWithoutMetadata(assets)
 				if probeSettings.Enabled {
-					infos, err = c.ProbeMovieAssets(ctx, assets, javdb.MovieAssetProbeOptions{
+					infos, err = c.Media().Probe(ctx, assets, sdkmedia.MovieAssetProbeOptions{
 						Concurrency: probeSettings.Concurrency,
 					})
 					if err != nil {
@@ -101,8 +102,8 @@ func resolveAssetProbeSettings() (settings.ResolvedAssetProbe, error) {
 	return settings.ResolveAssetProbe(configured)
 }
 
-func assetInfosWithoutMetadata(assets []javdb.MovieAsset) []javdb.MovieAssetInfo {
-	infos := make([]javdb.MovieAssetInfo, len(assets))
+func assetInfosWithoutMetadata(assets []sdkmedia.MovieAsset) []sdkmedia.MovieAssetInfo {
+	infos := make([]sdkmedia.MovieAssetInfo, len(assets))
 	for index, asset := range assets {
 		infos[index].Asset = asset
 	}
@@ -110,12 +111,12 @@ func assetInfosWithoutMetadata(assets []javdb.MovieAsset) []javdb.MovieAssetInfo
 }
 
 // filterAssets 按 --type 过滤;仅接受 image/video,空串表示全部。
-func filterAssets(assets []javdb.MovieAsset, descs []string, typeFilter string) ([]javdb.MovieAsset, []string, error) {
+func filterAssets(assets []sdkmedia.MovieAsset, descs []string, typeFilter string) ([]sdkmedia.MovieAsset, []string, error) {
 	switch typeFilter {
 	case "":
 		return assets, descs, nil
 	case "image", "video":
-		filtered := make([]javdb.MovieAsset, 0, len(assets))
+		filtered := make([]sdkmedia.MovieAsset, 0, len(assets))
 		filteredDescs := make([]string, 0, len(descs))
 		for i, asset := range assets {
 			if asset.Type == typeFilter {
@@ -131,7 +132,7 @@ func filterAssets(assets []javdb.MovieAsset, descs []string, typeFilter string) 
 
 // selectAssets 应用 1-based selector;无 selector 时原样返回全部。
 // assetCount 是过滤后资产总数，range 在展开前先校验上界。
-func selectAssets(assets []javdb.MovieAsset, descs []string, selector string) ([]javdb.MovieAsset, []string, error) {
+func selectAssets(assets []sdkmedia.MovieAsset, descs []string, selector string) ([]sdkmedia.MovieAsset, []string, error) {
 	selected, err := parseAssetSelector(selector, len(assets))
 	if err != nil {
 		return nil, nil, err
@@ -144,7 +145,7 @@ func selectAssets(assets []javdb.MovieAsset, descs []string, selector string) ([
 			return nil, nil, fmt.Errorf(i18n.T("assets.selector_out_of_range"), n, len(assets))
 		}
 	}
-	picked := make([]javdb.MovieAsset, 0, len(selected))
+	picked := make([]sdkmedia.MovieAsset, 0, len(selected))
 	pickedDescs := make([]string, 0, len(selected))
 	for _, n := range selected {
 		picked = append(picked, assets[n-1])
@@ -154,7 +155,7 @@ func selectAssets(assets []javdb.MovieAsset, descs []string, selector string) ([
 }
 
 // renderAssetList 按输出模式写出资产列表。
-func renderAssetList(out io.Writer, mode record.OutputMode, infos []javdb.MovieAssetInfo, descs []string) error {
+func renderAssetList(out io.Writer, mode record.OutputMode, infos []sdkmedia.MovieAssetInfo, descs []string) error {
 	switch mode {
 	case record.OutputHuman:
 		return renderAssetTable(out, infos, descs)
@@ -196,7 +197,7 @@ func renderAssetList(out io.Writer, mode record.OutputMode, infos []javdb.MovieA
 	return nil
 }
 
-func flattenAssetInfos(infos []javdb.MovieAssetInfo) []assetListItem {
+func flattenAssetInfos(infos []sdkmedia.MovieAssetInfo) []assetListItem {
 	items := make([]assetListItem, len(infos))
 	for index, info := range infos {
 		items[index] = assetListItem{
@@ -211,7 +212,7 @@ func flattenAssetInfos(infos []javdb.MovieAssetInfo) []assetListItem {
 }
 
 // renderAssetTable 输出 TTY 编号表格;描述列仅存在于 TTY 渲染层。
-func renderAssetTable(out io.Writer, infos []javdb.MovieAssetInfo, descs []string) error {
+func renderAssetTable(out io.Writer, infos []sdkmedia.MovieAssetInfo, descs []string) error {
 	width := len(strconv.Itoa(len(infos)))
 	if width < 1 {
 		width = 1
@@ -228,14 +229,14 @@ func renderAssetTable(out io.Writer, infos []javdb.MovieAssetInfo, descs []strin
 	return nil
 }
 
-func formatAssetSize(metadata javdb.MovieAssetMetadata) string {
+func formatAssetSize(metadata sdkmedia.MovieAssetMetadata) string {
 	if metadata.Width <= 0 || metadata.Height <= 0 {
 		return "-"
 	}
 	return fmt.Sprintf("%dx%d", metadata.Width, metadata.Height)
 }
 
-func formatAssetDuration(metadata javdb.MovieAssetMetadata) string {
+func formatAssetDuration(metadata sdkmedia.MovieAssetMetadata) string {
 	if metadata.Duration <= 0 {
 		return "-"
 	}

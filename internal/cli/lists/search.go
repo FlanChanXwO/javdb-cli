@@ -11,7 +11,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	"github.com/FlanChanXwO/javdb-cli/sdk"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // NewSearch builds the lists search command.
@@ -20,8 +20,9 @@ func NewSearch(options *session.Options, streams *environment.Streams) *cobra.Co
 	var zone string
 	var asJSON, asNDJSON bool
 	runOne := func(c *session.Client, ctx context.Context, keyword string) ([]map[string]any, error) {
-		res, err := c.Search(ctx, keyword, javdb.SearchOptions{
-			Page: page, Limit: limit, Zone: zone, Type: "list",
+		res, err := c.Search(ctx, native.SearchQuery{
+			Keyword: keyword,
+			Page:    page, Limit: limit, Zone: zone, Type: "list",
 		})
 		if err != nil {
 			return nil, err

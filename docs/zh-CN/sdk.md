@@ -2,237 +2,183 @@
 
 [文档导航](index.md) · [English](../en/sdk.md)
 
-公开 SDK 的导入路径为 `github.com/FlanChanXwO/javdb-cli/sdk`，并声明为
-`package javdb`。它与 CLI 共享同一远程能力面，不会为应用自动读取 `auth.json` 或管理本机账号。
+公开入口为 `github.com/FlanChanXwO/javdb-cli/sdk`（`package javdb`）。CLI 与 SDK
+共用同进程 JavDB 源实现。应用应固定已发布的模块 tag。
 
-## 安装与创建
-
-应用应钉住已发布的精确 tag：
-
-```bash
-go get github.com/FlanChanXwO/javdb-cli/sdk@vX.Y.Z
-```
-
-## 从 `/javdb` 迁移
-
-这是一次破坏性导入路径迁移。将每个 import declaration 中的
-`github.com/FlanChanXwO/javdb-cli/javdb` 替换为
-`github.com/FlanChanXwO/javdb-cli/sdk`，再解析包含本次迁移的发布版本依赖。
-package 名、公开类型和已记录的方法仍为 `javdb`，因此 `javdb.New` 等选择器无需修改。
-旧的 `/javdb` 导入路径不再受支持。
+## 创建与查询
 
 ```go
-client, err := javdb.New(
-    javdb.WithHost(javdb.HostMirror),
-    javdb.WithProxy("http://127.0.0.1:7890"),
-    javdb.WithToken(existingJWT),
-    javdb.WithLang("en"),
-    javdb.WithDeviceUUID(stableDeviceUUID),
+import (
+    "context"
+    "github.com/FlanChanXwO/javdb-cli/sdk"
+    "github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
-if err != nil {
-    return err
-}
-```
 
-只有调用方明确需要时才选择 `HostMain` 或绝对 URL。`WithTimeout` 配置 HTTP client。
-若需要跨进程稳定 device identity，可使用 `javdb.LoadOrCreateDeviceUUID(path)`，再把返回值传给
-`WithDeviceUUID`。
-
-## 显式自动选线
-
-`SelectAutoHost` 显式探测 App API 并返回最快主机 URL；`javdb.New` 自身从不选线，
-`javdb.New(javdb.WithHost("auto"))` 不会自动联网。选线后再用具体主机构造 client：
-
-```go
-result, err := javdb.SelectAutoHost(ctx, javdb.AutoHostOptions{
-    PreferredHost: cachedHost, // 可选；上次已验证、可复用的主机
-    Proxy:         proxy,
-    DeviceUUID:    deviceUUID,
-    Lang:          "en",
-})
-if err != nil {
-    return err
-}
-client, err := javdb.New(javdb.WithHost(result.Host), javdb.WithToken(token))
-if err != nil {
-    return err
-}
-```
-
-`AutoHostOptions.PreferredHost` 会被优先验证。验证成功时，SDK 立即原样返回该主机并令
-`result.ReusedPreferred == true`，不会继续探测或排序其他候选，调用方也无需重写线路缓存。
-只有 preferred 主机不可复用时，SDK 才发现并探测候选，返回最快的成功主机并令
-`ReusedPreferred == false`。SDK 不负责持久化任何结果。`Latency` 是返回主机单次
-`/startup` 请求耗时。选线探测使用零重试，延迟样本不会被重试污染。
-`AutoHostOptions.Timeout` 约束每次探测请求（包括 preferred 主机验证）；零值沿用 transport
-既有的 20 秒默认值。context 取消会立即中止选线。
-
-## 登录
-
-```go
+client, err := javdb.New(javdb.WithHost(javdb.HostMirror))
+if err != nil { return err }
 ctx := context.Background()
-challenge, err := client.FetchLoginCaptcha(ctx)
-if err != nil {
-    return err
-}
-```
-
-向用户展示 `challenge.Image`（解码后的 GIF 字节），收集用户输入的 `answer`。
-`challenge.ExpiresIn` 是服务端返回的有效时长。使用同一 client，将挑战 key 与答案一起提交：
-
-```go
-token, err := client.LoginWithCaptcha(ctx, username, password, challenge.Key, answer)
-if err != nil {
-    return err
-}
-userID, username, err := client.ResolveUserID(ctx)
-```
-
-登录成功后 token 已保存在 client 内。现有 `Login(ctx, username, password)` 保留纯密码
-登录协议，供仍接受该协议的服务端调用使用。验证码获取和两种登录方式均支持 context
-取消。凭据与持久化由调用方负责。JWT 或密码不得进入日志、panic、错误包装或测试 fixture。
-
-`client.CheckAuth(ctx)` 通过服务端验证当前 token，被拒绝时返回认证错误，直接报告结果。
-`ResolveUserID` 继续负责身份解析，可直接读取本地 JWT claims。
-`LinkImageCandidates(ctx, resolver, response, opts)` 通过 `ImageMovieResolver`
-（`ResolveMovieIDExact`、`MovieDetail`）关联已有反搜候选，保留顺序和逐项错误，
-允许调用方处理认证而保持 provider 上传只执行一次。`SearchByImage` 保留既有行为。
-
-## 能力
-
-所有执行网络请求的 `Client` 方法都会将调用方传入的 `ctx` 取消信号与截止时间透传到底层
-App API transport（传入 `nil` 时安全回退为 `context.Background()`）。
-
-| 能力 | 方法 |
-| --- | --- |
-| 发现 | `Search`、`MovieDetail`、`ResolveMovieID`、`Browse`、`ResolveTags` |
-| 评论 | `MovieComments` |
-| 本地影片资源 | `MovieAssets`、`DownloadMovieAsset`、`MovieAsset`、`MovieAssetsFromDetail`、`MovieAssetDescriptions`、`ImageAssetFormat` |
-| 实体图 | `ResolveEntity`、`EntityDetail`、`EntityMovies`、`AllEntityMovies` |
-| 磁力 | `MovieMagnets`、`FilterMagnets`、`PickBestMagnet`、`RankMagnets`、`MagnetURI` |
-| 排行 | `RankingsMovies`、`RankingsActors`、`RankingsPlayback`、`Top250` |
-| 个人状态 | `WatchedMovies`、`WantMovies`、`Mark`、`Unmark`、`Collected`、`RecentViewed` |
-| 合集 | `MyLists`、`ListInfo`、`RelatedLists`、`SimpleLists`、`AddToList`、`RemoveFromList` |
-| 标签目录 | `RefreshTagTaxonomy`、`LoadOrRefreshTaxonomy` |
-
-`ResolveMovieID(ctx, number)` 会去除首尾空白，并优先进行大小写不敏感的完整番号匹配。
-没有完整匹配时，唯一且无歧义的格式等价番号（例如分隔符差异）也可以接受；对应多个不同影片
-ID 或只有模糊候选时返回错误，绝不会回退到搜索结果的首项。
-
-`RankingsMovies` 与 `RankingsPlayback` 接受 `censored`、`uncensored`、`western`、
-`fc2` 等分区名称，也接受已转换的数字字符串；已知名称会在请求前归一化。三个排行方法均接受
-`day`、`week`、`month`，也接受 API 形式的 `daily`、`weekly`、`monthly`。
-`RankingPeriod` 提供短周期到 API 周期的映射；`ActorPeriod` 作为废弃兼容别名继续保留。
-
-许多列表操作返回 `SearchResult`，可按响应维度取值：
-
-```go
-result, err := client.Search(ctx, "SSIS", javdb.SearchOptions{
-    Zone:  "censored",
-    Limit: 10,
+page, err := client.Movies().Search(ctx, movie.SearchRequest{
+    Keyword: "ABC-123",
+    Page: 1,
 })
-movies := result.Movies()
-actors := result.Named("actors")
+if err != nil { return err }
+for _, item := range page.Items {
+    // item.ID、item.Number、item.Title、item.ReleaseDate、item.Fields
+}
 ```
 
-`MovieComments(ctx, movieID, page, limit)` 只请求一页，绝不会遍历后续页。非正值会使用第 `1` 页、
-每页 `20` 条，与 CLI 的单页默认语义一致。
+`New` 保持离线构造，默认使用 mirror、英文和 20 秒请求超时。选项包括 `WithHost`、
+`WithToken`、`WithProxy`、`WithDeviceUUID`、`WithTimeout`、`WithLang`、
+`WithReverseSearch`。host 支持 `mirror`、`main` 或明确的 base URL。需要跨进程提交
+登录挑战时，由应用提供稳定的设备 UUID。凭据、设备、线路和标签缓存由调用方持久化。
 
-`MovieAssets(ctx, movieID)` 以固定的顺序返回影片媒体资产的最小
-`MovieAsset{Type, URL}` 序列：thumbnail、cover（详情提供时）、
-全部预览图（优先 `large_url`，回退 `thumb_url`）、预览视频。缺失项直接跳过，因此序列长度
-随影片而变。`Type` 只有 `"image"` 与 `"video"`。该模型刻意不携带尺寸、时长、
-id/index/role 等元数据。
+## 领域与结果
 
-`DownloadMovieAsset(ctx, asset, target)` 把单个资产下载到精确路径并返回写入字节数。图片会先校验
-（CDN 混淆时 XOR 解包，再魔数校验）并原子发布，不做任何格式转换。视频由 target 后缀决定输出格式：
-`.ts` 保留解密校验后的 MPEG-TS；`.mp4` 通过纯 Go remux 生成 Fast Start MP4（ftyp → moov → mdat），
-无 ffmpeg、无转码；其余后缀返回 `unsupported video output format`。不支持的编码（HEVC、AC-3 等）
-明确失败。context 取消会中断所有阶段且不留下输出文件。
+| 入口 | 操作 |
+| --- | --- |
+| `Movies()` | `Get`、`ResolveNumber`、`ResolveNumberExact`、`Search`、`ListMagnets`、`ListReviews` |
+| `Entities()` | actor、series、maker、director、code、list 的 `Search`、`Resolve`、`Get`、`ListMovies`、`AllMovies` |
+| `Lists()` | `Mine`、`Related`、`Get`、`ListMemberships`、`AddMovie`、`RemoveMovie` |
+| `Library()` | `UpdateEntry`、`RemoveEntry`、`AllWatched`、`AllWanted`、`AllRecent`、`AllCollected` |
+| `Tags()` | `Fetch` 拉取双语目录，磁盘写入由调用方决定 |
+| `Rankings()` | `Movies`、`Actors`、`Playback`、`Top250` |
+| `Auth()` | `FetchCaptcha`、`LoginWithCaptcha`、`Login`、`Check`、`ResolveUserID`、`Token`、`SetToken`、`DeviceUUID` |
+| `Media()` | `List`、`Download`、`Probe` |
+| `ImageSearch()` | `Search`、`SearchAndLink` |
+| `Routing()` | `Select` 显式发现与验证线路 |
+| `JavDB()` | `GetMovie` 同时返回原生数据、HTTP 原始响应与影片投影。`Search`、`Browse`、`ListMovieReviews` 接收 JavDB 专属查询选项。 |
 
-MP4 每段要求恰好一个 H.264 PID、至多一个 AAC-LC PID，且每个 ADTS 帧只有一个 raw data block；
-只重封装 channel_configuration 1（mono）和 2（stereo），多轨、不支持的 AAC profile、block 数或
-channel configuration 会明确失败。MP4 忽略 timed ID3。
-TS 发布前校验媒体结构和视频时间轴，保留 ADTS 原文，不套用 MP4 的
-profile/block/channel configuration 限制。
+公开叶包定义领域请求、具名模型和窄接口。只取详情的调用方可接收 `movie.Reader`，
+关键词搜索用 `movie.Searcher`，精确番号查询用 `movie.ExactNumberResolver`。
+`client.Movies()` 同时满足这些接口。`movie.Movie`、`movie.Magnet`、
+`movie.Review`、`entity.Entity`、`list.List` 提供源内 ID 和实际使用的字段；
+`Fields` 保留完整源对象。页结果 `Data` 保留全部响应维度及分页字段。
+后续操作直接使用同一来源返回的 ID。
 
-`ProbeMovieAssets(ctx, assets, options)` 使用固定 worker pool 探测选定的图片与预览视频资产，保持输入
-顺序，并按 `Type + URL` 去重。`MovieAssetProbeOptions.Concurrency == 0` 使用默认值 `4`；负数会被拒绝。
-单个资产错误（包括媒体请求自身超时）是 best-effort；只有调用方的 context 取消或到期才会让整个调用失败。
-图片元数据为 `Width`/`Height`；
-预览视频 `Duration` 为 HLS 时长四舍五入后的整数秒。方法只流式读取 header/首段，不下载完整图片或视频。
+`ResolveNumber` 去除首尾空白，优先匹配大小写不敏感的完整番号，再接受唯一的格式等价
+番号。`ResolveNumberExact` 要求大小写不敏感的完整相等。缺失与歧义均返回错误。
+图片联动始终使用精确匹配。
 
-`MovieAssetsFromDetail` / `MovieAssetDescriptions` 把已取得的详情 map 映射为同一资产序列与仅用于
-TTY 渲染的描述文本；描述文本不得进入机器输出。`ImageAssetFormat(path)` 报告本地图片的检测格式。
+搜索、浏览、实体作品、片单页和评论各请求指定的一页。`Movies().Search` 接收关键词和页码。
+使用分区、排序、搜索维度或服务端条数参数时，将 `sdk/javdb` 导入为 `native`，调用
+`client.JavDB().Search(ctx, native.SearchQuery{Keyword: "ABC-123", Zone: "censored", Type: "movie", Limit: 5})`。
+标签与日期筛选使用 `native.BrowseQuery`，实体作品查询使用 `native.EntityMoviesQuery`。
+`Movies().ListReviews` 用 `movie.ReviewsRequest{Page: 1}` 指定页码，默认每页 20 条。
+需要指定条数时，调用 `JavDB().ListMovieReviews(ctx, movieID, native.ReviewQuery{Page: 1, Limit: 10})`。显式的
+`AllMovies`、`AllWatched`、`AllWanted`、`AllCollected` 聚合既有分页，并同时保留
+部分结果与错误；`AllRecent` 使用现有无分页端点。查询设置沿用各端点实际默认值。
+排行接受 zone 名或数字字符串，周期接受 `day|week|month` 或 `daily|weekly|monthly`。
+
+## 原生响应与错误
 
 ```go
-assets, err := client.MovieAssets(ctx, movieID)
-if err != nil {
-    return err
-}
-for _, asset := range assets {
-    if asset.Type == "video" {
-        _, err := client.DownloadMovieAsset(ctx, asset, "/chosen/output/preview.mp4")
-        return err
-    }
-}
+response, err := client.JavDB().GetMovie(ctx, movieID)
+// err 非 nil 时也可检查 response。
+// response.Raw.StatusCode、response.Raw.Header、response.Raw.Body
+// response.Data["movie"]、response.Movie.ID、response.Movie.Fields
+if err != nil { return err }
 ```
 
-本 API 只写入 thumbnail/preview 资源，不下载完整影片或磁力目标。这是一次破坏性变更：path-per-type
-的 `DownloadMovieAssets`、`MovieAssetDownloadOptions` 与 `MovieAssetDownloadResult` 已移除，
-不保留别名。
-
-更新看过/想看状态及刷新本机公开标签缓存都是 mutation；只有在应用获得明确授权时才调用。
-本地资源写入会创建本地文件，也必须由应用用户明确指定目标路径。
-
-## 错误与兼容性
+`Data` 为 `map[string]json.RawMessage`，保留未知字段和 JSON 数字。`Raw.Body` 保存
+业务信封解码前实际收到的字节。原生数据和通用投影来自同一次请求，共享当前 token、
+设备、代理及 transport。HTTP、业务、解码与读取错误均连同可用响应返回；读取失败保留
+已收到的字节。媒体继续采用流式读取。认证响应和私有字段应保存在应用的私有数据区，
+避免写入日志。
 
 ```go
-var authRequired *javdb.AuthRequired
-if errors.As(err, &authRequired) {
-    // 通过调用方选择的凭据流程重新认证。
+var rejected *apierror.AuthRequired
+if errors.As(err, &rejected) {
+    // 执行应用选定的登录流程。
 }
-
-var apiError *javdb.APIError
-if errors.As(err, &apiError) {
-    // App API 返回 success:0 的服务端失败。
+var upstream *apierror.Error
+if errors.As(err, &upstream) {
+    // upstream.Action、upstream.Message 保留服务端错误。
 }
 ```
 
-公开包才是支持的集成边界。`internal/` 路径、wire payload、签名细节和 `Client.API` escape hatch
-都不是稳定外部契约；集成方应钉住模块版本并只使用已记录的方法与类型。
+错误类型来自 `sdk/apierror`；取消与底层错误链可通过 `errors.Is`、`errors.As` 判断。
+
+## 认证
+
+```go
+challenge, err := client.Auth().FetchCaptcha(ctx)
+if err != nil { return err }
+// 展示 challenge.Image（GIF），收集 answer。
+token, err := client.Auth().LoginWithCaptcha(ctx,
+    username, password, challenge.Key, answer)
+if err != nil { return err }
+```
+
+取题与提交使用同一线路、设备。验证码答案只提交一次。登录成功更新共享 token；失败或
+取消保留当前 token。`ExpiresIn` 为服务端有效期。`Auth().Check` 只验证当前 token。
+接受密码协议的服务端可使用 `Auth().Login`。OCR 模型准备、挑战文件、token 持久化和
+共享重登策略归 CLI/session 或宿主应用管理。
+
+## 片单与个人库写入
+
+```go
+memberships, err := client.Lists().ListMemberships(ctx, movieID)
+if err != nil { return err }
+err = client.Lists().AddMovie(ctx, listID, movieID)
+// RemoveMovie 使用同一 listID、movieID 组合。
+review, err := client.Library().UpdateEntry(ctx, movieID, library.UpdateRequest{
+    Status: "watched", Score: 5, Content: "评论内容",
+})
+```
+
+从 `sdk/library` 导入 `UpdateRequest`。Status 为 `watched` 或 `want_watch`；状态、
+评分和评论沿用一次合并提交。片单增删各提交一次远程写操作。宿主应用应取得账号写入授权。
+
+## 线路与标签
+
+`client.Routing().Select(ctx, routing.AutoHostOptions{PreferredHost: cachedHost,
+Proxy: proxy, DeviceUUID: deviceUUID, Lang: "en"})` 先验证已有线路，成功时设置
+`ReusedPreferred`；验证失败后发现并探测候选，返回最快成功 URL。`Timeout` 作用于
+每次 probe，零值沿用 transport 默认值；测速零重试。以返回的具体 host 创建业务
+client。`New(WithHost("auto"))` 保持离线。
+
+`client.Tags().Fetch(ctx, "censored")` 拉取英文、繁体中文并返回 `tag.Doc`。
+缓存目录由调用方决定；CLI 保留现有标签缓存格式与刷新策略。
+
+## 媒体
+
+`Media().List` 返回 `media.MovieAsset{Type, URL}`，顺序为缩略图、可选封面、预览图、
+预览视频。`media.AssetsFromMovie(detail)` 从已有 `movie.Movie` 提取同一序列，
+`media.Descriptions(detail)` 返回对应的 TTY 标签，`media.ImageFormat(path)` 识别
+本地图片格式。
+
+`Media().Download(ctx, asset, target)` 返回写入字节数。图片在必要的 XOR 还原与验证
+完成后原子发布，并保留已有目标。`.ts` 输出已解密验证的 MPEG-TS，`.mp4` 使用纯 Go
+Fast Start remux，沿用 H.264/AAC-LC、每段一个 H.264 PID、至多一个 AAC PID、每个
+ADTS 帧一个 raw data block，以及 AAC 单双声道约束。MP4 忽略 timed ID3；TS 沿用
+自身的编码验证规则。取消时清理私有临时文件。
+
+`Media().Probe(ctx, assets, media.MovieAssetProbeOptions{Concurrency: 4})` 以固定
+worker 流式探测、保留顺序并按 Type+URL 去重。并发零值使用 4；单项错误使元数据保持
+未知，父 context 取消终止整次操作。视频时长按整数秒舍入。
 
 ## 以图搜番
 
-SDK 通过同一个 `Client` 暴露图片反搜与严格 JavDB 联动：
+`ImageSearch().Search(ctx, imagesearch.ReverseSearchRequest{Image: bytes,
+Filename: "frame.jpg"})` 上传不超过 8 MiB 的 JPEG/PNG/WEBP，默认 provider 为 AVScan。
+`SearchAndLink` 进一步为每个候选精确解析番号，保留 provider 顺序与逐项错误。
+`ImageSearchOptions{SkipMovieDetail: true}` 只解析 ID。
 
-```go
-result, err := client.SearchByImage(ctx, javdb.ReverseSearchRequest{
-    Image:    imageBytes, // 原始 JPEG/PNG/WEBP，≤ 8 MiB
-    Filename: "frame.jpg",
-    Source:   javdb.ReverseSearchSource{Name: "builtin"}, // 或声明式外部 HTTP source
-}, javdb.ImageSearchOptions{})
-if err != nil {
-    // provider 顶层失败；绝不伪造空结果。
-}
-for _, match := range result.Matches {
-    // match.Candidate.VideoCode、match.MovieID、match.Movie、match.Error
-}
-```
+`imagesearch.LinkCandidates(ctx, resolver, response, options)` 经窄接口 `MovieResolver`
+关联已有候选。CLI session 通过 `auth.WithRequestRecovery` 注入认证恢复，
+重新登录后只重试被拒绝的 JavDB 请求，provider 上传保持单次。
+`WithReverseSearch` 注入缓存及既有 provider 重试配置。缓存键继续按 source 隔离，
+`BypassCache` 跳过读写，代理同时作用于 provider 请求。宿主应用负责上传授权与图片 URL
+的出站访问策略。
 
-- `ReverseSearch` 把原始图片上传到所选 source（内置 AVScan 或声明式外部
-  HTTP(S) source），返回规范化候选与帧；multipart 字段固定为 `file`。
-- `SearchByImage` 对每个候选并发执行大小写不敏感、完整相等的严格番号匹配
-  （`ResolveMovieIDExact`，不回退首项）并恢复 provider 顺序；单候选失败是
-  `ImageSearchError`，绝不中止整批。设置 `ImageSearchOptions{SkipMovieDetail: true}`
-  可仅解析 movie ID 而不获取完整详情——适用于只需 ID 的场景（如磁力查询）。
-- `ReverseSearchCache` 是可注入接口（`Get`/`Put` 的 key 为
-  `"<source>:<原图 SHA-256>"`，不同 provider 永不共享条目）；SDK 绝不读取
-  `~/.javdb-cli`。缓存命中跳过 provider，`BypassCache` 按请求禁用。缓存不得
-  保存原图、鉴权 header 或 JavDB 详情。
-- `ReverseSearchOptions` 配置重试（最多三次总请求）、30s/60s 退避与 60s 单请求
-  超时；`WithReverseSearch` 注入，`javdb.New` 本身不联网。
-- `WithProxy` 的代理同时用于 provider 请求。
+## 破坏性迁移
 
-隐私与网络边界：反搜会把你的图片上传到已配置的 provider（默认 AVScan），图片
-URL 可能指向私网；服务端嵌入方必须自行施加出口边界。
+保留 `/sdk` 作为构造入口，按使用的领域导入叶包。`MovieDetail` 迁至 `Movies().Get`，
+`Search` 迁至 `Movies().Search(ctx, movie.SearchRequest{...})`，带来源筛选条件的搜索
+使用 `JavDB().Search(ctx, native.SearchQuery{...})`。`SimpleLists` 迁至
+`Lists().ListMemberships`，`Mark` 迁至 `Library().UpdateEntry`。消费具名结果字段，
+展示边界按需投影完整 `Fields`。错误改用 `apierror` 类型，认证、媒体、反搜、选线模型
+改从相应叶包导入；原生数据及 HTTP 响应经 `JavDB()` 获取。
+
+旧 `Client.API()`、扁平方法、内部路径与废弃别名已经移除。CLI 命令、JSON、
+`javdb.pipeline/v1`、资源流以及账号、配置、缓存文件继续沿用原有行为和格式。

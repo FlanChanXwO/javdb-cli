@@ -45,9 +45,9 @@ func CaptchaRelogin(options *session.Options, streams *environment.Streams) func
 			return "", recoveryError(attempt, err)
 		}
 		if err := attempt.Remove(); err != nil {
-			return attempt.Client.Token(), &session.LoginCleanupError{Cause: err}
+			return attempt.Client.Auth().Token(), &session.LoginCleanupError{Cause: err}
 		}
-		return attempt.Client.Token(), nil
+		return attempt.Client.Auth().Token(), nil
 	}
 }
 

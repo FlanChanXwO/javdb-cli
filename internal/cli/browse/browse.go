@@ -11,7 +11,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // New builds the tag/year/month movie browsing command.
@@ -32,7 +32,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 				return nil, err
 			}
 		}
-		res, err := c.Browse(ctx, javdb.BrowseOptions{
+		res, err := c.Browse(ctx, native.BrowseQuery{
 			Zone: zone, Main: mainFlags, TagIDs: tagIDs,
 			Year: year, Month: month, Sort: sort, Order: order,
 			Page: page, Limit: limit,
@@ -46,7 +46,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 		}
 		return movies, nil
 	}
-	producer := &record.MovieListProducer{
+	producer := &record.ListProducer{
 		Name: "browse",
 		ClientFactory: func() (*session.Client, error) {
 			return session.NewWithDefaultToken(options)

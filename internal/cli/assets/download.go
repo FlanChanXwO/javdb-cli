@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,11 +16,10 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 type assetDownloader interface {
-	DownloadMovieAsset(context.Context, javdb.MovieAsset, string) (int64, error)
+	Download(context.Context, sdkmedia.MovieAsset, string) (int64, error)
 }
 
 // stdinLineLimit 是 stdin 单行记录的明确上限：64 KiB。
@@ -43,7 +43,7 @@ func NewDownload(options *session.Options, streams *environment.Streams) *cobra.
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return session.WithOptionalAuth(options, streams.Err, func(c *session.Client) error {
-				return downloadAssetsStream(cmd.Context(), c, streams, dir, out)
+				return downloadAssetsStream(cmd.Context(), c.Media(), streams, dir, out)
 			})
 		},
 	}
@@ -101,7 +101,7 @@ func downloadAssetsStream(ctx context.Context, c assetDownloader, streams *envir
 		if firstRecord == nil {
 			return i18n.Errorf("assets.input_required")
 		}
-		written, err := c.DownloadMovieAsset(ctx, javdb.MovieAsset{Type: firstRecord.Type, URL: firstRecord.URL}, out)
+		written, err := c.Download(ctx, sdkmedia.MovieAsset{Type: firstRecord.Type, URL: firstRecord.URL}, out)
 		if err != nil {
 			return err
 		}
@@ -143,7 +143,7 @@ func downloadAutoNamed(ctx context.Context, c assetDownloader, record assetRecor
 	switch record.Type {
 	case "video":
 		target := filepath.Join(dir, fmt.Sprintf("video-%03d.mp4", pos))
-		if _, err := c.DownloadMovieAsset(ctx, javdb.MovieAsset{Type: record.Type, URL: record.URL}, target); err != nil {
+		if _, err := c.Download(ctx, sdkmedia.MovieAsset{Type: record.Type, URL: record.URL}, target); err != nil {
 			return "", err
 		}
 		return target, nil
@@ -162,10 +162,10 @@ func downloadAutoNamed(ctx context.Context, c assetDownloader, record assetRecor
 			return cleanupErr
 		}
 		tmp := filepath.Join(tmpDir, "image.raw")
-		if _, err := c.DownloadMovieAsset(ctx, javdb.MovieAsset{Type: record.Type, URL: record.URL}, tmp); err != nil {
+		if _, err := c.Download(ctx, sdkmedia.MovieAsset{Type: record.Type, URL: record.URL}, tmp); err != nil {
 			return "", cleanupDir(err)
 		}
-		format, ok := javdb.ImageAssetFormat(tmp)
+		format, ok := sdkmedia.ImageFormat(tmp)
 		if !ok {
 			return "", cleanupDir(i18n.Errorf("assets.unrecognized_image"))
 		}

@@ -2,283 +2,213 @@
 
 [Documentation](index.md) · [简体中文](../zh-CN/sdk.md)
 
-The public SDK is imported from `github.com/FlanChanXwO/javdb-cli/sdk` and
-declares `package javdb`. It is the same remote capability surface used by the
-CLI; it does not load `auth.json` or manage local accounts for an application.
+Import `github.com/FlanChanXwO/javdb-cli/sdk` (`package javdb`). The CLI uses the
+same in-process source implementation. Pin a published module tag in applications.
 
-## Install and construct
-
-Pin an exact published tag in applications:
-
-```bash
-go get github.com/FlanChanXwO/javdb-cli/sdk@vX.Y.Z
-```
-
-## Migrating from `/javdb`
-
-This is a breaking import-path migration. Replace
-`github.com/FlanChanXwO/javdb-cli/javdb` with
-`github.com/FlanChanXwO/javdb-cli/sdk` in each import declaration, then resolve
-dependencies at a release containing this move. The package name, public types,
-and documented methods remain `javdb`, so selectors such as `javdb.New` do not
-change. The former `/javdb` import path is no longer supported.
+## Construct and query
 
 ```go
-client, err := javdb.New(
-    javdb.WithHost(javdb.HostMirror),
-    javdb.WithProxy("http://127.0.0.1:7890"),
-    javdb.WithToken(existingJWT),
-    javdb.WithLang("en"),
-    javdb.WithDeviceUUID(stableDeviceUUID),
+import (
+    "context"
+    "github.com/FlanChanXwO/javdb-cli/sdk"
+    "github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
-if err != nil {
-    return err
+
+client, err := javdb.New(javdb.WithHost(javdb.HostMirror))
+if err != nil { return err }
+ctx := context.Background()
+page, err := client.Movies().Search(ctx, movie.SearchRequest{
+    Keyword: "ABC-123",
+    Page: 1,
+})
+if err != nil { return err }
+for _, item := range page.Items {
+    // item.ID, item.Number, item.Title, item.ReleaseDate, item.Fields
 }
 ```
 
-Use `HostMain` or an explicit base URL only when the caller intends that route.
-`WithTimeout` configures the HTTP client. For a stable device identity across
-processes, a caller may use `javdb.LoadOrCreateDeviceUUID(path)` and pass the
-returned value through `WithDeviceUUID`.
+`New` performs no network requests. Its defaults remain mirror host, English and
+a 20-second request timeout. Options are `WithHost`, `WithToken`, `WithProxy`,
+`WithDeviceUUID`, `WithTimeout`, `WithLang` and `WithReverseSearch`. A host can be
+`mirror`, `main` or an explicit base URL. Pass a stable application-owned device
+UUID when login challenges must survive across processes. The application owns
+credential, device, route and taxonomy persistence.
 
-## Explicit auto host selection
+## Domains and results
 
-`SelectAutoHost` explicitly probes the App API and returns the fastest host URL;
-`javdb.New` never selects a host by itself, and `javdb.New(javdb.WithHost("auto"))`
-does not go online. After a selection, construct the client with the concrete host:
+| Accessor | Operations |
+| --- | --- |
+| `Movies()` | `Get`, `ResolveNumber`, `ResolveNumberExact`, `Search`, `ListMagnets`, `ListReviews` |
+| `Entities()` | `Search`, `Resolve`, `Get`, `ListMovies`, `AllMovies` for actor, series, maker, director, code and list |
+| `Lists()` | `Mine`, `Related`, `Get`, `ListMemberships`, `AddMovie`, `RemoveMovie` |
+| `Library()` | `UpdateEntry`, `RemoveEntry`, `AllWatched`, `AllWanted`, `AllRecent`, `AllCollected` |
+| `Tags()` | `Fetch` retrieves a bilingual taxonomy without writing files |
+| `Rankings()` | `Movies`, `Actors`, `Playback`, `Top250` |
+| `Auth()` | `FetchCaptcha`, `LoginWithCaptcha`, `Login`, `Check`, `ResolveUserID`, `Token`, `SetToken`, `DeviceUUID` |
+| `Media()` | `List`, `Download`, `Probe` |
+| `ImageSearch()` | `Search`, `SearchAndLink` |
+| `Routing()` | `Select` explicitly discovers and verifies a host |
+| `JavDB()` | `GetMovie` returns native data, raw HTTP and a movie projection. `Search`, `Browse` and `ListMovieReviews` accept JavDB-specific query settings. |
+
+Public leaf packages hold their domain's requests, models and narrow
+interfaces. For example, accept a `movie.Reader` for detail lookups, a
+`movie.Searcher` for keyword search or a `movie.ExactNumberResolver` for
+strict lookup. `client.Movies()` satisfies all three. `movie.Movie`,
+`movie.Magnet`, `movie.Review`, `entity.Entity` and
+`list.List` expose stable source-local identity and consumed fields. Their
+`Fields` retain complete source objects for application-specific data. Page
+`Data` retains every response dimension and pagination field. IDs belong to the
+source; pass them unchanged to subsequent operations.
+
+`ResolveNumber` trims whitespace and prefers case-insensitive full equality,
+then accepts one unambiguous formatting-equivalent number. `ResolveNumberExact`
+requires case-insensitive full equality. Missing and ambiguous matches return
+errors. Image linking always uses exact matching.
+
+Search, browse, entity/list pages and `ListReviews` each fetch one page.
+`Movies().Search` accepts keyword and page. For a zone, sort, result dimension
+or server limit, import `sdk/javdb` as `native` and call
+`client.JavDB().Search(ctx, native.SearchQuery{Keyword: "ABC-123", Zone: "censored", Type: "movie", Limit: 5})`.
+Use `native.BrowseQuery` for tags and date filters and `native.EntityMoviesQuery`
+for entity filmographies. `Movies().ListReviews` uses `movie.ReviewsRequest{Page: 1}`
+with the source's default of 20 reviews. Set an explicit page size with
+`JavDB().ListMovieReviews(ctx, movieID, native.ReviewQuery{Page: 1, Limit: 10})`.
+Explicit `AllMovies`, `AllWatched`,
+`AllWanted` and `AllCollected` aggregate the existing source pages and retain
+partial results with errors. `AllRecent` returns the existing unpaged endpoint.
+JavDB query settings retain their endpoint-specific defaults. Rankings accept
+zone names and numeric zone strings; periods accept `day|week|month` or
+`daily|weekly|monthly`.
+
+## Native responses and errors
 
 ```go
-result, err := javdb.SelectAutoHost(ctx, javdb.AutoHostOptions{
-    PreferredHost: cachedHost, // optional; the last verified host to reuse
-    Proxy:         proxy,
-    DeviceUUID:    deviceUUID,
-    Lang:          "en",
-})
-if err != nil {
-    return err
+response, err := client.JavDB().GetMovie(ctx, movieID)
+// Inspect response even when err != nil.
+// response.Raw.StatusCode, response.Raw.Header, response.Raw.Body
+// response.Data["movie"], response.Movie.ID, response.Movie.Fields
+if err != nil { return err }
+```
+
+`Data` is `map[string]json.RawMessage`, preserving unknown source fields and JSON
+numbers. `Raw.Body` contains actual response bytes captured before envelope
+decoding. Native data and the common projection come from that same request,
+using the client's current token, device, proxy and transport. HTTP, business,
+decode and read failures return available data alongside the error; a failed
+body read retains partial bytes. Streaming media follows its existing streaming
+path. Treat authenticated raw bodies and private fields as private application
+data and keep them out of logs.
+
+```go
+var rejected *apierror.AuthRequired
+if errors.As(err, &rejected) {
+    // Run the application's chosen login flow.
 }
-client, err := javdb.New(javdb.WithHost(result.Host), javdb.WithToken(token))
-if err != nil {
-    return err
+var upstream *apierror.Error
+if errors.As(err, &upstream) {
+    // upstream.Action and upstream.Message retain the server failure.
 }
 ```
 
-`AutoHostOptions.PreferredHost` is verified first. When it succeeds, the SDK
-returns that same host immediately with `result.ReusedPreferred == true`; it does
-not probe or rank the remaining candidates, and the caller does not need to
-rewrite its route cache. Only when the preferred host cannot be reused does the
-SDK discover and probe candidates, then return the fastest successful host with
-`ReusedPreferred == false`. The SDK never persists either result. `Latency` is
-the returned host's single `/startup` request duration. Selection probes use zero
-retries so latency samples are never polluted by retries. `AutoHostOptions.Timeout`
-applies to every probe request, including preferred-host validation; zero uses the
-transport's existing 20-second default. A cancelled context aborts selection immediately.
+Import errors from `sdk/apierror`. Context cancellation and wrapped underlying
+errors remain observable with `errors.Is` and `errors.As`.
 
 ## Authentication
 
 ```go
-ctx := context.Background()
-challenge, err := client.FetchLoginCaptcha(ctx)
-if err != nil {
-    return err
-}
+challenge, err := client.Auth().FetchCaptcha(ctx)
+if err != nil { return err }
+// Present challenge.Image (GIF bytes) and collect answer.
+token, err := client.Auth().LoginWithCaptcha(ctx,
+    username, password, challenge.Key, answer)
+if err != nil { return err }
 ```
 
-Present `challenge.Image` (decoded GIF bytes) to the user and collect `answer`.
-`challenge.ExpiresIn` is the server-reported validity duration. Keep the same
-client and submit that challenge's key with the answer:
+Use the same host and device that issued the challenge. Login submits the answer
+once. Successful login updates the shared token; failed or cancelled login
+leaves the current token unchanged. `ExpiresIn` is the server-reported lifetime.
+`Auth().Check` verifies the token without refreshing or persisting it. Password-only
+`Auth().Login` remains available for servers accepting that protocol. OCR model
+preparation, challenge files, token persistence and shared re-login policy belong
+to CLI/session or the embedding application.
+
+## Membership and library writes
 
 ```go
-token, err := client.LoginWithCaptcha(ctx, username, password, challenge.Key, answer)
-if err != nil {
-    return err
-}
-userID, username, err := client.ResolveUserID(ctx)
-```
-
-Successful login stores the token on the client. The existing
-`Login(ctx, username, password)` method retains the password-only protocol for
-callers whose server accepts it. Captcha retrieval and both login methods honor
-context cancellation. The caller owns credentials and persistence. Do not put a
-JWT or password in a log, panic, error wrapper, or test fixture.
-
-`client.CheckAuth(ctx)` verifies the current token with the server and returns
-an authentication error when rejected; it never refreshes or persists credentials.
-`ResolveUserID` remains an identity resolver and can decode local JWT claims.
-`LinkImageCandidates(ctx, resolver, response, opts)` links an existing reverse-search
-response using an `ImageMovieResolver` (`ResolveMovieIDExact`, `MovieDetail`).
-It preserves candidate order and partial errors, allowing caller-owned authentication
-without repeating the provider upload. `SearchByImage` retains its existing behavior.
-
-## Operations
-
-All `Client` operations that perform network requests forward `ctx`
-cancellation and deadlines to the underlying App API transport (passing a `nil`
-context falls back to `context.Background()`).
-
-| Capability | Methods |
-| --- | --- |
-| Discovery | `Search`, `MovieDetail`, `ResolveMovieID`, `Browse`, `ResolveTags` |
-| Reviews | `MovieComments` |
-| Local movie assets | `MovieAssets`, `DownloadMovieAsset`, `MovieAsset`, `MovieAssetsFromDetail`, `MovieAssetDescriptions`, `ImageAssetFormat` |
-| Entity graph | `ResolveEntity`, `EntityDetail`, `EntityMovies`, `AllEntityMovies` |
-| Magnets | `MovieMagnets`, `FilterMagnets`, `PickBestMagnet`, `RankMagnets`, `MagnetURI` |
-| Rankings | `RankingsMovies`, `RankingsActors`, `RankingsPlayback`, `Top250` |
-| Personal state | `WatchedMovies`, `WantMovies`, `Mark`, `Unmark`, `Collected`, `RecentViewed` |
-| Lists | `MyLists`, `ListInfo`, `RelatedLists`, `SimpleLists`, `AddToList`, `RemoveFromList` |
-| Tag taxonomy | `RefreshTagTaxonomy`, `LoadOrRefreshTaxonomy` |
-
-`ResolveMovieID(ctx, number)` trims surrounding whitespace and first tries a
-case-insensitive full-number match. If no exact match exists, one unambiguous
-formatting-equivalent number (such as a separator difference) is accepted.
-Multiple distinct movie IDs or fuzzy-only candidates return an error; the
-resolver never falls back to the first search result.
-
-`RankingsMovies` and `RankingsPlayback` accept the zone names `censored`,
-`uncensored`, `western`, and `fc2`, as well as an already numeric string. Known
-names are normalized before the request. All three ranking methods accept
-`day`, `week`, or `month`, as well as the API forms `daily`, `weekly`, or
-`monthly`. `RankingPeriod` exposes the short-to-API mapping; `ActorPeriod`
-remains as a deprecated compatibility alias.
-
-Many list operations return `SearchResult`, with helpers for the response
-dimension:
-
-```go
-result, err := client.Search(ctx, "SSIS", javdb.SearchOptions{
-    Zone:  "censored",
-    Limit: 10,
+memberships, err := client.Lists().ListMemberships(ctx, movieID)
+if err != nil { return err }
+err = client.Lists().AddMovie(ctx, listID, movieID)
+// RemoveMovie uses the same list/movie identity pair.
+review, err := client.Library().UpdateEntry(ctx, movieID, library.UpdateRequest{
+    Status: "watched", Score: 5, Content: "Review text",
 })
-movies := result.Movies()
-actors := result.Named("actors")
 ```
 
-`MovieComments(ctx, movieID, page, limit)` requests exactly one page and never
-walks subsequent pages. Non-positive values use page `1` and limit `20`, which
-matches the CLI's one-page default.
+Import `sdk/library` for `UpdateRequest`. Status is `watched` or `want_watch`.
+Status, score and content are submitted together in the existing single remote
+operation. Membership mutations each submit one remote write. Authorize account
+mutations explicitly in the embedding application.
 
-`MovieAssets(ctx, movieID)` returns the movie's media assets as a minimal
-`MovieAsset{Type, URL}` sequence in a fixed order:
-thumbnail, cover (when the detail provides one), every preview image
-(`large_url` preferred, falling back to `thumb_url`), then the preview video.
-Missing items are skipped, so the length varies per movie. `Type` is only
-`"image"` or `"video"`. The model deliberately carries no metadata such as
-dimensions, duration, id, index, or role.
+## Routes and tags
 
-`DownloadMovieAsset(ctx, asset, target)` downloads one asset to an exact path
-and returns the written byte count. Images are validated (XOR unwrap when the
-CDN obfuscates, then magic-byte checks) and published atomically without any
-format conversion. Videos select the output format by target extension:
-`.ts` keeps the decrypted, validated MPEG-TS; `.mp4` produces a fast-start MP4
-(ftyp → moov → mdat) via a pure-Go remux of the H.264/AAC stream — no ffmpeg,
-no transcoding; any other extension returns
-`unsupported video output format`. Unsupported codecs (HEVC, AC-3, ...) fail
-explicitly. Context cancellation stops every stage and leaves no output file.
+`client.Routing().Select(ctx, routing.AutoHostOptions{PreferredHost: cachedHost,
+Proxy: proxy, DeviceUUID: deviceUUID, Lang: "en"})` verifies the preferred host
+first. Successful reuse sets `ReusedPreferred`; otherwise it discovers and
+probes candidates and returns the fastest successful URL. `Timeout` applies per
+probe, zero retains the transport default, and probes use zero retries. Construct
+a new client with the returned concrete host. `New(WithHost("auto"))` stays offline.
 
-MP4 requires exactly one H.264 PID and at most one AAC-LC PID per segment,
-with one raw data block per ADTS frame. Only channel configurations 1 (mono)
-and 2 (stereo) are remuxed; extra tracks or unsupported AAC profiles, block
-counts, or channel configurations fail explicitly. Timed ID3 is ignored in MP4.
-TS publication validates the media structure and video timeline
-while preserving ADTS bytes without the MP4
-profile/block/channel-configuration restrictions.
+`client.Tags().Fetch(ctx, "censored")` fetches English and Traditional Chinese
+names into `tag.Doc`. The caller decides whether and where to cache it. CLI tag
+resolution retains the existing on-disk taxonomy format and refresh policy.
 
-`ProbeMovieAssets(ctx, assets, options)` probes selected image and preview-video
-assets with a fixed worker pool, preserving input order and deduplicating by
-`Type + URL`. `MovieAssetProbeOptions.Concurrency == 0` uses the default `4`;
-negative values are rejected. Metadata is best-effort per asset, including a
-media request that times out on its own; cancelling or expiring the caller's
-context fails the whole call. Image dimensions are reported
-as `Width`/`Height`; preview-video `Duration` is an integer number of seconds,
-rounded from the HLS duration. The method streams headers/segments and does not
-download complete image or video payloads.
+## Media
 
-`MovieAssetsFromDetail` / `MovieAssetDescriptions` map an already-fetched
-detail map to the same asset sequence and TTY-only description texts; keep
-descriptions out of machine output. `ImageAssetFormat(path)` reports the
-detected image format for local naming.
+`Media().List` returns `media.MovieAsset{Type, URL}` in thumbnail, optional cover,
+preview image, then preview video order. `media.AssetsFromMovie(detail)` extracts
+the same assets from an already-fetched `movie.Movie`; `media.Descriptions(detail)`
+returns matching TTY labels. `media.ImageFormat(path)` identifies a local image.
 
-```go
-assets, err := client.MovieAssets(ctx, movieID)
-if err != nil {
-    return err
-}
-for _, asset := range assets {
-    if asset.Type == "video" {
-        _, err := client.DownloadMovieAsset(ctx, asset, "/chosen/output/preview.mp4")
-        return err
-    }
-}
-```
+`Media().Download(ctx, asset, target)` returns written bytes. Images undergo XOR
+restoration where needed and validation before atomic no-replace publication.
+Video targets use `.ts` for validated decrypted MPEG-TS and `.mp4` for pure-Go
+Fast Start remux, preserving H.264/AAC-LC restrictions, one H.264 PID and at most
+one AAC PID per segment, one raw data block per ADTS frame, and mono/stereo AAC.
+Timed ID3 is ignored for MP4. TS retains its existing codec validation rules.
+Cancellation cleans private temporary files and existing destinations remain intact.
 
-This API writes only thumbnail/preview assets; it does not download a full movie
-or a magnet target. This is a breaking change: the path-per-type
-`DownloadMovieAssets`, `MovieAssetDownloadOptions`, and
-`MovieAssetDownloadResult` API was removed without aliases.
-
-Methods that update watch/want state or refresh the local public tag cache are
-mutations. Call them only when the application has explicit authority to do so.
-Local asset writes are local file writes and likewise require an explicitly
-chosen destination from the application user.
-
-## Errors and compatibility
-
-```go
-var authRequired *javdb.AuthRequired
-if errors.As(err, &authRequired) {
-    // Re-authenticate through the caller's chosen credential flow.
-}
-
-var apiError *javdb.APIError
-if errors.As(err, &apiError) {
-    // The App API returned success:0 with a server-side failure.
-}
-```
-
-The public package is the supported integration boundary. `internal/` paths,
-wire payloads, signing details, and the `Client.API` escape hatch are not a
-stable external contract. Pin a module version and use documented methods and
-types in integrations.
+`Media().Probe(ctx, assets, media.MovieAssetProbeOptions{Concurrency: 4})` streams
+metadata with bounded workers, preserving order and deduplicating Type+URL.
+Zero concurrency uses four workers. Per-asset failures leave metadata unknown;
+parent cancellation fails the operation. Duration is rounded integer seconds.
 
 ## Reverse image search
 
-The SDK exposes image reverse search with strict JavDB linking through the same
-`Client`:
+`ImageSearch().Search(ctx, imagesearch.ReverseSearchRequest{Image: bytes,
+Filename: "frame.jpg"})` uploads JPEG/PNG/WEBP bytes up to 8 MiB to the selected
+provider; the default is AVScan. `SearchAndLink` additionally resolves every
+candidate through strict movie-number matching, preserving provider order and
+per-candidate errors. `ImageSearchOptions{SkipMovieDetail: true}` resolves IDs only.
 
-```go
-result, err := client.SearchByImage(ctx, javdb.ReverseSearchRequest{
-    Image:    imageBytes, // raw JPEG/PNG/WEBP, ≤ 8 MiB
-    Filename: "frame.jpg",
-    Source:   javdb.ReverseSearchSource{Name: "builtin"}, // or a custom HTTP source
-}, javdb.ImageSearchOptions{})
-if err != nil {
-    // Top-level provider failure; never a fabricated empty result.
-}
-for _, match := range result.Matches {
-    // match.Candidate.VideoCode, match.MovieID, match.Movie, match.Error
-}
-```
+`imagesearch.LinkCandidates(ctx, resolver, response, options)` links already-fetched
+candidates through the narrow `MovieResolver` interface. CLI session attaches
+its authentication policy through `auth.WithRequestRecovery`. After re-login,
+it retries the rejected JavDB request and keeps the provider upload single.
+Inject a cache and the existing provider retry settings with `WithReverseSearch`.
+Cache keys retain source isolation; `BypassCache` skips reads and writes. The
+client proxy also applies to provider requests. Authorize uploads and enforce
+application egress policy when accepting image URLs from users.
 
-- `ReverseSearch` uploads the raw image to the selected source (built-in AVScan
-  or a declared external HTTP(S) source) and returns normalized candidates and
-  frames. Sources use the fixed multipart field `file`.
-- `SearchByImage` runs strict, case-insensitive, full-equality number matching
-  (`ResolveMovieIDExact` — no first-hit fallback) for every candidate
-  concurrently and restores provider order; per-candidate failures are
-  `ImageSearchError` values and never abort the batch. Set
-  `ImageSearchOptions{SkipMovieDetail: true}` to resolve only the movie ID
-  without fetching full details — useful when only the ID is needed (e.g.
-  magnet lookups).
-- `ReverseSearchCache` is an injectable interface (`Get`/`Put` keyed by
-  `"<source>:<image SHA-256>"` so different providers never share entries);
-  the SDK never reads `~/.javdb-cli`. A cache hit skips the provider;
-  `BypassCache` disables it per request. The cache must never store the
-  original image, auth headers, or JavDB details.
-- `ReverseSearchOptions` configures retries (3 total requests), the 30s/60s
-  backoff, and the 60s per-request timeout. `WithReverseSearch` injects them;
-  `javdb.New` itself never touches the network.
-- `WithProxy`'s proxy is reused for provider requests.
+## Breaking migration
 
-Privacy and network boundary: reverse search uploads your image to the
-configured provider (AVScan by default), and image URLs may target private
-networks. Embedding servers must enforce their own egress boundary.
+Keep the root `/sdk` import for construction, then import each used leaf domain.
+Replace flat calls such as `MovieDetail` with `Movies().Get`, keyword `Search`
+with `Movies().Search(ctx, movie.SearchRequest{...})`, filtered search with
+`JavDB().Search(ctx, native.SearchQuery{...})`, `SimpleLists` with
+`Lists().ListMemberships`, and `Mark` with `Library().UpdateEntry`. Read named
+result fields or explicitly project `Fields` at a presentation boundary.
+Replace root error types with `apierror` types, and root auth/media/image/routing
+models with their leaf package types. Use `JavDB()` for native data and raw HTTP.
+The former `Client.API()`, flat methods, internal paths and deprecated aliases
+are removed. CLI commands, JSON, `javdb.pipeline/v1`, resource streams and
+persisted account/config/cache formats retain their established behavior.

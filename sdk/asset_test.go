@@ -11,12 +11,15 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
+	sdkmovie "github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
 func TestMovieAssetShapeContainsOnlyTypeAndURL(t *testing.T) {
-	typeOfAsset := reflect.TypeOf(MovieAsset{})
+	typeOfAsset := reflect.TypeOf(sdkmedia.MovieAsset{})
 	if typeOfAsset.NumField() != 2 {
-		t.Fatalf("MovieAsset has %d fields, want exactly 2", typeOfAsset.NumField())
+		t.Fatalf("sdkmedia.MovieAsset has %d fields, want exactly 2", typeOfAsset.NumField())
 	}
 	for i, want := range []struct {
 		name string
@@ -24,20 +27,20 @@ func TestMovieAssetShapeContainsOnlyTypeAndURL(t *testing.T) {
 	}{{"Type", `json:"type"`}, {"URL", `json:"url"`}} {
 		field := typeOfAsset.Field(i)
 		if field.Name != want.name || field.Type.Kind() != reflect.String {
-			t.Fatalf("MovieAsset field %d = %s %s, want %s string", i, field.Name, field.Type, want.name)
+			t.Fatalf("sdkmedia.MovieAsset field %d = %s %s, want %s string", i, field.Name, field.Type, want.name)
 		}
 		if got := string(field.Tag); got != want.tag {
-			t.Fatalf("MovieAsset field %s tag = %q, want %q", field.Name, got, want.tag)
+			t.Fatalf("sdkmedia.MovieAsset field %s tag = %q, want %q", field.Name, got, want.tag)
 		}
 	}
 }
 
-// 资产契约:MovieAsset 只有 Type("image"/"video")与 URL 两个字段;
-// 序列顺序固定 thumbnail → cover(若详情提供)→ preview_images[](large_url 优先)→ preview video;
-// 详情中缺失的项直接跳过。
+// MovieAsset contains only Type (image/video) and URL.
+// Assets follow thumbnail, optional cover, preview images (large_url preferred), then video.
+// Missing detail fields are skipped.
 
 func TestMovieAssetsFromDetailOrdersAllAssetKinds(t *testing.T) {
-	got := MovieAssetsFromDetail(map[string]any{
+	got := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: map[string]any{
 		"thumb_url":         "https://media.example.test/thumb.jpg",
 		"cover_url":         "https://media.example.test/cover.jpg",
 		"preview_video_url": "https://media.example.test/preview.m3u8",
@@ -46,8 +49,8 @@ func TestMovieAssetsFromDetailOrdersAllAssetKinds(t *testing.T) {
 			map[string]any{"thumb_url": "https://media.example.test/p2-thumb.jpg"},
 			map[string]any{"large_url": "https://media.example.test/p3-large.jpg"},
 		},
-	})
-	want := []MovieAsset{
+	}})
+	want := []sdkmedia.MovieAsset{
 		{Type: "image", URL: "https://media.example.test/thumb.jpg"},
 		{Type: "image", URL: "https://media.example.test/cover.jpg"},
 		{Type: "image", URL: "https://media.example.test/p1-large.jpg"},
@@ -61,26 +64,26 @@ func TestMovieAssetsFromDetailOrdersAllAssetKinds(t *testing.T) {
 }
 
 func TestMovieAssetsFromDetailSkipsMissingItems(t *testing.T) {
-	// 无 cover_url、无 thumb_url、无 preview_video_url:只保留唯一一张 preview。
-	got := MovieAssetsFromDetail(map[string]any{
+	// Only one preview remains when cover, thumbnail and video are absent.
+	got := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: map[string]any{
 		"preview_images": []any{map[string]any{"large_url": "https://media.example.test/only.jpg"}},
-	})
-	want := []MovieAsset{{Type: "image", URL: "https://media.example.test/only.jpg"}}
+	}})
+	want := []sdkmedia.MovieAsset{{Type: "image", URL: "https://media.example.test/only.jpg"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("assets mismatch:\n got  = %+v\n want = %+v", got, want)
 	}
 }
 
 func TestMovieAssetsFromDetailSkipsPreviewWithoutAnyURL(t *testing.T) {
-	// 预览项既无 large_url 也无 thumb_url:整项跳过,不产出空 URL 资产。
-	got := MovieAssetsFromDetail(map[string]any{
+	// Skip a preview with neither large_url nor thumb_url instead of emitting an empty URL.
+	got := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: map[string]any{
 		"thumb_url": "https://media.example.test/thumb.jpg",
 		"preview_images": []any{
 			map[string]any{"other": "field"},
 			map[string]any{"large_url": "https://media.example.test/p2.jpg"},
 		},
-	})
-	want := []MovieAsset{
+	}})
+	want := []sdkmedia.MovieAsset{
 		{Type: "image", URL: "https://media.example.test/thumb.jpg"},
 		{Type: "image", URL: "https://media.example.test/p2.jpg"},
 	}
@@ -90,13 +93,13 @@ func TestMovieAssetsFromDetailSkipsPreviewWithoutAnyURL(t *testing.T) {
 }
 
 func TestMovieAssetsFromDetailToleratesMalformedPreviewImages(t *testing.T) {
-	// preview_images 非数组、元素非 map、空数组:全部安全跳过。
+	// Skip non-array preview_images, non-object entries and empty arrays.
 	for name, detail := range map[string]map[string]any{
 		"not an array":   {"preview_images": "oops"},
 		"mixed elements": {"preview_images": []any{"string", 42, map[string]any{"large_url": "https://media.example.test/ok.jpg"}}},
 		"empty array":    {"preview_images": []any{}},
 	} {
-		got := MovieAssetsFromDetail(detail)
+		got := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: detail})
 		if name == "mixed elements" {
 			if len(got) != 1 || got[0].URL != "https://media.example.test/ok.jpg" {
 				t.Fatalf("%s: got %+v", name, got)
@@ -110,7 +113,7 @@ func TestMovieAssetsFromDetailToleratesMalformedPreviewImages(t *testing.T) {
 }
 
 func TestMovieAssetsFromDetailEmptyDetailReturnsEmptySlice(t *testing.T) {
-	got := MovieAssetsFromDetail(map[string]any{})
+	got := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: map[string]any{}})
 	if got == nil {
 		t.Fatal("expected non-nil empty slice for stable JSON output")
 	}
@@ -119,7 +122,7 @@ func TestMovieAssetsFromDetailEmptyDetailReturnsEmptySlice(t *testing.T) {
 	}
 }
 
-// 描述文本与资产序列同序,仅供 assets list TTY 渲染;跳过项不占 preview 编号。
+// Descriptions follow asset order for TTY rendering; skipped entries consume no preview number.
 
 func TestMovieAssetDescriptionsMatchAssetOrder(t *testing.T) {
 	movie := map[string]any{
@@ -132,8 +135,8 @@ func TestMovieAssetDescriptionsMatchAssetOrder(t *testing.T) {
 			map[string]any{"large_url": "https://media.example.test/p3-large.jpg"},
 		},
 	}
-	assets := MovieAssetsFromDetail(movie)
-	descs := MovieAssetDescriptions(movie)
+	assets := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: movie})
+	descs := sdkmedia.Descriptions(sdkmovie.Movie{Fields: movie})
 	wantDescs := []string{"thumbnail", "cover", "preview 1", "preview 2", "preview 3", "preview"}
 	if !reflect.DeepEqual(descs, wantDescs) {
 		t.Fatalf("descriptions mismatch:\n got  = %q\n want = %q", descs, wantDescs)
@@ -151,7 +154,7 @@ func TestMovieAssetDescriptionsSkipMissingItems(t *testing.T) {
 			map[string]any{"large_url": "https://media.example.test/p2.jpg"},
 		},
 	}
-	descs := MovieAssetDescriptions(movie)
+	descs := sdkmedia.Descriptions(sdkmovie.Movie{Fields: movie})
 	want := []string{"thumbnail", "preview 1"}
 	if !reflect.DeepEqual(descs, want) {
 		t.Fatalf("descriptions mismatch:\n got  = %q\n want = %q", descs, want)
@@ -173,11 +176,11 @@ func TestClientMovieAssetsReadsDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assets, err := client.MovieAssets(context.Background(), "abc123")
+	assets, err := client.Media().List(context.Background(), "abc123")
 	if err != nil {
 		t.Fatalf("MovieAssets() error = %v", err)
 	}
-	want := []MovieAsset{
+	want := []sdkmedia.MovieAsset{
 		{Type: "image", URL: "https://m.example.test/t.jpg"},
 		{Type: "video", URL: "https://m.example.test/p.m3u8"},
 	}
@@ -196,13 +199,13 @@ func TestClientMovieAssetsPropagatesDetailError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.MovieAssets(context.Background(), "abc123"); err == nil {
+	if _, err := client.Media().List(context.Background(), "abc123"); err == nil {
 		t.Fatal("expected detail error to propagate")
 	}
 }
 
-// DownloadMovieAsset:image 走验证链落盘;video 输出格式由 target 后缀决定,
-// .ts 保留 MPEG-TS,其余后缀在 remux 层落地前一律拒绝。
+// DownloadMovieAsset validates images before publication and selects video format by extension.
+// The .ts target preserves MPEG-TS; unsupported extensions fail before remux publication.
 
 var testJPEGPayload = []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01}
 
@@ -217,7 +220,7 @@ func TestClientDownloadMovieAssetImageWritesValidatedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := t.TempDir() + "/out.jpg"
-	written, err := client.DownloadMovieAsset(context.Background(), MovieAsset{Type: "image", URL: server.URL + "/img.bin"}, target)
+	written, err := client.Media().Download(context.Background(), sdkmedia.MovieAsset{Type: "image", URL: server.URL + "/img.bin"}, target)
 	if err != nil {
 		t.Fatalf("DownloadMovieAsset() error = %v", err)
 	}
@@ -252,7 +255,7 @@ func TestClientDownloadMovieAssetVideoTSDownloadsHLS(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := t.TempDir() + "/out.ts"
-	written, err := client.DownloadMovieAsset(context.Background(), MovieAsset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
+	written, err := client.Media().Download(context.Background(), sdkmedia.MovieAsset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
 	if err != nil {
 		t.Fatalf("DownloadMovieAsset() error = %v", err)
 	}
@@ -280,7 +283,7 @@ func TestClientDownloadMovieAssetVideoRejectsUnsupportedFormats(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for _, target := range []string{dir + "/preview.mkv", dir + "/novalue"} {
-		_, err := client.DownloadMovieAsset(context.Background(), MovieAsset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
+		_, err := client.Media().Download(context.Background(), sdkmedia.MovieAsset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
 		if err == nil {
 			t.Fatalf("target %q: expected unsupported format error", target)
 		}
@@ -299,13 +302,13 @@ func TestClientDownloadMovieAssetRejectsUnknownAssetType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.DownloadMovieAsset(context.Background(), MovieAsset{Type: "audio", URL: "https://x.example.test/a"}, t.TempDir()+"/a.bin")
+	_, err = client.Media().Download(context.Background(), sdkmedia.MovieAsset{Type: "audio", URL: "https://x.example.test/a"}, t.TempDir()+"/a.bin")
 	if err == nil || !strings.Contains(err.Error(), `unsupported asset type "audio"`) {
 		t.Fatalf("error = %v, want unsupported asset type", err)
 	}
 }
 
-// ImageAssetFormat 读取已验证的本地图片文件头,返回下载层默认命名用的格式名。
+// ImageAssetFormat reads a validated local image header for download naming.
 
 func TestImageAssetFormatReadsLocalFile(t *testing.T) {
 	dir := t.TempDir()
@@ -313,7 +316,7 @@ func TestImageAssetFormatReadsLocalFile(t *testing.T) {
 	if err := os.WriteFile(jpg, testJPEGPayload, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	format, ok := ImageAssetFormat(jpg)
+	format, ok := sdkmedia.ImageFormat(jpg)
 	if !ok || format != "jpg" {
 		t.Fatalf("format = (%q, %v), want jpg", format, ok)
 	}
@@ -321,16 +324,16 @@ func TestImageAssetFormatReadsLocalFile(t *testing.T) {
 	if err := os.WriteFile(notImage, []byte("<html>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := ImageAssetFormat(notImage); ok {
+	if _, ok := sdkmedia.ImageFormat(notImage); ok {
 		t.Fatal("html file must not be detected as image")
 	}
-	if _, ok := ImageAssetFormat(filepath.Join(dir, "missing.bin")); ok {
+	if _, ok := sdkmedia.ImageFormat(filepath.Join(dir, "missing.bin")); ok {
 		t.Fatal("missing file must not be detected as image")
 	}
 }
 
-// validTSSegmentFixture 构造最小合法 MPEG-TS:通过 Layer A 结构校验与
-// Layer B 媒体校验(H.264 SPS/PPS+IDR/非 IDR 两帧带 PTS、AAC ADTS 一帧)。
+// validTSSegmentFixture constructs MPEG-TS passing structural and media validation:
+// H.264 SPS/PPS plus IDR and non-IDR frames with PTS, and one AAC ADTS frame.
 func validTSSegmentFixture() []byte {
 	tsPacket := func(pid uint16, payload []byte) []byte {
 		p := make([]byte, 188)

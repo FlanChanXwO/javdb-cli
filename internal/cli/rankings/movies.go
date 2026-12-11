@@ -18,7 +18,7 @@ func NewMovies(options *session.Options, streams *environment.Streams) *cobra.Co
 	var type_, period string
 	var hasMagnets bool
 	var asJSON, asNDJSON bool
-	producer := &record.MovieListProducer{
+	producer := &record.ListProducer{
 		Name: "rankings movies",
 		ClientFactory: func() (*session.Client, error) {
 			return session.NewWithDefaultToken(options)

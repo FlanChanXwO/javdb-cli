@@ -1,10 +1,10 @@
 package assets
 
 import (
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
+	sdkmovie "github.com/FlanChanXwO/javdb-cli/sdk/movie"
 	"strings"
 	"testing"
-
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 // movieString 只接受 string：非字符串字段不得 stringify 成
@@ -19,7 +19,7 @@ func TestMovieAssetsRejectsNonStringFields(t *testing.T) {
 		},
 		"preview_video_url": map[string]any{"nested": true},
 	}
-	assets := javdb.MovieAssetsFromDetail(movie)
+	assets := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: movie})
 	if len(assets) != 0 {
 		t.Fatalf("non-string fields must not become assets, got %v", assets)
 	}
@@ -30,7 +30,7 @@ func TestMovieAssetsAcceptsStringFields(t *testing.T) {
 	movie := map[string]any{
 		"thumb_url": "https://example.test/thumb.jpg",
 	}
-	assets := javdb.MovieAssetsFromDetail(movie)
+	assets := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: movie})
 	if len(assets) != 1 || assets[0].URL != "https://example.test/thumb.jpg" {
 		t.Fatalf("assets = %v", assets)
 	}
@@ -42,7 +42,7 @@ func TestMovieAssetsSkipsBlankStrings(t *testing.T) {
 		"thumb_url": "   ",
 		"cover_url": "https://example.test/cover.jpg",
 	}
-	assets := javdb.MovieAssetsFromDetail(movie)
+	assets := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: movie})
 	if len(assets) != 1 {
 		t.Fatalf("assets = %v, want only cover", assets)
 	}

@@ -6,6 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	sdklibrary "github.com/FlanChanXwO/javdb-cli/sdk/library"
+	sdkmovie "github.com/FlanChanXwO/javdb-cli/sdk/movie"
+	sdkranking "github.com/FlanChanXwO/javdb-cli/sdk/ranking"
+	"github.com/FlanChanXwO/javdb-cli/sdk/routing"
 )
 
 func TestClientMethodsPropagateContextCancellation(t *testing.T) {
@@ -26,33 +32,52 @@ func TestClientMethodsPropagateContextCancellation(t *testing.T) {
 		name string
 		call func() error
 	}{
-		{"Search", func() error { _, err := client.Search(ctx, "ABC-123", SearchOptions{}); return err }},
-		{"MovieDetail", func() error { _, err := client.MovieDetail(ctx, "m1"); return err }},
-		{"MovieMagnets", func() error { _, err := client.MovieMagnets(ctx, "m1"); return err }},
-		{"MovieComments", func() error { _, err := client.MovieComments(ctx, "m1", 1, 10); return err }},
-		{"ResolveMovieID", func() error { _, err := client.ResolveMovieID(ctx, "ABC-123"); return err }},
-		{"EntityMovies", func() error { _, err := client.EntityMovies(ctx, "actor", "a1", EntityMoviesOptions{}); return err }},
-		{"EntityDetail", func() error { _, err := client.EntityDetail(ctx, "actor", "a1"); return err }},
-		{"ResolveEntity", func() error { _, err := client.ResolveEntity(ctx, "actor", "a1", "censored"); return err }},
-		{"AllEntityMovies", func() error {
-			_, err := client.AllEntityMovies(ctx, "actor", "a1", EntityMoviesOptions{}, 1)
+		{"Search", func() error {
+			_, err := client.Movies().Search(ctx, sdkmovie.SearchRequest{Keyword: "ABC-123"})
 			return err
 		}},
-		{"MyLists", func() error { _, err := client.MyLists(ctx, 1, 20, "created"); return err }},
-		{"ListInfo", func() error { _, err := client.ListInfo(ctx, "l1"); return err }},
-		{"RelatedLists", func() error { _, err := client.RelatedLists(ctx, "m1", 1, 20); return err }},
-		{"Browse", func() error { _, err := client.Browse(ctx, BrowseOptions{}); return err }},
-		{"RankingsMovies", func() error { _, err := client.RankingsMovies(ctx, "censored", "week"); return err }},
-		{"RankingsActors", func() error { _, err := client.RankingsActors(ctx, "week"); return err }},
-		{"RankingsPlayback", func() error { _, err := client.RankingsPlayback(ctx, "censored", "week"); return err }},
-		{"Top250", func() error { _, err := client.Top250(ctx, "censored", "", 0, 1, 20, false); return err }},
-		{"WatchedMovies", func() error { _, err := client.WatchedMovies(ctx); return err }},
-		{"WantMovies", func() error { _, err := client.WantMovies(ctx); return err }},
-		{"Mark", func() error { _, err := client.Mark(ctx, "m1", "watched", 5, ""); return err }},
-		{"Unmark", func() error { _, err := client.Unmark(ctx, "m1"); return err }},
-		{"Collected", func() error { _, err := client.Collected(ctx, "actors"); return err }},
-		{"RecentViewed", func() error { _, err := client.RecentViewed(ctx); return err }},
-		{"ResolveUserID", func() error { _, _, err := client.ResolveUserID(ctx); return err }},
+		{"MovieDetail", func() error { _, err := client.Movies().Get(ctx, "m1"); return err }},
+		{"MovieMagnets", func() error { _, err := client.Movies().ListMagnets(ctx, "m1"); return err }},
+		{"MovieComments", func() error {
+			_, err := client.Movies().ListReviews(ctx, "m1", sdkmovie.ReviewsRequest{Page: 1})
+			return err
+		}},
+		{"ResolveMovieID", func() error { _, err := client.Movies().ResolveNumber(ctx, "ABC-123"); return err }},
+		{"EntityMovies", func() error {
+			_, err := client.Entities().ListMovies(ctx, "actor", "a1", native.EntityMoviesQuery{})
+			return err
+		}},
+		{"EntityDetail", func() error { _, err := client.Entities().Get(ctx, "actor", "a1"); return err }},
+		{"ResolveEntity", func() error { _, err := client.Entities().Resolve(ctx, "actor", "a1", "censored"); return err }},
+		{"AllEntityMovies", func() error {
+			_, err := client.Entities().AllMovies(ctx, "actor", "a1", native.EntityMoviesQuery{}, 1)
+			return err
+		}},
+		{"MyLists", func() error { _, err := client.Lists().Mine(ctx, 1, 20, "created"); return err }},
+		{"ListInfo", func() error { _, err := client.Lists().Get(ctx, "l1"); return err }},
+		{"RelatedLists", func() error { _, err := client.Lists().Related(ctx, "m1", 1, 20); return err }},
+		{"Browse", func() error { _, err := client.JavDB().Browse(ctx, native.BrowseQuery{}); return err }},
+		{"SelectRoute", func() error {
+			_, err := client.Routing().Select(ctx, routing.AutoHostOptions{PreferredHost: srv.URL})
+			return err
+		}},
+		{"RankingsMovies", func() error { _, err := client.Rankings().Movies(ctx, "censored", "week"); return err }},
+		{"RankingsActors", func() error { _, err := client.Rankings().Actors(ctx, "week"); return err }},
+		{"RankingsPlayback", func() error { _, err := client.Rankings().Playback(ctx, "censored", "week"); return err }},
+		{"Top250", func() error {
+			_, err := client.Rankings().Top250(ctx, sdkranking.TopRequest{Zone: "censored", Page: 1, Limit: 20})
+			return err
+		}},
+		{"WatchedMovies", func() error { _, err := client.Library().AllWatched(ctx); return err }},
+		{"WantMovies", func() error { _, err := client.Library().AllWanted(ctx); return err }},
+		{"Mark", func() error {
+			_, err := client.Library().UpdateEntry(ctx, "m1", sdklibrary.UpdateRequest{Status: "watched", Score: 5})
+			return err
+		}},
+		{"Unmark", func() error { _, err := client.Library().RemoveEntry(ctx, "m1"); return err }},
+		{"Collected", func() error { _, err := client.Library().AllCollected(ctx, "actors"); return err }},
+		{"RecentViewed", func() error { _, err := client.Library().AllRecent(ctx); return err }},
+		{"ResolveUserID", func() error { _, _, err := client.Auth().ResolveUserID(ctx); return err }},
 	}
 
 	for _, tc := range checks {

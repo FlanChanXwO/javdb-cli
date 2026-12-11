@@ -1,5 +1,7 @@
 # javdb CLI reference
 
+The Go SDK now uses typed domain accessors; CLI commands, JSON, pipeline records and saved account/configuration data keep their existing formats. See the [SDK migration guide](sdk.md#breaking-migration).
+
 [Documentation](index.md) · [简体中文](../zh-CN/cli-reference.md)
 
 This is the public command contract for the `javdb` binary. Run

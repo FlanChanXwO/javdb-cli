@@ -113,7 +113,6 @@ func movieItemRef(item map[string]any) (string, string) {
 }
 
 // MovieListProducer 是影片列表 producer 的便捷别名。
-type MovieListProducer = ListProducer
 
 // WriteMovieRowsText 用 movie 投影写出影片列表文本；空列表输出 (空列表)。
 func WriteMovieRowsText(w, errW io.Writer, movies []map[string]any) error {

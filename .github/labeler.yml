@@ -23,7 +23,8 @@
 "area: api":
   - changed-files:
       - any-glob-to-any-file:
-          - "internal/javdb/**"
+          - "internal/sources/**"
+          - "internal/media/**"
 
 "area: tests":
   - changed-files:

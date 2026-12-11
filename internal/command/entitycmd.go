@@ -37,7 +37,7 @@ func New(kind, use, short string, options *session.Options, streams *environment
 		},
 		RunOne: func(c *session.Client, ctx context.Context, input record.Envelope) (record.Envelope, error) {
 			ref := record.ConsumerRef(input)
-			res, err := target.Execute(ctx, c, kind, ref, target.Options{
+			res, err := target.Execute(ctx, c.Entities(), c.ResolveTags, kind, ref, target.Options{
 				Zone: zone, Sort: sort, Order: order, Page: page, Limit: limit,
 				TagRefs: tagRefs, Main: main, AllPages: allPages, HasMagnets: hasMagnets,
 			})
@@ -53,7 +53,7 @@ func New(kind, use, short string, options *session.Options, streams *environment
 			if err != nil {
 				return err
 			}
-			res, err := target.Execute(context.Background(), c, kind, args[0], target.Options{
+			res, err := target.Execute(context.Background(), c.Entities(), c.ResolveTags, kind, args[0], target.Options{
 				Zone: zone, Sort: sort, Order: order, Page: page, Limit: limit,
 				TagRefs: tagRefs, Main: main, AllPages: allPages, HasMagnets: hasMagnets,
 			})

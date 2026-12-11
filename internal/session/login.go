@@ -11,7 +11,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/session/authstore"
 	"github.com/FlanChanXwO/javdb-cli/internal/storage/auth"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkauth "github.com/FlanChanXwO/javdb-cli/sdk/auth"
 )
 
 const captchaRequiredStatus = "captcha_required"
@@ -34,7 +34,7 @@ type LoginIdentity struct {
 type LoginAttempt struct {
 	Prepared  PreparedLogin
 	Client    *Client
-	challenge javdb.LoginCaptcha
+	challenge sdkauth.LoginCaptcha
 	submitted bool
 }
 
@@ -68,7 +68,7 @@ func (a *LoginAttempt) Submit(ctx context.Context, username, password, answer st
 		return "", &LoginError{Key: "auth.challenge_expired", Cause: a.Remove()}
 	}
 	a.submitted = true
-	token, err := a.Client.LoginWithCaptcha(ctx, username, password, a.challenge.Key, answer)
+	token, err := a.Client.Auth().LoginWithCaptcha(ctx, username, password, a.challenge.Key, answer)
 	if err != nil {
 		return "", &LoginError{Key: "auth.login_failed", Cause: errors.Join(err, a.Remove())}
 	}
@@ -119,7 +119,7 @@ func BeginLogin(ctx context.Context, options *Options) (*LoginAttempt, error) {
 
 	// 2. 记录请求开始时间，避免把网络耗时计入验证码剩余有效期。
 	started := time.Now()
-	challenge, err := client.FetchLoginCaptcha(ctx)
+	challenge, err := client.Auth().FetchCaptcha(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +157,7 @@ func CompleteLogin(ctx context.Context, id, answer, username, password string, u
 	if err != nil {
 		return LoginIdentity{}, err
 	}
-	if _, err := client.LoginWithCaptcha(ctx, username, password, pending.CaptchaKey, answer); err != nil {
+	if _, err := client.Auth().LoginWithCaptcha(ctx, username, password, pending.CaptchaKey, answer); err != nil {
 		return LoginIdentity{}, &LoginError{Key: "auth.login_failed", Cause: errors.Join(err, auth.RemoveLoginChallenge(dir, id))}
 	}
 
@@ -174,7 +174,7 @@ func CompleteLogin(ctx context.Context, id, answer, username, password string, u
 
 // PersistLogin 解析已登录身份并保存账号，仅返回公开身份；保存失败保留原账号文件。
 func PersistLogin(ctx context.Context, client *Client, username, password string, use bool) (LoginIdentity, error) {
-	userID, resolvedName, err := client.ResolveUserID(ctx)
+	userID, resolvedName, err := client.Auth().ResolveUserID(ctx)
 	if err != nil {
 		return LoginIdentity{}, fmt.Errorf(i18n.T("auth.missing_user_id"), err)
 	}
@@ -185,7 +185,7 @@ func PersistLogin(ctx context.Context, client *Client, username, password string
 	if err != nil {
 		return LoginIdentity{}, err
 	}
-	store.Upsert(auth.Account{UserID: userID, Username: resolvedName, Password: password, Token: client.Token()}, use)
+	store.Upsert(auth.Account{UserID: userID, Username: resolvedName, Password: password, Token: client.Auth().Token()}, use)
 	if err := file.Commit(store); err != nil {
 		return LoginIdentity{}, err
 	}
