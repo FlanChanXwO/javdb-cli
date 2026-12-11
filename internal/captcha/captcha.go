@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/FlanChanXwO/javdb-cli/internal/inference/onnx"
 	"github.com/FlanChanXwO/javdb-cli/internal/models"
+	"github.com/FlanChanXwO/javdb-cli/internal/models/onnx"
 )
 
 const alphabet = "abcdefghijklmnopqrstuvwxyz"

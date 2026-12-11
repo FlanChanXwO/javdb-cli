@@ -144,7 +144,7 @@ file/resolve 拆分，负责 JSON、临时文件替换、权限和默认账户�
 只保存已验证的 host URL，不保存 proxy/token/时间戳/测速历史。认证数据包含密码和
 JWT，任何调用路径都不得将其输出到日志、错误、JSON 或文档示例中。
 
-### `internal/models`、`internal/inference/onnx` 与 `internal/captcha`
+### `internal/models` 与 `internal/captcha`
 
 `models` 管理随 CLI 嵌入的受信资源清单、固定来源下载、完整性校验、归档解包和原子目录发布。
 清单包含模型 ID/修订、用途、适配器以及各平台运行库。`models/`、`runtimes/`、
@@ -152,7 +152,7 @@ JWT，任何调用路径都不得将其输出到日志、错误、JSON 或文档
 安装记录只记录安装结果，受信定义始终来自嵌入清单；用途绑定属于 `config.toml` 的 `[models.use]`。
 现有 `javdb.release-manifest/v1` 继续只描述 CLI 发布资产。
 
-`inference/onnx` 通过 `onnxruntime_purego v1.23.0` 加载原生 ONNX Runtime `1.23.2`，
+`models/onnx` 在模型功能目录内封装原生推理，通过 `onnxruntime_purego v1.23.0` 加载 ONNX Runtime `1.23.2`，
 保持无 CGO 编译，生产运行无需 Python。purego 的 Linux 二进制依赖 glibc 加载器，
 包括基础命令启动；此项兼容变化已明确采用，容器继续使用既有 Debian 基镜像。
 该绑定的张量构造依赖包级引擎，适配层在模型会话
