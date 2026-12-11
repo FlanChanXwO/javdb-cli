@@ -309,6 +309,8 @@ probe 默认启用，可用 `javdb config get/set assets.probe.enabled` 与
 
 [MIT](LICENSE) © FlanChanXwO
 
+可选模型及字符表来自 [sml2h3/ddddocr](https://github.com/sml2h3/ddddocr/tree/c40f56f95412e10bcb9bd0bd24411e92f896d238)，采用 MIT 许可；上游许可原文统一收录于 [README.md](README.md#license)。
+
 ## JavDB 官方 App
 
 - **官方网站：** [javdb.com](https://javdb.com)

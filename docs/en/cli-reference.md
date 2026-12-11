@@ -88,7 +88,7 @@ default. Resources live under:
 
 | Path | Contents |
 | --- | --- |
-| `~/.javdb-cli/models/ddddocr/common-old/r1/` | `model.onnx`, `charset.json`, license, and installation receipt. |
+| `~/.javdb-cli/models/ddddocr/common-old/r1/` | `model.onnx`, `charset.json`, and installation receipt. |
 | `~/.javdb-cli/runtimes/onnxruntime/1.23.2/<os>-<arch>/` | Shared native runtime; platform names use Go OS and architecture names. |
 | `~/.javdb-cli/cache/model-downloads/` | Temporary downloads and extraction; this operation's files are cleaned on completion. |
 

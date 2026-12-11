@@ -98,7 +98,7 @@ CLI 命令包只通过 `sdk/` 执行远程 JavDB 操作；`session` 统一配置
 | --- | --- |
 | `~/.javdb-cli/auth.json` | 账号、密码和 JWT；支持 POSIX 权限的平台为 `0600`。 |
 | `~/.javdb-cli/config.toml` | host、proxy、auto_relogin、lang、日志及 `[models.use]` 用途绑定。 |
-| `~/.javdb-cli/models/<模型 ID>/<修订>/` | 权重、字符表、许可证与安装记录。 |
+| `~/.javdb-cli/models/<模型 ID>/<修订>/` | 权重、字符表与安装记录。 |
 | `~/.javdb-cli/runtimes/<运行库>/<版本>/<系统>-<架构>/` | 独立共享的原生运行库。 |
 | `~/.javdb-cli/cache/model-downloads/` | 本次安装的临时下载和解包目录。 |
 | `~/.javdb-cli/login-challenges/` | 人工与 OCR 共用的私有挑战状态和图片。 |
@@ -113,7 +113,7 @@ CLI 命令包只通过 `sdk/` 执行远程 JavDB 操作；`session` 统一配置
 
 首个权重固定到 ddddocr 提交 `c40f56f95412e10bcb9bd0bd24411e92f896d238` 的
 `common_old.onnx`；嵌入字符表来自同一提交 `charsets.py` 的 `CHARSET_OLD`，按原顺序
-转为 UTF-8 JSON 数组，并携带上游 MIT 许可证。运行库为 Microsoft ONNX Runtime
+转为 UTF-8 JSON 数组。上游归属与许可声明集中放在 [README](../../README.md#license)。运行库为 Microsoft ONNX Runtime
 `v1.23.2` 六个平台 CPU 归档，归档摘要来自该官方 Release 的资产元数据。
 模型修订内容保持不可变，更新资源时增加修订并更新嵌入清单，通过 CLI 版本发布。
 

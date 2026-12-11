@@ -18,11 +18,6 @@
           "name": "charset.json",
           "url": "embedded:resources/ddddocr-charset.json",
           "sha256": "e0b4e1360931549383cdf59693d9ac0320ecb595bd277442dfce7f6740fad8bc"
-        },
-        {
-          "name": "LICENSE",
-          "url": "embedded:resources/ddddocr-LICENSE",
-          "sha256": "8f9defe3bfe64316168989830d40793a5074f25a8b13f3bb8b093914a7c27f73"
         }
       ]
     }

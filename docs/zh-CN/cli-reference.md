@@ -70,7 +70,7 @@ captcha = "ddddocr/common-old@r1"
 
 | 路径 | 内容 |
 | --- | --- |
-| `~/.javdb-cli/models/ddddocr/common-old/r1/` | `model.onnx`、`charset.json`、许可证和安装记录。 |
+| `~/.javdb-cli/models/ddddocr/common-old/r1/` | `model.onnx`、`charset.json` 和安装记录。 |
 | `~/.javdb-cli/runtimes/onnxruntime/1.23.2/<系统>-<架构>/` | 独立共享的原生运行库，平台名使用 Go 的系统和架构名称。 |
 | `~/.javdb-cli/cache/model-downloads/` | 下载、校验与解包期间的临时文件；结束后清理本次文件。 |
 
