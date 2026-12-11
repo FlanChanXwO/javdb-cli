@@ -13,6 +13,8 @@ sh scripts/build.sh
 产物为 `build/javdb`，Windows 为 `build/javdb.exe`。版本输出包含源码提交和构建时间。
 构建脚本使用 `CGO_ENABLED=0`。
 
+Linux 二进制启动需要 glibc，项目容器使用 Debian。
+
 ## 验证改动
 
 先运行修改包的测试，再执行相关回归检查。以下命令提供全仓验证：

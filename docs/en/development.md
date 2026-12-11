@@ -13,6 +13,8 @@ sh scripts/build.sh
 The output is `build/javdb`, or `build/javdb.exe` on Windows. The version output
 includes the source commit and build time. The build script uses `CGO_ENABLED=0`.
 
+Linux binaries require glibc to start. The project container uses Debian.
+
 ## Check a change
 
 Run the tests for the package you changed first, then the relevant regression
