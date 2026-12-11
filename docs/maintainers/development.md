@@ -201,8 +201,9 @@ docker build --build-arg REVISION="$(git rev-parse HEAD)" --build-arg VERSION=v0
 ```
 
 镜像构建上下文使用白名单式 `.dockerignore`（只含 `dist/javdb` 与 `LICENSE`），
-不携带本机状态、密钥或源码。Release workflow 的 `build_container` job 在
-`ubuntu-22.04` / `ubuntu-22.04-arm` 上从不可变 tag 构建并验证镜像契约
+不携带本机状态、密钥或源码。Release workflow 的 `build_container` job 下载同次运行、
+同一平台的 `verified-release-linux-*` 生产归档，只提取 `javdb` 到 `dist/javdb`，
+在 `ubuntu-22.04` / `ubuntu-22.04-arm` 上组装并验证镜像契约
 （非 root、版本字符串、状态目录、工作目录、许可证与 OCI labels），再把
 `verified-container-*` artifact 纳入 immutable handoff。GitHub Release 公开后，
 `publish-dockerhub.yml` 通过 `workflow_run` 消费同一 handoff，不重新构建二进制或镜像，
@@ -283,10 +284,19 @@ v0.6.1 是发布桥：交付签名清单更新器；旧兼容阶段已经结束�
    `Skipped` 呈现，不用 success 表示“未运行”。
 4. feature PR 不填写 release-note metadata；`changelog/unreleased/` 仅是可选人工草稿区。release-prep PR
    直接编辑 `changelog/vX.Y.Z/{en.md,zh-CN.md}`，同步两个 changelog 索引，再运行 `validate`。
-5. `vX.Y.Z` tag 必须不可变且可追溯到 `main`。Release workflow 校验版本化双语 notes 与来源，
-   构建六个平台归档和容器材料，生成并验证签名清单、checksum 与
-   `release/release-handoff.json`。所有材料准备完成后才进入唯一的
-   `release-approval` 人工审批，随后创建并公开 GitHub Release。
+5. `vX.Y.Z` tag 必须不可变且可追溯到 `main`。Release 在 `validate` 中验证 tag，
+   并从该 tag 的 `ci/platforms.json` 解析发行与容器矩阵。随后六平台验证、干净生产构建
+   和双语 notes 审计并行；验证 worker 使用以 `go.sum` 为依据的 Go module/build cache，
+   生产构建使用独立 runner、clean checkout 并关闭缓存。容器等待生产归档后提取匹配的
+   Linux binary，沿用实际容器 smoke；六平台测试、race capability、vet、打包、notes 与
+   容器验证全部成功才进入 `prepare_release`。准备阶段重查默认分支 ancestry 与最初
+   验证的 tag commit，生成 checksum 和不可变 `release/release-handoff.json`。随后进入
+   唯一的 `release-approval` 人工审批；批准后签名、核对已准备产物并公开 GitHub Release。
+   publisher 继续消费相同的 repository/run ID/attempt/tag/commit/head identity。
+   PR smoke 由受信 base workflow 派发，执行 exact head 源码；候选 Release DAG 通过
+   `scripts/test-workflows.sh` 和 workflow lint 检查。候选 container smoke 也使用
+   `build-platform.sh` 归档→提取→镜像路径。发行耗时需以后续真实 Release run 测量，
+   本地演练与普通 PR CI 分别记录其实际验证范围。
 6. 成功的 Release 会分别触发 `publish-dockerhub.yml`、`publish-homebrew.yml` 和
    `publish-clawhub.yml`。三个 publisher 都从 immutable handoff 解析精确的 Release run，
    不重新构建 release 产物，也不互相串行依赖。Docker publisher 发布已验证镜像；

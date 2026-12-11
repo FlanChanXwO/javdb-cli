@@ -1,10 +1,10 @@
 # Dockerfile — javdb-cli 容器镜像
 #
-# 从与原生生产构建相同的不可变 release tag 构建版本化 Linux 二进制后，
+# 从本次发行的原生 Linux 生产归档解出版本化二进制后，
 # 拷贝到 pinned Debian slim runtime。容器使用同一 javdb 二进制和 ~/.javdb-cli
 # 状态命名空间，不创建 Docker 专有产品行为。
 #
-# 构建上下文预期包含 dist/javdb（release workflow 从不可变 tag 重建）。
+# 构建上下文预期包含 dist/javdb（release workflow 从同次运行的匹配生产归档提取）。
 #
 # 使用方式：
 #   docker build -t javdb-cli .

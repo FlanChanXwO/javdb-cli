@@ -148,6 +148,48 @@ grep -F 'write-handoff' "$release" >/dev/null
 grep -F -- '--output release/release-handoff.json' "$release" >/dev/null
 grep -F 'verify-handoff-set' "$release" >/dev/null
 
+# 发行关键路径：验证与生产构建并行，所有 gate 汇合后才固化 handoff。
+# release_job 提取单个发行 job，供依赖与信任门禁检查。
+release_job() {
+	sed -n "/^  $1:$/,/^  [a-z_]*:$/p" "$release" | sed '$d'
+}
+validate_job=$(release_job validate)
+verify_release_job=$(release_job build)
+production_job=$(release_job build_production)
+container_job=$(release_job build_container)
+prepare_job=$(release_job prepare_release)
+printf '%s\n' "$validate_job" | grep -F 'release: ${{ steps.release_platforms.outputs.matrix }}' >/dev/null
+printf '%s\n' "$validate_job" | grep -F 'container: ${{ steps.container.outputs.matrix }}' >/dev/null
+printf '%s\n' "$verify_release_job" | grep -Fx '    needs: validate' >/dev/null
+printf '%s\n' "$production_job" | grep -Fx '    needs: validate' >/dev/null
+printf '%s\n' "$verify_release_job" | grep -F 'cache: true' >/dev/null
+printf '%s\n' "$verify_release_job" | grep -F 'cache-dependency-path: go.sum' >/dev/null
+printf '%s\n' "$production_job" | grep -F 'cache: false' >/dev/null
+printf '%s\n' "$production_job" | grep -F 'clean: true' >/dev/null
+printf '%s\n' "$production_job" | grep -F 'test -z "$(git status --porcelain=v1 --untracked-files=all)"' >/dev/null
+printf '%s\n' "$verify_release_job" | grep -F 'go test ./... -count=1' >/dev/null
+printf '%s\n' "$verify_release_job" | grep -F "if: contains(matrix.capabilities, 'race')" >/dev/null
+printf '%s\n' "$verify_release_job" | grep -F 'go test -race ./... -count=1' >/dev/null
+printf '%s\n' "$verify_release_job" | grep -F 'go vet ./...' >/dev/null
+if printf '%s\n' "$production_job" | grep -F 'cache: true' >/dev/null; then
+	echo 'production runner must not restore verification caches' >&2
+	exit 1
+fi
+printf '%s\n' "$container_job" | grep -F 'needs: [validate, build_production]' >/dev/null
+printf '%s\n' "$container_job" | grep -F 'name: verified-release-${{ matrix.artifact }}' >/dev/null
+printf '%s\n' "$container_job" | grep -F 'tar -xzf "$archive" -C dist javdb' >/dev/null
+if printf '%s\n' "$container_job" | grep -E 'build-release.sh|build-platform.sh|go build|run-id:|github-token:' >/dev/null; then
+	echo 'release containers must consume same-run production archives without rebuilding' >&2
+	exit 1
+fi
+printf '%s\n' "$prepare_job" | grep -F 'needs: [validate, build, build_production, release_notes_audit, build_container]' >/dev/null
+printf '%s\n' "$prepare_job" | grep -F 'go run ./tools/release verify-source' >/dev/null
+printf '%s\n' "$prepare_job" | grep -F 'test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"' >/dev/null
+printf '%s\n' "$prepare_job" | grep -F 'TAG_COMMIT: ${{ steps.trust.outputs.commit }}' >/dev/null
+trust_line=$(printf '%s\n' "$prepare_job" | grep -nF 'go run ./tools/release verify-source' | cut -d: -f1)
+handoff_line=$(printf '%s\n' "$prepare_job" | grep -nF 'go run ./tools/release write-handoff' | cut -d: -f1)
+test "$trust_line" -lt "$handoff_line"
+
 for publisher in "$workflows"/publish-*.yml; do
 	grep -F 'workflow_run:' "$publisher" >/dev/null
 	grep -F 'release_run_id:' "$publisher" >/dev/null

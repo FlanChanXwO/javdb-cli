@@ -4,6 +4,9 @@ set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 temporary=$(mktemp -d "${TMPDIR:-/tmp}/javdb-platform-build-test.XXXXXX")
+# macOS 的 TMPDIR 可能经 /var 符号链接进入 /private/var；使用实际目录，
+# 保持归档器拒绝符号链接祖先的生产约束。
+temporary=$(CDPATH= cd -- "$temporary" && pwd -P)
 cleanup() {
 	rm -rf "$temporary"
 }
