@@ -1,0 +1,2 @@
+# 模型资源按可信清单校验原始字节，检出时保留原始换行。
+internal/models/resources/* -text
