@@ -1,6 +1,6 @@
 # javdb CLI reference
 
-[Documentation](../index.md) · [简体中文](../zh-CN/cli-reference.md)
+[Documentation](index.md) · [简体中文](../zh-CN/cli-reference.md)
 
 This is the public command contract for the `javdb` binary. Run
 `javdb <command> --help` before automating a command; the help text is the

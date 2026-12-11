@@ -1,6 +1,6 @@
 # javdb Go SDK
 
-[Documentation](../index.md) · [简体中文](../zh-CN/sdk.md)
+[Documentation](index.md) · [简体中文](../zh-CN/sdk.md)
 
 The public SDK is imported from `github.com/FlanChanXwO/javdb-cli/sdk` and
 declares `package javdb`. It is the same remote capability surface used by the

@@ -1,6 +1,6 @@
 # javdb Go SDK
 
-[文档导航](../index.md) · [English](../en/sdk.md)
+[文档导航](index.md) · [English](../en/sdk.md)
 
 公开 SDK 的导入路径为 `github.com/FlanChanXwO/javdb-cli/sdk`，并声明为
 `package javdb`。它与 CLI 共享同一远程能力面，不会为应用自动读取 `auth.json` 或管理本机账号。
