@@ -77,6 +77,8 @@ captcha = "ddddocr/common-old@r1"
 可信清单随 CLI 发布，固定模型修订、资源来源和完整性摘要。新增模型通过升级 CLI 获取；
 下载内容在解包或加载前完成校验，校验失败保留已有可用资源。模型下载使用当前 proxy 配置，
 支持 HTTP(S) 与 SOCKS5 代理。生产识别直接加载 ONNX Runtime，运行环境无需 Python。
+OCR 支持 Linux、macOS、Windows 的 amd64 与 arm64。其他构建目标保留人工验证码登录，
+加载 ddddocr 适配器时返回包含目标平台的明确错误。
 Linux CLI 启动需要 glibc，包括基础命令；项目容器使用 Debian。
 
 ## 登录与本机状态

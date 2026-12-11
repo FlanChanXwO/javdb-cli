@@ -1,3 +1,5 @@
+//go:build (darwin || linux || windows) && (amd64 || arm64)
+
 // Package onnx 通过原生 ONNX Runtime 执行模型，生产运行无需 Python。
 package onnx
 

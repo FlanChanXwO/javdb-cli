@@ -167,6 +167,10 @@ JWT，任何调用路径都不得将其输出到日志、错误、JSON 或文档
 前台登录和自动补登均通过该字段加载模型，使用 `captcha.Recognizer` 完成一次识别并释放资源。
 加载器与识别器的具体实现均有编译期接口断言。`session` 继续拥有挑战及账号状态。
 
+ddddocr 适配器与 ONNX 绑定按构建约束覆盖 Linux、macOS、Windows 的 amd64/arm64。
+其他目标保留 CLI 构建，加载该适配器时返回包含目标系统与架构的错误；
+`scripts/test-build-platform.sh` 继续使用 `linux/riscv64` 验证非发行目标构建。
+
 ### `internal/buildinfo`
 
 保存 linker 注入的版本、提交和构建时间。开发构建保留明确的默认值，不伪造

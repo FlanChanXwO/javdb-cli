@@ -97,6 +97,8 @@ integrity digests. Upgrade the CLI to obtain new model entries. Downloads are
 verified before extraction or loading; a failed verification preserves installed
 resources. Downloads honor the effective proxy configuration, supporting HTTP(S)
 and SOCKS5. Production inference loads ONNX Runtime directly and requires no Python.
+OCR supports Linux, macOS, and Windows on amd64 and arm64. Other build targets
+retain manual captcha login; loading the ddddocr adapter reports the unsupported target.
 Linux CLI startup requires glibc, including basic commands; the project container uses Debian.
 
 ## Authentication and local state
