@@ -138,6 +138,18 @@ jobs:
           case "$RUN_ID" in
             ''|null|*[!0-9]*) echo 'Trusted platform smoke run id was not returned.' >&2; exit 1 ;;
           esac
+
+          # GitHub 可能先返回派发 ID，再公开该 ID 的运行详情。最多等待 30 秒。
+          timeout --verbose 30s bash -s -- "repos/$REPO/actions/runs/$RUN_ID?exclude_pull_requests=true" <<'BASH'
+          until response=$(gh api --include --silent "$1"); do
+            status=$?
+            read -r protocol http_status _ <<<"$response"
+            if [[ "$protocol" != HTTP/* || "$http_status" != 404 ]]; then
+              exit "$status"
+            fi
+            sleep 2
+          done
+          BASH
           gh run watch "$RUN_ID" --repo "$REPO" --exit-status
 
   container_smoke_gate:
@@ -180,4 +192,16 @@ jobs:
           case "$RUN_ID" in
             ''|null|*[!0-9]*) echo 'Trusted container smoke run id was not returned.' >&2; exit 1 ;;
           esac
+
+          # GitHub 可能先返回派发 ID，再公开该 ID 的运行详情。最多等待 30 秒。
+          timeout --verbose 30s bash -s -- "repos/$REPO/actions/runs/$RUN_ID?exclude_pull_requests=true" <<'BASH'
+          until response=$(gh api --include --silent "$1"); do
+            status=$?
+            read -r protocol http_status _ <<<"$response"
+            if [[ "$protocol" != HTTP/* || "$http_status" != 404 ]]; then
+              exit "$status"
+            fi
+            sleep 2
+          done
+          BASH
           gh run watch "$RUN_ID" --repo "$REPO" --exit-status
