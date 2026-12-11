@@ -3,6 +3,7 @@ package javdb
 import (
 	"context"
 
+	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/endpoint/lists"
 )
 
@@ -18,20 +19,17 @@ type SimpleList struct {
 
 // MyLists returns the current user's playlists (auth).
 func (c *Client) MyLists(ctx context.Context, page, limit int, sortBy string) (SearchResult, error) {
-	_ = ctx
-	return c.api.MyLists(page, limit, sortBy)
+	return lists.MyListsContext(appapi.GetCapabilities(c.api).Lists, ctx, page, limit, sortBy)
 }
 
 // ListInfo returns list meta payload.
 func (c *Client) ListInfo(ctx context.Context, listID string) (map[string]any, error) {
-	_ = ctx
-	return c.api.ListInfo(listID)
+	return lists.ListInfoContext(appapi.GetCapabilities(c.api).Lists, ctx, listID)
 }
 
 // RelatedLists returns public lists related to a movie.
 func (c *Client) RelatedLists(ctx context.Context, movieID string, page, limit int) (SearchResult, error) {
-	_ = ctx
-	return c.api.RelatedLists(movieID, page, limit)
+	return lists.RelatedListsContext(appapi.GetCapabilities(c.api).Lists, ctx, movieID, page, limit)
 }
 
 // SimpleLists returns the current user's lists with membership status for movieID (auth).

@@ -14,6 +14,5 @@ type SearchResult = appapi.SearchResult
 
 // Search runs GET /api/v2/search.
 func (c *Client) Search(ctx context.Context, keyword string, opt SearchOptions) (SearchResult, error) {
-	_ = ctx
-	return c.api.Search(keyword, opt)
+	return c.api.SearchContext(ctx, keyword, opt)
 }

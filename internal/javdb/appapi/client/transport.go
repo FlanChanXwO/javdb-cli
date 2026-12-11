@@ -213,6 +213,9 @@ func successTruthy(v any) bool {
 // doContext 发送一次签名请求。retries 为 0 时单次尝试即返回，不会因退避睡眠污染测速样本；
 // 退避期间观察 ctx 取消，避免重试在取消后继续空等。
 func (c *Client) doContext(ctx context.Context, method, path string, extra map[string]string, retries int) (json.RawMessage, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var last error
 	for attempt := 0; attempt <= retries; attempt++ {
 		ts := time.Now().Unix()
@@ -289,6 +292,9 @@ func decodeResponse(resp *http.Response) (json.RawMessage, error) {
 // PostMultipartJSONContext 提交签名 multipart 请求，复用公共参数和响应错误解析。
 // 验证码随挑战消费，本次提交只发送一次，避免网络重试重放同一个答案。
 func (c *Client) PostMultipartJSONContext(ctx context.Context, path string, form map[string]string, dest any) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	// 1. 合并公共字段并完整编码 multipart，再生成对应的请求头。
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)

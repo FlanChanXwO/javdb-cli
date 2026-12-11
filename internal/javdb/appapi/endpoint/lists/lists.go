@@ -45,6 +45,11 @@ func NewLists(c *client.Client) *ListsEndpoint {
 
 // MyLists GET /api/v1/lists — sort_by is required by the server.
 func (e *ListsEndpoint) MyLists(page, limit int, sortBy string) (model.SearchResult, error) {
+	return MyListsContext(e, context.Background(), page, limit, sortBy)
+}
+
+// MyListsContext 携带取消信号请求 GET /api/v1/lists。
+func MyListsContext(e *ListsEndpoint, ctx context.Context, page, limit int, sortBy string) (model.SearchResult, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -55,7 +60,7 @@ func (e *ListsEndpoint) MyLists(page, limit int, sortBy string) (model.SearchRes
 		sortBy = "created"
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSON("/api/v1/lists", map[string]string{
+	if err := e.c.GetJSONContext(ctx, "/api/v1/lists", map[string]string{
 		"page":    strconv.Itoa(page),
 		"limit":   strconv.Itoa(limit),
 		"sort_by": sortBy,
@@ -67,8 +72,13 @@ func (e *ListsEndpoint) MyLists(page, limit int, sortBy string) (model.SearchRes
 
 // ListInfo GET /api/v1/lists/{id} — full payload (list, is_creator, …).
 func (e *ListsEndpoint) ListInfo(listID string) (map[string]any, error) {
+	return ListInfoContext(e, context.Background(), listID)
+}
+
+// ListInfoContext 携带取消信号请求 GET /api/v1/lists/{id}。
+func ListInfoContext(e *ListsEndpoint, ctx context.Context, listID string) (map[string]any, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSON("/api/v1/lists/"+listID, nil, &data); err != nil {
+	if err := e.c.GetJSONContext(ctx, "/api/v1/lists/"+listID, nil, &data); err != nil {
 		return nil, err
 	}
 	out := map[string]any{}
@@ -82,6 +92,11 @@ func (e *ListsEndpoint) ListInfo(listID string) (map[string]any, error) {
 
 // RelatedLists GET /api/v1/lists/related?movie_id=
 func (e *ListsEndpoint) RelatedLists(movieID string, page, limit int) (model.SearchResult, error) {
+	return RelatedListsContext(e, context.Background(), movieID, page, limit)
+}
+
+// RelatedListsContext 携带取消信号请求 GET /api/v1/lists/related?movie_id=。
+func RelatedListsContext(e *ListsEndpoint, ctx context.Context, movieID string, page, limit int) (model.SearchResult, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -89,7 +104,7 @@ func (e *ListsEndpoint) RelatedLists(movieID string, page, limit int) (model.Sea
 		limit = 20
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSON("/api/v1/lists/related", map[string]string{
+	if err := e.c.GetJSONContext(ctx, "/api/v1/lists/related", map[string]string{
 		"movie_id": movieID,
 		"page":     strconv.Itoa(page),
 		"limit":    strconv.Itoa(limit),

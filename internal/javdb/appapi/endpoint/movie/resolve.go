@@ -98,11 +98,16 @@ func ResolveNumberExact(movies []map[string]any, number string) (string, error) 
 
 // ResolveMovieID keeps the legacy signature while using safe tolerant resolution.
 func (e *MovieEndpoint) ResolveMovieID(number string) (string, error) {
+	return ResolveMovieIDContext(e, context.Background(), number)
+}
+
+// ResolveMovieIDContext 携带取消信号在 zone=all 下搜索并安全解析番号对应的内部影片 ID。
+func ResolveMovieIDContext(e *MovieEndpoint, ctx context.Context, number string) (string, error) {
 	normalized := strings.TrimSpace(number)
 	if normalized == "" {
 		return "", fmt.Errorf("empty number")
 	}
-	res, err := e.search.SearchContext(context.Background(), normalized, model.SearchOptions{Zone: "all", Page: 1, Limit: 100})
+	res, err := e.search.SearchContext(ctx, normalized, model.SearchOptions{Zone: "all", Page: 1, Limit: 100})
 	if err != nil {
 		return "", err
 	}
