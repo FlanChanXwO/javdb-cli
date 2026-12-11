@@ -13,7 +13,7 @@
 
 ## 开发环境
 
-受支持的源码构建使用 Go `1.27.3` 与标准 Go toolchain，没有 C 或 native 依赖。
+受支持的源码构建使用 Go `1.27.3`，保持 `CGO_ENABLED=0`。Linux 二进制启动需要 glibc。验证码 OCR 从 CLI 管理的资源目录加载 ONNX Runtime；生产运行无需 Python 环境。
 
 在仓库根目录构建和测试：
 

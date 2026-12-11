@@ -7,6 +7,9 @@ Require the current requested action and exact target. An explicit user instruct
 | `mark ABC-123 --watched` | Movie, watched state, optional rating and comment |
 | `mark ABC-123 --want` | Movie, wanted state, optional rating and comment |
 | `unmark ABC-123` | Movie and the mark being removed |
+| `model install MODEL@REVISION` | Trusted model revision and shared runtime to prepare |
+| `model use PURPOSE MODEL@REVISION` | Purpose and trusted revision to select |
+| `model remove MODEL@REVISION` | Exact model revision to remove; selection and shared runtime remain |
 | `auth use USER_ID` | Local account to select as default |
 | `auth remove USER_ID` | Exact local account to remove |
 | `config set/unset KEY` | Key, new value or reset effect |

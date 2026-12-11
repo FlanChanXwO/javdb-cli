@@ -53,6 +53,7 @@ Available Commands:
   magnets     List magnet links for a movie
   maker       List movies for a maker/studio (id or name)
   mark        Mark a movie as watched (--watched) or want-to-watch (--want)
+  model       Manage trusted local models
   rankings    Movie, actor and playback rankings
   recent      List recently viewed movies
   search      Search movies (or other dimensions with --type)

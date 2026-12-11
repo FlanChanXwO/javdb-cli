@@ -1,26 +1,51 @@
-# Authentication and Accounts
+# 认证与账号
 
-The local `~/.javdb-cli/auth.json` contains passwords and JWTs; supported POSIX systems use `0600`. Never read, display, upload, or include it in diagnostics.
+`~/.javdb-cli/auth.json` 保存密码和 JWT；支持 POSIX 权限的平台使用 `0600`。凭据留在进程和私有存储中，禁止读取、展示、上传或加入诊断。
 
-For an authorized agent-run login, use two independent calls:
+## 自动识别登录
 
-```bash
+先用 `javdb model list --json` 确认验证码模型及安装状态。资源缺失时，向用户说明将安装的
+受信修订与共享运行库；已有授权覆盖该安装时直接执行。授权仅覆盖人工登录时，使用下面的
+两阶段流程。用户已授权自动识别及所需资源准备时，运行：
+
+```fish
+javdb auth login --ocr --json
+```
+
+CLI 使用已保存的默认账号与密码；首次登录或替换凭据时附加 `--credentials-file PATH`。文件必须由用户授权，内容包含 `username`（也接受 `account`）及 `password`。直接传路径，由 CLI 读取；密码保持在私有文件中。
+
+生产运行由 Go CLI 直接加载 ONNX Runtime；Linux CLI 启动需要 glibc。验证码按固定五位小写字母识别，每次只识别一次。资源缺失时，非 TTY 自动安装，TTY 询问是否安装；`--ocr --json` 拒绝安装后退出并提供人工入口。成功返回 `status: "signed_in"`、`user_id`、`username`，并保存账号。
+
+先检查退出码。识别失败且挑战尚未提交、仍有效时，非零退出同时返回 `status: "captcha_required"`、`challenge_id`、`image_path`、`expires_at`，可继续下面的人工流程。原调用使用凭据文件时，恢复提交须附加同一个 `--credentials-file PATH`。
+
+`--ocr --json` 提交被拒绝后只返回错误，调用方再次执行 `javdb auth login --json` 获取新挑战。
+交互文本流程仅在用户同意人工恢复后重新取题。人工恢复再次失败时，诊断同时保留原始错误。
+
+## 两阶段人工登录
+
+```fish
 javdb auth login --json
 javdb auth login --challenge CHALLENGE_ID --captcha USER_CODE --json
 ```
 
-The first call returns `status: "captcha_required"`, `challenge_id`, `image_path` and `expires_at`, then exits. Show the image using the client's local-image viewer; if unavailable, open the local image for the user. Wait for the user to read and provide the answer. Submit that answer with the exact challenge ID in the second call. The user stays in chat throughout, and neither call needs a waiting terminal process.
+第一次调用只获取验证码，返回 `captcha_required`、挑战 ID、本地图片路径及有效期，然后结束。通过客户端的本地图片查看器展示图片；查看器不可用时为用户打开该图片。等待用户在聊天中提供答案，再用原挑战 ID 提交。用户全程留在聊天中。
 
-Completion uses the saved default account and password. For a first login or replacement credentials, append `--credentials-file PATH` to the second call. Use only a user-authorized private JSON file containing `username` (or `account`) and `password`; pass its path directly without reading the contents into model/tool output. Never put passwords in command arguments, chat, logs, or results. Do not inspect `~/.javdb-cli/auth.json` to recover the password.
+准备阶段配置 host/proxy。挑战固定对应的线路、代理和设备，保存协议上下文。提交使用默认账号，或附加用户授权的 `--credentials-file PATH`。成功后清理挑战；过期或被拒绝后重新获取。普通终端登录默认 OCR，`--manual-captcha` 提供直接人工输入。
 
-Configure host/proxy when preparing the challenge. The saved challenge pins its route and device; it contains no account password or bearer token. Successful completion returns `status: "signed_in"`, `user_id` and `username`, persists the account and removes the challenge. On expiry or captcha rejection, request a fresh challenge and ask the user for the new answer. Respect nonzero exit status and retain the upstream error.
+## 模型与自动补登
 
-Direct terminal users can still run `javdb auth login` with hidden password input and an interactive captcha prompt.
+```fish
+javdb model list --json
+javdb model install ddddocr/common-old@r1
+javdb model use captcha ddddocr/common-old@r1
+```
 
-`javdb auth list` omits tokens and is appropriate only for an account decision or explicit request. `javdb auth check --json` makes a real API request. It checks the current token on the server without refreshing it; `ok=false` exits 1 in JSON mode too. A failed check does not authorize login or account/host changes.
+资源来自随 CLI 发布的静态可信清单，新增可用模型通过升级 CLI 获取。安装与用途选择独立。模型放在 `~/.javdb-cli/models/`，共享运行库放在 `runtimes/`，临时下载放在 `cache/model-downloads/`。`model remove MODEL@REVISION` 删除模型文件，保留选择与共享运行库，下次需要时再次安装。
 
-`auth use USER_ID` and `auth remove USER_ID` change local account state; require the current explicit target/action. `auto_relogin=true` uses the saved password to relogin once when the selected account JWT expires. Enable it through `javdb config set auto_relogin true` only after explaining that stored-password use and receiving authorization.
+`auth list` 只在需要选择账号或用户明确要求时使用，输出省略 token。`auth use USER_ID` 与 `auth remove USER_ID` 按用户明确的动作和账号 ID 执行。
 
-When password re-login encounters the server's captcha requirement, terminal input permits one shared captcha prompt. Non-interactive commands exit nonzero with manual-login guidance and preserve the saved account. The user supplies recurring scheduling through cronjobs or external programs.
+`auto_relogin=true` 在 JWT 过期时使用默认账号已保存的密码重登一次，遇验证码时共享一次 OCR 登录。仅在说明已保存密码的用途并取得授权后开启此设置。并发操作共享恢复结果，token 持久化后再重放失败操作。非 TTY 失败返回非零和人工入口；TTY 提供人工恢复选择。周期执行交给用户的 cronjob 或外部程序。
 
-Inspect command status before parsing successful JSON. Report redacted causes, not credential values or raw account-store contents.
+认证成功后的挑战清理错误会明确报告，新 token 仍已保存。已提交失败或持久化失败的挑战会清理，未提交的有效挑战保留用于人工恢复。
+
+`auth check --json` 会真实请求服务端，检查当前 token；`ok=false` 同样退出 1。检查失败后，后续登录、账号和线路变更按用户授权执行。结果和诊断只提供公开身份与脱敏原因。

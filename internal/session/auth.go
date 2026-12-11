@@ -19,26 +19,26 @@ type Options struct {
 	Logger *slog.Logger
 	Proxy  string
 	Host   string
-	// LoginCaptchaPrompt 由 CLI 在交互输入可用时注入。
-	LoginCaptchaPrompt func(context.Context, javdb.LoginCaptcha) (string, error)
-	mu                 sync.Mutex
-	state              *authState
+	// CaptchaLogin 由 CLI 注入，负责资源准备、一次识别以及显式人工恢复。
+	CaptchaLogin func(context.Context, string, string) (string, error)
+	mu           sync.Mutex
+	state        *authState
 }
 
 type authState struct {
-	logger        *slog.Logger
-	mu            sync.Mutex
-	account       auth.Account
-	store         *auth.Store
-	file          *auth.FileStore
-	auto          bool
-	newClient     func() (*Client, error)
-	started       bool
-	recovered     bool
-	done          chan struct{}
-	token         string
-	err           error
-	captchaPrompt func(context.Context, javdb.LoginCaptcha) (string, error)
+	logger       *slog.Logger
+	mu           sync.Mutex
+	account      auth.Account
+	store        *auth.Store
+	file         *auth.FileStore
+	auto         bool
+	newClient    func() (*Client, error)
+	started      bool
+	recovered    bool
+	done         chan struct{}
+	token        string
+	err          error
+	captchaLogin func(context.Context, string, string) (string, error)
 }
 
 // Client 在公共 SDK 上管理 CLI 认证生命周期，恢复后仅重放被拒绝的操作一次。
@@ -85,7 +85,7 @@ func (o *Options) accountState() (*authState, error) {
 	if logger == nil {
 		logger, _ = logging.New(io.Discard, "info", "text")
 	}
-	o.state = &authState{logger: logger, account: account, file: file, store: store, auto: rt.AutoRelogin, token: account.Token, captchaPrompt: o.LoginCaptchaPrompt, newClient: func() (*Client, error) { return New(o, "") }}
+	o.state = &authState{logger: logger, account: account, file: file, store: store, auto: rt.AutoRelogin, token: account.Token, captchaLogin: o.CaptchaLogin, newClient: func() (*Client, error) { return New(o, "") }}
 	return o.state, nil
 }
 
@@ -149,7 +149,13 @@ func (c *Client) execute(ctx context.Context, fn func() error) error {
 	}
 	if refreshErr := c.refresh(ctx); refreshErr != nil {
 		key := "auth.retry_failed"
-		if captchaLoginRequired(refreshErr) {
+		var cleanup *LoginCleanupError
+		c.state.mu.Lock()
+		persisted := c.state.recovered
+		c.state.mu.Unlock()
+		if persisted && errors.As(refreshErr, &cleanup) {
+			key = "auth.cleanup_failed"
+		} else if captchaLoginRequired(refreshErr) {
 			key = "auth.captcha_required"
 		}
 		return &LoginError{Key: key, Cause: errors.Join(err, refreshErr)}
@@ -167,7 +173,7 @@ func (c *Client) execute(ctx context.Context, fn func() error) error {
 	return nil
 }
 
-// refresh 共享同次补登结果，持久化成功后发布新 token；交互验证码由调用方提供。
+// refresh 共享同次补登结果，持久化成功后发布新 token；验证码登录由 CLI 回调完成。
 func (c *Client) refresh(ctx context.Context) error {
 	s := c.state
 	s.mu.Lock()
@@ -194,19 +200,16 @@ func (c *Client) refresh(ctx context.Context) error {
 		err = logErr
 	}
 	token := ""
+	var cleanupErr error
 	if err == nil {
 		token, err = login.Login(ctx, s.account.Username, s.account.Password)
-		if captchaLoginRequired(err) && s.captchaPrompt != nil {
+		if captchaLoginRequired(err) && s.captchaLogin != nil {
 			passwordErr := err
-			challenge, captchaErr := login.FetchLoginCaptcha(ctx)
-			if captchaErr == nil {
-				var answer string
-				answer, captchaErr = s.captchaPrompt(ctx, challenge)
-				if captchaErr == nil {
-					token, captchaErr = login.LoginWithCaptcha(ctx, s.account.Username, s.account.Password, challenge.Key, answer)
-				}
+			token, err = s.captchaLogin(ctx, s.account.Username, s.account.Password)
+			var cleanup *LoginCleanupError
+			if token != "" && errors.As(err, &cleanup) {
+				cleanupErr, err = err, nil
 			}
-			err = captchaErr
 			if err != nil {
 				err = errors.Join(passwordErr, err)
 			}
@@ -219,14 +222,14 @@ func (c *Client) refresh(ctx context.Context) error {
 		}
 	}
 	s.mu.Lock()
-	s.err = err
+	s.err = errors.Join(err, cleanupErr)
 	if err == nil {
 		s.token = token
 		s.recovered = true
 	}
 	close(s.done)
 	s.mu.Unlock()
-	return err
+	return errors.Join(err, cleanupErr)
 }
 
 // captchaLoginRequired 根据上游明确动作识别验证码登录要求。

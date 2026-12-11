@@ -69,8 +69,8 @@ func ensureConfigAndBaseURL(rt settings.Runtime, ah autoHost) (string, error) {
 	return resolveBaseURL(rt, ah)
 }
 
-// resolveRuntime 解析配置文件、环境变量和根 flags，校验 host 与 proxy，并补齐 device UUID。
-func resolveRuntime(options *Options) (settings.Runtime, error) {
+// resolveSettings 无副作用地解析并校验 host 与 proxy。
+func resolveSettings(options *Options) (settings.Runtime, error) {
 	path, err := paths.ConfigPath()
 	if err != nil {
 		return settings.Runtime{}, err
@@ -85,6 +85,21 @@ func resolveRuntime(options *Options) (settings.Runtime, error) {
 	}
 	// proxy 在 device UUID provision 之前做无副作用校验，参数校验失败不产生本机状态副作用。
 	if err := validateProxy(runtimeConfig.Proxy); err != nil {
+		return settings.Runtime{}, err
+	}
+	return runtimeConfig, nil
+}
+
+// ValidateLoginOptions 在安装模型或读取登录输入前校验线路参数，不创建本机状态。
+func ValidateLoginOptions(options *Options) error {
+	_, err := resolveSettings(options)
+	return err
+}
+
+// resolveRuntime 解析并校验配置，再补齐稳定的 device UUID。
+func resolveRuntime(options *Options) (settings.Runtime, error) {
+	runtimeConfig, err := resolveSettings(options)
+	if err != nil {
 		return settings.Runtime{}, err
 	}
 	if runtimeConfig.DeviceUUID == "" {

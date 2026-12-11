@@ -1,0 +1,125 @@
+{
+  "models": [
+    {
+      "id": "ddddocr/common-old",
+      "revision": "r1",
+      "purposes": [
+        "captcha"
+      ],
+      "adapter": "ddddocr-ctc-v1",
+      "runtime": "onnxruntime/1.23.2",
+      "resources": [
+        {
+          "name": "model.onnx",
+          "url": "https://raw.githubusercontent.com/sml2h3/ddddocr/c40f56f95412e10bcb9bd0bd24411e92f896d238/ddddocr/common_old.onnx",
+          "sha256": "b8f2ad9cbc1f2e3922a6cb9459e30824e7e2467f3fb4fd61420640e34ea0bf68",
+          "size": 13606051
+        },
+        {
+          "name": "charset.json",
+          "url": "embedded:resources/ddddocr-charset.json",
+          "sha256": "e0b4e1360931549383cdf59693d9ac0320ecb595bd277442dfce7f6740fad8bc",
+          "size": 49041
+        }
+      ]
+    }
+  ],
+  "runtimes": [
+    {
+      "id": "onnxruntime",
+      "version": "1.23.2",
+      "platform": "linux-arm64",
+      "library": "lib/libonnxruntime.so.1.23.2",
+      "resource": {
+        "name": "onnxruntime-linux-aarch64-1.23.2.tgz",
+        "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-linux-aarch64-1.23.2.tgz",
+        "sha256": "7c63c73560ed76b1fac6cff8204ffe34fe180e70d6582b5332ec094810241e5c",
+        "archive": "tar.gz",
+        "size": 7254068,
+        "files": {
+          "lib/libonnxruntime.so.1.23.2": "648ffa64fbe027ae27139109410900cf776a030dec2dbbac51053318cc44c286"
+        }
+      }
+    },
+    {
+      "id": "onnxruntime",
+      "version": "1.23.2",
+      "platform": "linux-amd64",
+      "library": "lib/libonnxruntime.so.1.23.2",
+      "resource": {
+        "name": "onnxruntime-linux-x64-1.23.2.tgz",
+        "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-linux-x64-1.23.2.tgz",
+        "sha256": "1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b",
+        "archive": "tar.gz",
+        "size": 8309231,
+        "files": {
+          "lib/libonnxruntime.so.1.23.2": "13ab8084954fa4a47c777880180b90810d6020f021441395712b48a75b74c68b"
+        }
+      }
+    },
+    {
+      "id": "onnxruntime",
+      "version": "1.23.2",
+      "platform": "darwin-arm64",
+      "library": "lib/libonnxruntime.1.23.2.dylib",
+      "resource": {
+        "name": "onnxruntime-osx-arm64-1.23.2.tgz",
+        "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-osx-arm64-1.23.2.tgz",
+        "sha256": "b4d513ab2b26f088c66891dbbc1408166708773d7cc4163de7bdca0e9bbb7856",
+        "archive": "tar.gz",
+        "size": 9999931,
+        "files": {
+          "lib/libonnxruntime.1.23.2.dylib": "d306d2bc768540766c7ed8a1e0ff05d2870c77a934ebeee4a7bafa1b732ef299"
+        }
+      }
+    },
+    {
+      "id": "onnxruntime",
+      "version": "1.23.2",
+      "platform": "darwin-amd64",
+      "library": "lib/libonnxruntime.1.23.2.dylib",
+      "resource": {
+        "name": "onnxruntime-osx-x86_64-1.23.2.tgz",
+        "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-osx-x86_64-1.23.2.tgz",
+        "sha256": "d10359e16347b57d9959f7e80a225a5b4a66ed7d7e007274a15cae86836485a6",
+        "archive": "tar.gz",
+        "size": 11676322,
+        "files": {
+          "lib/libonnxruntime.1.23.2.dylib": "8c9c78de65ea3786f987c0d980e9c1b13a3a5fbc6b3e2965ba05b450e6e4c054"
+        }
+      }
+    },
+    {
+      "id": "onnxruntime",
+      "version": "1.23.2",
+      "platform": "windows-arm64",
+      "library": "lib/onnxruntime.dll",
+      "resource": {
+        "name": "onnxruntime-win-arm64-1.23.2.zip",
+        "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-win-arm64-1.23.2.zip",
+        "sha256": "1cfe88b6435df3b5fb0e9f6bd7d6f5df1e887b6174de7f6e2a47bab956f3f168",
+        "archive": "zip",
+        "size": 78932411,
+        "files": {
+          "lib/onnxruntime.dll": "99a11bb077f723a81d100fd98099f332e4178bbb7025ac10fd40699a0b82c2f0"
+        }
+      }
+    },
+    {
+      "id": "onnxruntime",
+      "version": "1.23.2",
+      "platform": "windows-amd64",
+      "library": "lib/onnxruntime.dll",
+      "resource": {
+        "name": "onnxruntime-win-x64-1.23.2.zip",
+        "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-win-x64-1.23.2.zip",
+        "sha256": "0b38df9af21834e41e73d602d90db5cb06dbd1ca618948b8f1d66d607ac9f3cd",
+        "archive": "zip",
+        "size": 78127794,
+        "files": {
+          "lib/onnxruntime.dll": "dec964ab1ee36cc9b0ae247d13b376627992fc57dec0454354017ab8fd84f1ea"
+        }
+      }
+    }
+  ]
+}

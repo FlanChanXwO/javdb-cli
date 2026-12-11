@@ -58,6 +58,8 @@ terms and the laws that apply to you.
 
 ## Install
 
+Linux builds require glibc to start. The project Docker image uses Debian.
+
 ### Homebrew (recommended on macOS and Linux)
 
 ```bash
@@ -269,10 +271,15 @@ and session token in the local multi-account store
 `~/.javdb-cli/auth.json` (mode `0600` where POSIX permissions exist). Do not
 commit, print, paste, or upload that file, passwords, or JWTs.
 
-AI callers use `javdb auth login --json` to retrieve a captcha image and challenge
-ID, then submit the user's answer in a second call. The user can stay in chat
-throughout; see [two-stage sign-in](docs/en/cli-reference.md#two-stage-sign-in-for-ai-callers).
-Interactive `auth login` prints an image path to stderr and reads the code from stdin.
+Normal `auth login` recognizes captchas locally using ONNX. Production needs the Go
+CLI and an on-demand ONNX Runtime installation. Use `--manual-captcha` for manual
+entry and [`javdb model`](docs/en/cli-reference.md#local-models) to manage resources
+and purpose selection.
+
+AI callers can use `javdb auth login --ocr --json` for one-step automatic login
+with the saved account or an authorized `--credentials-file PATH`. Existing
+`javdb auth login --json` keeps its [two-stage sign-in](docs/en/cli-reference.md#two-stage-sign-in-for-ai-callers):
+retrieve an image and challenge ID, then submit the user's answer.
 
 ```bash
 javdb auth list
@@ -291,9 +298,9 @@ javdb config set auto_relogin true
 All business commands reuse the saved default account. Public queries support
 anonymous access when the upstream route allows it; authentication failures tell
 you to run `javdb auth login`. The opt-in `auto_relogin` setting applies consistently
-to normal and piped commands. When the server requires a captcha, a foreground
-command with terminal input prompts for the code; non-interactive calls exit with
-login guidance. Schedule commands using your own cronjob or external program.
+to normal and piped commands. A server captcha requirement uses the same local OCR,
+with one recognition attempt. Interactive failures offer manual recovery;
+automation failures exit nonzero with recovery guidance. Schedule commands using your own cronjob or external program.
 `auth check` checks the current token with the server.
 See the [authentication contract](docs/en/cli-reference.md#authentication-and-local-state).
 
@@ -349,6 +356,24 @@ Thank you to everyone who helps improve javdb-cli.
 ## License
 
 [MIT](LICENSE) © FlanChanXwO
+
+The optional model and charset come from [sml2h3/ddddocr](https://github.com/sml2h3/ddddocr/tree/c40f56f95412e10bcb9bd0bd24411e92f896d238), licensed under MIT. The upstream notice is included here.
+
+<details>
+<summary>ddddocr MIT notice</summary>
+
+```text
+The MIT License (MIT)
+Copyright © 2022 <copyright holders>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+</details>
 
 ## Official JavDB App
 

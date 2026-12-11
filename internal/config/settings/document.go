@@ -13,7 +13,15 @@ import (
 // Document 是 config.toml 的结构化树视图：保存时保留未修改的表、source 数组
 // 与未知键的语义值，不再整体重编码 typed struct。
 type Document struct {
-	tree map[string]any
+	tree    map[string]any
+	changes []documentChange
+}
+
+// documentChange 记录本次显式修改，保存时将它应用到锁内读取的最新配置。
+type documentChange struct {
+	key    string
+	value  any
+	remove bool
 }
 
 // LoadDocument 读取配置树；文件缺失返回空文档。
@@ -57,6 +65,7 @@ func (d *Document) Set(key string, value any) error {
 		current = table
 	}
 	current[parts[len(parts)-1]] = value
+	d.changes = append(d.changes, documentChange{key: key, value: value})
 	return nil
 }
 
@@ -73,6 +82,7 @@ func (d *Document) Delete(key string) error {
 	for _, part := range parts[:len(parts)-1] {
 		next, exists := current[part]
 		if !exists {
+			d.changes = append(d.changes, documentChange{key: key, remove: true})
 			return nil
 		}
 		table, ok := next.(map[string]any)
@@ -82,19 +92,51 @@ func (d *Document) Delete(key string) error {
 		current = table
 	}
 	delete(current, parts[len(parts)-1])
+	d.changes = append(d.changes, documentChange{key: key, remove: true})
 	return nil
 }
 
-// Save 把整棵树以原子方式写回 path（0600）。
-func (d *Document) Save(path string) error {
+// Save 在进程间锁内合并本次修改并原子写回，保留其他调用已保存的配置项。
+func (d *Document) Save(path string) (resultErr error) {
 	if d == nil {
 		return errors.New("settings document is nil")
 	}
-	data, err := toml.Marshal(d.tree)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	// 锁文件保持固定 inode，避免配置原子替换后并发写者锁住不同对象。
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer func() { resultErr = errors.Join(resultErr, lock.Close()) }()
+	if err := lockConfig(lock); err != nil {
+		return err
+	}
+	defer func() { resultErr = errors.Join(resultErr, unlockConfig(lock)) }()
+	latest, err := LoadDocument(path)
+	if err != nil {
+		return err
+	}
+	for _, change := range d.changes {
+		if change.remove {
+			err = latest.Delete(change.key)
+		} else {
+			err = latest.Set(change.key, change.value)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	data, err := toml.Marshal(latest.tree)
 	if err != nil {
 		return fmt.Errorf("encode settings document: %w", err)
 	}
-	return writeFileAtomic(path, data)
+	if err := writeFileAtomic(path, data); err != nil {
+		return err
+	}
+	d.tree, d.changes = latest.tree, nil
+	return nil
 }
 
 // writeFileAtomic 以同目录临时文件 + rename 原子写 0600 文件。

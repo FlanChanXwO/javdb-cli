@@ -25,7 +25,7 @@ javdb config unset KEY
 ```
 
 支持的键为 `host`、`https_proxy`（或 `proxy`）、`auto_relogin`、`lang`、`log_level`、`log_format`、
-`assets.probe.enabled`、`assets.probe.concurrency`，以及 `reverse_search` 标量（`reverse_search.default_source`、
+`assets.probe.enabled`、`assets.probe.concurrency`、`models.use.captcha`，以及 `reverse_search` 标量（`reverse_search.default_source`、
 `reverse_search.cache`、`reverse_search.cache_ttl`、`reverse_search.retries`、
 `reverse_search.retry_wait`、`reverse_search.request_timeout`）。默认关闭
 `auto_relogin`；显式开启后，过期 JWT 才可能使用默认账号已保存的密码重登一次。
@@ -37,17 +37,63 @@ JSON 数组；`--ndjson` 为每个展示键输出一个信封。每个信封以 
 接受管道传入的 `config_key` 信封或纯文本 key 行。`config set` 始终使用两个显式参数，
 绝不读 stdin。反搜 source 由用户在 TOML `[[reverse_search.sources]]` 手工编辑，见「以图搜番」。
 
-全新机器上第一个真实命令会创建 `~/.javdb-cli/config.toml`，只包含上述常用键；help、
-裸/父命令、`--version`、completion、参数校验失败以及缺失配置上的 `config unset` 都不会创建
-或覆盖它。默认 `host` 为 `auto`：每个真实命令前 CLI 先用一次签名 `/startup` 请求验证缓存
+需要 JavDB 客户端的命令会在配置缺失时创建只含常用键的 `~/.javdb-cli/config.toml`。
+本机 `model list/install/remove` 读取配置，`model use` 保存显式用途选择。help、裸/父命令、`--version`、completion、参数校验失败以及缺失配置上的 `config unset` 都不会创建
+或覆盖它。默认 `host` 为 `auto`：构造 JavDB 客户端时，CLI 先用一次签名 `/startup` 请求验证缓存
 线路，仅在验证失败时才重跑全量发现，并把新主机持久化到 `~/.javdb-cli/route.json`（mode
 `0600`，只保存已验证的 host URL）。损坏缓存、重选失败或写入失败都是显式错误，绝不静默回退。
 固定为 `mirror`、`main` 或绝对 URL 即可完全绕过线路发现。
 
+## 本机模型
+
+为自动登录提前准备资源：
+
+```fish
+javdb model list --json
+javdb model install ddddocr/common-old@r1
+javdb model use captcha ddddocr/common-old@r1
+```
+
+四个子命令均支持 `--json`。`list` 展示可用模型、用途、模型与运行库各自的安装状态、
+当前选择及资源路径。`install` 准备指定模型修订及共享运行库，`use` 单独保存用途选择，
+也可选择尚未安装的受信修订。`remove` 保留用途绑定和共享运行库；下次需要该模型时再次准备。
+
+删除模型修订：
+
+```fish
+javdb model remove ddddocr/common-old@r1
+```
+
+缺省验证码模型为 `ddddocr/common-old@r1`。显式选择写入：
+
+```toml
+[models.use]
+captcha = "ddddocr/common-old@r1"
+```
+
+可用 `config get/set/unset models.use.captcha` 查看、选择或恢复缺省值。资源路径为：
+
+| 路径 | 内容 |
+| --- | --- |
+| `~/.javdb-cli/models/ddddocr/common-old/r1/` | `model.onnx`、`charset.json` 和安装记录。 |
+| `~/.javdb-cli/runtimes/onnxruntime/1.23.2/<系统>-<架构>/` | 独立共享的原生运行库，平台名使用 Go 的系统和架构名称。 |
+| `~/.javdb-cli/cache/model-downloads/` | 下载、校验与解包期间的临时文件；结束后清理本次文件。 |
+
+可信清单随 CLI 发布，固定模型修订、资源来源和完整性摘要。新增模型通过升级 CLI 获取；
+下载内容在解包或加载前完成校验，校验失败保留已有可用资源。模型下载使用当前 proxy 配置，
+支持 HTTP(S) 与 SOCKS5 代理。生产识别直接加载 ONNX Runtime，运行环境无需 Python。
+下载代理仅在实际下载时校验。每次下载的十分钟期限覆盖响应体读取，文件大小须与清单一致。
+错误响应正文最多读取 1 MiB，超限时明确报告诊断内容不完整。
+已安装的模型、字符表和动态库按受信文件摘要校验实际内容。
+OCR 支持 Linux、macOS、Windows 的 amd64 与 arm64。其他构建目标保留人工验证码登录，
+加载 ddddocr 适配器时返回包含目标平台的明确错误。
+Linux CLI 启动需要 glibc，包括基础命令；项目容器使用 Debian。
+
 ## 登录与本机状态
 
 ```bash
-javdb auth login [-u USER] [-p PASS] [--use]
+javdb auth login [-u USER] [-p PASS] [--use] [--manual-captcha]
+javdb auth login --ocr --json [--credentials-file PATH]
 javdb auth list
 javdb auth use USER_ID
 javdb auth remove USER_ID
@@ -55,9 +101,19 @@ javdb auth check [--json]
 ```
 
 - 省略 `-u` 或 `-p` 时交互输入；TTY 密码不会回显。
-- 登录时从 App API 获取图形验证码，在 stderr 输出私有临时图片路径，从 stdin
-  读取用户输入。查看本地图片后，在显示的有效期内输入；输入结束即清理图片。
-  验证码错误或过期时，重新运行 `auth login` 获取新挑战。
+- 普通登录默认本地 OCR，按固定五位小写字母解码。模型和运行库在取验证码前准备：
+  TTY 缺少资源时询问安装，非 TTY 自动安装。文本模式拒绝安装后使用人工输入，
+  `--ocr --json` 拒绝后退出并提供人工入口。
+- `--manual-captcha` 从 stderr 显示的图片路径读取人工答案，跳过模型准备。
+  成功登录后清理挑战；失败保留原账号。
+- `--ocr --json` 一次完成自动登录，复用默认账号或授权凭据文件，成功返回 `signed_in`。
+  每次最多识别、提交一次；失败退出非零。未提交且仍有效的挑战同时返回
+  `captcha_required` 的两阶段恢复字段。上游拒绝后的自动化调用通过 `auth login --json`
+  获取新挑战；TTY 用户明确选择人工恢复后才重新取题。
+- 交互终端的识别或提交失败会保留原因并询问人工恢复；`--ocr --json` 使用机器结果模式。
+  `--ocr`、`--manual-captcha`、`--challenge/--captcha` 互斥，`--manual-captcha` 使用文本模式。
+- GIF 预处理最多接受 2 MiB 编码数据，源图和缩放结果分别最多 1,048,576 像素。
+  超限时返回错误并沿用人工恢复流程；无效 host/proxy 参数在模型准备前报错。
 - `auth login` 与 `auth check` 不会打印 JWT。
 - 账号数据位于 `~/.javdb-cli/auth.json`；支持 POSIX 权限的平台使用 `0600`，Windows
   不以相同方式公开 POSIX mode bits。
@@ -79,20 +135,24 @@ javdb auth login --challenge CHALLENGE_ID --captcha USER_CODE --json
 `--credentials-file PATH`：私有 JSON 文件包含 `username` 和 `password`，也接受
 `account` 作为 `username` 的别名。AI 直接将已授权文件路径传给 CLI，由进程读取内容。
 原有用户名和密码参数继续可用。
+恢复失败的 OCR 挑战时，沿用原调用的 `--credentials-file PATH`。
 
 host、proxy 在获取验证码时确定，提交时沿用已记录的线路、代理和设备，支持跨进程继续。
 状态和图片保存在 `~/.javdb-cli/login-challenges/`，POSIX 系统下目录权限为 `0700`、
 文件为 `0600`；挑战状态只保存协议上下文。成功后清理挑战；提交已过期的挑战时也会清理，
 过期或上游拒绝验证码后重新获取。失败时保留原账号；`--use=false` 沿用已有默认账号选择规则。
+已消耗的挑战也会在提交被拒绝或持久化失败后清理。
 
 所有 JavDB 业务命令统一携带默认账号 token。没有 token 时，公开查询继续匿名访问；
 个人列表、TOP250 与写操作提前检查登录。匿名请求被拒绝时，提示运行 `javdb auth login`；
 已有凭证失效时提示重新登录，显式开启 `auto_relogin=true` 后才自动重登一次。
 新 token 成功持久化后重试失败操作，并发调用共享重登结果；成功项和反搜图片上传保持原样。
 
-密码重登遇到服务端的 `UpgradeRequired` 验证码要求时，有交互终端的调用共享一次验证码
-提示，并通过 multipart 提交登录。stdin 来自管道或自动化程序时，命令返回非零退出码和
-两阶段登录提示，保留已保存的账号。关闭 `auto_relogin` 时继续提示显式登录。
+密码重登遇到服务端的 `UpgradeRequired` 验证码要求时，共享一次本地 OCR 登录，
+资源准备与人工恢复规则沿用普通登录。非 TTY 失败退出非零，诊断包含人工恢复入口；
+未提交的有效挑战可继续使用。新 token 持久化成功后才发布给并发调用。
+关闭 `auto_relogin` 时继续提示显式登录。
+认证成功后若挑战清理失败，新 token 仍会保存并发布，同时明确返回清理错误。
 验证码提示写 stderr，业务结果继续写 stdout；定时执行交给用户的 cronjob 或外部程序。
 
 `auth check` 通过服务端验证当前 token，直接报告验证结果。检查失败退出 1，

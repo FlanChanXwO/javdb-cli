@@ -47,6 +47,8 @@
 
 ## 安装
 
+Linux 二进制启动需要 glibc，项目 Docker 镜像使用 Debian。
+
 ### Homebrew（macOS 与 Linux 推荐）
 
 ```bash
@@ -236,9 +238,13 @@ published release 版本（当前为 `0.8.6`），不要跟随无版本的 `late
 `~/.javdb-cli/auth.json`（支持 POSIX 权限的平台使用 `0600`）。不得提交、打印、粘贴或上传
 该文件、密码或 JWT。
 
-AI 先运行 `javdb auth login --json` 获取验证码图片和挑战 ID，用户在聊天中回复验证码后，
-AI 再提交答案完成登录。具体调用见[AI 两阶段登录](docs/zh-CN/cli-reference.md#ai-两阶段登录)。
-交互式 `auth login` 继续在 stderr 显示图片路径，从 stdin 读取验证码。
+普通 `auth login` 默认使用本地 ONNX 模型识别验证码，生产运行只需 Go CLI 与按需安装的
+ONNX Runtime。`--manual-captcha` 提供人工输入入口。模型安装与用途选择通过
+[`javdb model`](docs/zh-CN/cli-reference.md#本机模型) 管理。
+
+AI 可运行 `javdb auth login --ocr --json` 一次完成自动登录，使用已保存账号或授权的
+`--credentials-file PATH`。原有 `javdb auth login --json` 保留获取图片和挑战 ID、再由用户
+回复答案的[两阶段登录](docs/zh-CN/cli-reference.md#ai-两阶段登录)。
 
 ```bash
 javdb auth list
@@ -255,7 +261,8 @@ javdb config set auto_relogin true
 
 所有业务命令统一复用默认账号。公开查询在上游线路允许时支持匿名访问，认证失败会提示运行
 `javdb auth login`。显式开启的 `auto_relogin` 对普通调用和管道调用统一生效。
-服务端要求验证码时，前台命令通过交互终端提示输入；自动化调用返回登录提示和非零退出码。
+服务端要求验证码时，复用本地 OCR；每次只识别一次。交互终端在失败后提供人工恢复，
+自动化失败返回非零退出码和恢复信息。
 定时调度由用户自己的 cronjob 或外部程序负责。
 `auth check` 通过服务端检查当前 token。详见[认证契约](docs/zh-CN/cli-reference.md#登录与本机状态)。
 
@@ -301,6 +308,8 @@ probe 默认启用，可用 `javdb config get/set assets.probe.enabled` 与
 ## 许可证
 
 [MIT](LICENSE) © FlanChanXwO
+
+可选模型及字符表来自 [sml2h3/ddddocr](https://github.com/sml2h3/ddddocr/tree/c40f56f95412e10bcb9bd0bd24411e92f896d238)，采用 MIT 许可；上游许可原文统一收录于 [README.md](README.md#license)。
 
 ## JavDB 官方 App
 

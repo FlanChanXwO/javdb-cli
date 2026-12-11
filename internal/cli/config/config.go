@@ -16,6 +16,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/logging"
+	"github.com/FlanChanXwO/javdb-cli/internal/models"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 )
@@ -35,6 +36,7 @@ var knownConfigKeys = map[string]configKey{
 	"https_proxy":                    {kind: "string"},
 	"proxy":                          {kind: "string"},
 	"auto_relogin":                   {kind: "bool"},
+	"models.use.captcha":             {kind: "string"},
 	"lang":                           {kind: "string"},
 	"reverse_search.default_source":  {kind: "string"},
 	"reverse_search.cache":           {kind: "bool"},
@@ -99,6 +101,7 @@ var displayConfigKeys = []string{
 	"host",
 	"https_proxy",
 	"auto_relogin",
+	"models.use.captcha",
 	"log_level", "log_format",
 	"lang",
 	"assets.probe.enabled",
@@ -144,6 +147,11 @@ func New(streams *environment.Streams) *cobra.Command {
 			// host 值语义校验必须先于创建，避免无效命令落盘基线配置。
 			if args[0] == "host" {
 				if err := settings.ValidateHost(args[1]); err != nil {
+					return err
+				}
+			}
+			if args[0] == "models.use.captcha" {
+				if _, err := models.ForPurpose(models.CaptchaPurpose, args[1]); err != nil {
 					return err
 				}
 			}
@@ -369,6 +377,12 @@ func lookupKey(cfg settings.Settings, key string) (string, error) {
 		return cfg.Host, nil
 	case "https_proxy", "proxy":
 		return cfg.HTTPSProxy, nil
+	case "models.use.captcha":
+		spec, err := models.Selected(cfg.Models.Use, models.CaptchaPurpose)
+		if err != nil {
+			return "", err
+		}
+		return spec.Ref(), nil
 	case "auto_relogin":
 		return strconv.FormatBool(cfg.AutoRelogin), nil
 	case "lang":

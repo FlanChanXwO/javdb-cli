@@ -12,7 +12,6 @@ import (
 	"golang.org/x/term"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 // PromptUsername 从指定输入读取非空用户名。
@@ -78,35 +77,13 @@ func readPromptLine(in *bufio.Reader) (string, error) {
 	return strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r"), nil
 }
 
-// PromptLoginCaptcha 私有保存图片并读取用户答案；等待期间保留图片，返回时清理。
-func PromptLoginCaptcha(ctx context.Context, challenge javdb.LoginCaptcha, in *bufio.Reader, out io.Writer) (answer string, err error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	file, err := os.CreateTemp("", "javdb-captcha-*.gif")
-	if err != nil {
-		return "", err
-	}
-	defer func() {
-		if removeErr := os.Remove(file.Name()); removeErr != nil {
-			err = errors.Join(err, removeErr)
-		}
-	}()
-	if _, writeErr := file.Write(challenge.Image); writeErr != nil {
-		return "", errors.Join(writeErr, file.Close())
-	}
-	if err := file.Close(); err != nil {
-		return "", err
-	}
-	if _, err := fmt.Fprintf(out, i18n.T("auth.captcha_prompt"), file.Name(), int(challenge.ExpiresIn.Seconds())); err != nil {
-		return "", err
-	}
+// readCaptchaLine 等待输入或取消；输入由调用方持有，读取协程在输入到达或关闭时退出。
+func readCaptchaLine(ctx context.Context, in *bufio.Reader) (string, error) {
 	type inputResult struct {
 		line string
 		err  error
 	}
 	result := make(chan inputResult, 1)
-	// 输入仍由调用方持有；取消后，读取协程在输入到达或输入关闭时退出。
 	go func() {
 		line, readErr := readPromptLine(in)
 		result <- inputResult{line: line, err: readErr}
@@ -117,12 +94,5 @@ func PromptLoginCaptcha(ctx context.Context, challenge javdb.LoginCaptcha, in *b
 		return "", ctx.Err()
 	case input = <-result:
 	}
-	if input.err != nil {
-		return "", input.err
-	}
-	answer = strings.TrimSpace(input.line)
-	if answer == "" {
-		return "", errors.New(i18n.T("auth.captcha_required"))
-	}
-	return answer, ctx.Err()
+	return input.line, input.err
 }

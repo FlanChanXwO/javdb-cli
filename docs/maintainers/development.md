@@ -47,6 +47,9 @@ internal/cli/                                # 命令树、执行入口和真实
 internal/environment/                        # 标准流与终端状态
 internal/session/                            # SDK 装配、账号和统一认证生命周期
 internal/session/authstore/                  # 默认认证文件打开
+internal/models/                             # 受信静态清单与本机资源安装
+internal/models/onnx/                         # 模型功能内的原生 ONNX Runtime 适配
+internal/captcha/                            # 识别接口、模型装配与验证码适配
 internal/record/                             # 管道输入、JSON/NDJSON、批处理
 internal/display/                            # 文本投影与展示
 internal/target/                             # 共享实体查询
@@ -94,13 +97,39 @@ CLI 命令包只通过 `sdk/` 执行远程 JavDB 操作；`session` 统一配置
 | 路径 | 内容 |
 | --- | --- |
 | `~/.javdb-cli/auth.json` | 账号、密码和 JWT；支持 POSIX 权限的平台为 `0600`。 |
-| `~/.javdb-cli/config.toml` | host、proxy、auto_relogin、lang、log_level、log_format；缺失时由首个真实命令独占创建。 |
+| `~/.javdb-cli/config.toml` | host、proxy、auto_relogin、lang、日志及 `[models.use]` 用途绑定。 |
+| `~/.javdb-cli/models/<模型 ID>/<修订>/` | 权重、字符表与安装记录。 |
+| `~/.javdb-cli/runtimes/<运行库>/<版本>/<系统>-<架构>/` | 独立共享的原生运行库。 |
+| `~/.javdb-cli/cache/model-downloads/` | 本次安装的临时下载和解包目录。 |
+| `~/.javdb-cli/login-challenges/` | 人工与 OCR 共用的私有挑战状态和图片。 |
 | `~/.javdb-cli/route.json` | auto 选线缓存，只保存已验证的 host URL（`0600`）。 |
 | `~/.javdb-cli/device_uuid` | 稳定的公开 device UUID。 |
 | `~/.javdb-cli/tags-*.json` | 公开标签目录缓存，不含密钥。 |
 
 真实 API 抽查会使用本机账号且可能改变 token、写入 tag cache 或访问远程状态；它不是默认回归。
 仅在用户明确授权、凭据来源清楚且不会输出 secret 时再运行。
+
+## 模型资源与原生验证
+
+首个权重固定到 ddddocr 提交 `c40f56f95412e10bcb9bd0bd24411e92f896d238` 的
+`common_old.onnx`；嵌入字符表来自同一提交 `charsets.py` 的 `CHARSET_OLD`，按原顺序
+转为 UTF-8 JSON 数组。上游归属与许可声明集中放在 [README](../../README.md#license)。运行库为 Microsoft ONNX Runtime
+`v1.23.2` 六个平台 CPU 归档，归档摘要来自该官方 Release 的资产元数据。
+清单同时固定资源字节数和解包后所需动态库的摘要；动态库摘要由通过归档完整性校验的
+对应官方文件提取。安装检查按受信清单核对实际文件内容，旧收据可省略新增元数据。
+下载期限为十分钟并覆盖响应体读取，成功响应按清单字节数约束，错误正文超过 1 MiB 时明确报告不完整。
+模型修订内容保持不可变，更新资源时增加修订并更新嵌入清单，通过 CLI 版本发布。
+
+普通 `go test ./...` 保持离线。
+
+配置文档保存时对 `config.toml.lock` 使用进程间排他锁，在锁内重读最新配置并应用本次
+显式修改，再原子替换配置文件。锁文件保持固定路径，由系统在进程退出时释放锁。
+
+Linux 二进制使用 glibc 加载器；`CGO_ENABLED=0` 保持编译方式，运行环境包含 glibc。
+使用项目既有 Debian 基镜像验证容器，musl 环境在启动时会报告缺少加载器。
+
+实验 500 张样本与 Python `lower5` 结果保存在实验目录，
+普通测试和生产二进制均无需访问该实验环境。
 
 ## Release-note 工具
 
