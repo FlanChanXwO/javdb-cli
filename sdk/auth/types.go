@@ -1,4 +1,4 @@
-// Package auth defines public auth contracts.
+// Package auth defines login challenges and operations for managing the client's bearer token.
 package auth
 
 import (

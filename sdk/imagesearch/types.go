@@ -1,4 +1,4 @@
-// Package imagesearch defines public imagesearch contracts.
+// Package imagesearch defines image uploads, provider results, and candidate-to-movie linking.
 package imagesearch
 
 import (

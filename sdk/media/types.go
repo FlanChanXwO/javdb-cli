@@ -1,4 +1,4 @@
-// Package media defines public media contracts.
+// Package media defines operations for listing, probing, and downloading movie assets.
 package media
 
 import "context"

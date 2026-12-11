@@ -1,4 +1,4 @@
-// Package routing defines public routing contracts.
+// Package routing defines explicit selection of a verified JavDB API host.
 package routing
 
 import (
@@ -6,7 +6,9 @@ import (
 	"time"
 )
 
-// AutoHostOptions describes AutoHostOptions values.
+// AutoHostOptions configures the startup probes used to select an API host.
+// The selector tries PreferredHost first if set. All probes share the proxy,
+// device UUID, and language settings.
 type AutoHostOptions struct {
 	PreferredHost string
 	Proxy         string
@@ -15,7 +17,9 @@ type AutoHostOptions struct {
 	Lang          string
 }
 
-// AutoHostResult describes AutoHostResult values.
+// AutoHostResult reports the selected API host and the duration of its
+// successful startup request. ReusedPreferred indicates that the preferred host
+// passed verification and was selected.
 type AutoHostResult struct {
 	Host            string
 	Latency         time.Duration

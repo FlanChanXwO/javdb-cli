@@ -1,4 +1,4 @@
-// Package list defines public list contracts.
+// Package list defines list discovery, metadata, and movie membership operations.
 package list
 
 import (
