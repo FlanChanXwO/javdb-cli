@@ -104,15 +104,15 @@ func preprocess(data []byte) ([]int64, []float32, error) {
 	if config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > maxCaptchaPixels {
 		return nil, nil, fmt.Errorf("captcha dimensions %dx%d exceed the source pixel budget", config.Width, config.Height)
 	}
-	width := int(float64(config.Width) * (float64(inputHeight) / float64(config.Height)))
-	if width <= 0 || int64(width)*inputHeight > maxCaptchaPixels {
-		return nil, nil, fmt.Errorf("resized captcha dimensions %dx%d exceed the pixel budget", width, inputHeight)
-	}
 	image, err := gif.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, nil, fmt.Errorf("decode captcha GIF: %w", err)
 	}
 	bounds := image.Bounds()
+	width := int(float64(bounds.Dx()) * (float64(inputHeight) / float64(bounds.Dy())))
+	if width <= 0 || int64(width)*inputHeight > maxCaptchaPixels {
+		return nil, nil, fmt.Errorf("resized captcha dimensions %dx%d exceed the pixel budget", width, inputHeight)
+	}
 	pixels := make([]float32, width*inputHeight)
 	for y := range inputHeight {
 		sourceY := bounds.Min.Y + int((float64(y)+0.5)*float64(bounds.Dy())/inputHeight)
