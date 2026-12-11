@@ -7,13 +7,15 @@ package jsonx
 import (
 	"bytes"
 	"encoding/json"
+	"math/big"
+	"strconv"
 	"strings"
 )
 
-// Object 保留数字 ID 原文，其余数字沿用既有 float64 语义。
+// Object 保留数字 ID 和会被 float64 舍入的数值原文。
 type Object map[string]any
 
-// UnmarshalJSON 解码源对象，避免数字 ID 在通用 map 中丢失精度。
+// UnmarshalJSON 解码源对象，避免通用 map 丢失数字精度。
 func (o *Object) UnmarshalJSON(raw []byte) error {
 	var fields map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -21,30 +23,53 @@ func (o *Object) UnmarshalJSON(raw []byte) error {
 	if err := decoder.Decode(&fields); err != nil {
 		return err
 	}
-	keepIDs(fields, "")
+	normalizeNumbers(fields, "")
 	*o = fields
 	return nil
 }
 
-// keepIDs 保留嵌套对象的数字 ID，维持其他字段的既有数值类型。
-func keepIDs(value any, key string) any {
+// normalizeNumbers 在数值能无损往返 JSON 时保留既有 float64 类型。
+func normalizeNumbers(value any, key string) any {
 	switch v := value.(type) {
 	case map[string]any:
 		for k, item := range v {
-			v[k] = keepIDs(item, k)
+			v[k] = normalizeNumbers(item, k)
 		}
 	case []any:
 		for i, item := range v {
-			v[i] = keepIDs(item, key)
+			v[i] = normalizeNumbers(item, key)
 		}
 	case json.Number:
 		if key != "id" && !strings.HasSuffix(key, "_id") {
-			if number, err := v.Float64(); err == nil {
+			if number, exact := roundTripFloat(v); exact {
 				return number
 			}
 		}
 	}
 	return value
+}
+
+// roundTripFloat 检查 float64 的最短十进制表示是否仍是原数值。
+func roundTripFloat(n json.Number) (float64, bool) {
+	f, err := n.Float64()
+	if err != nil {
+		return f, false
+	}
+	text := n.String()
+	rounded := strconv.FormatFloat(f, 'g', -1, 64)
+	if text == rounded {
+		return f, true
+	}
+	if f == 0 {
+		// 只检查尾数，避免将下溢为零的数字误判成真正的零。
+		if exponent := strings.IndexAny(text, "eE"); exponent >= 0 {
+			text = text[:exponent]
+		}
+		return f, !strings.ContainsAny(text, "123456789")
+	}
+	exact, ok := new(big.Rat).SetString(text)
+	encoded, _ := new(big.Rat).SetString(rounded)
+	return f, ok && exact.Cmp(encoded) == 0
 }
 
 // ObjectArray 解码 JSON object 数组；空值、null、非法 JSON 或非数组返回 nil。

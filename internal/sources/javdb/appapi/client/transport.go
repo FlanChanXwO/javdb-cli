@@ -297,6 +297,9 @@ func decodeRawResponse(resp *http.Response) (json.RawMessage, native.RawResponse
 		statusErr = fmt.Errorf("http %d", resp.StatusCode)
 	}
 	if decodeErr != nil {
+		if readErr != nil && len(env.Data) == 0 {
+			env.Data = receivedEnvelopeData(body)
+		}
 		return env.Data, raw, errors.Join(statusErr, readErr, closeErr, fmt.Errorf("decode: %w", decodeErr))
 	}
 	var businessErr error
@@ -309,6 +312,29 @@ func decodeRawResponse(resp *http.Response) (json.RawMessage, native.RawResponse
 		}
 	}
 	return env.Data, raw, errors.Join(statusErr, readErr, closeErr, businessErr)
+}
+
+// receivedEnvelopeData 提取截断位置前完整解析的 data 字段，保留原始 JSON。
+func receivedEnvelopeData(body []byte) json.RawMessage {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	if start, err := decoder.Token(); err != nil || start != json.Delim('{') {
+		return nil
+	}
+	var data json.RawMessage
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil {
+			break
+		}
+		var field json.RawMessage
+		if err := decoder.Decode(&field); err != nil {
+			break
+		}
+		if strings.EqualFold(key.(string), "data") {
+			data = field
+		}
+	}
+	return data
 }
 
 // objectData 维持普通端点对缺失或 null 信封数据的空对象解码约定。
@@ -367,16 +393,19 @@ func (c *Client) PostMultipartJSONContext(ctx context.Context, path string, form
 	return json.Unmarshal(raw, dest)
 }
 
-// GetJSONContext performs a signed GET with an explicit context.
+// GetJSONContext 执行签名 GET，解码已收到的数据并保留请求或响应错误。
 func (c *Client) GetJSONContext(ctx context.Context, path string, params map[string]string, dest any) error {
-	raw, err := c.doContext(ctx, http.MethodGet, path, params, c.retries)
-	if err != nil {
+	raw, _, err := c.GetRawContext(ctx, path, params)
+	if dest == nil || (err != nil && len(raw) == 0) {
 		return err
 	}
-	if dest == nil {
-		return nil
+	if err == nil {
+		raw = objectData(raw)
 	}
-	return json.Unmarshal(raw, dest)
+	if decodeErr := json.Unmarshal(raw, dest); decodeErr != nil {
+		return errors.Join(err, decodeErr)
+	}
+	return err
 }
 
 // PostFormJSONContext performs a signed POST form with an explicit context.
@@ -403,16 +432,10 @@ func (c *Client) PostFormJSONOnceContext(ctx context.Context, path string, form 
 	return json.Unmarshal(raw, dest)
 }
 
-// DeleteJSONContext performs a signed DELETE with an explicit context.
-func (c *Client) DeleteJSONContext(ctx context.Context, path string, params map[string]string, dest any) error {
-	raw, err := c.doContext(ctx, http.MethodDelete, path, params, c.retries)
-	if err != nil {
-		return err
-	}
-	if dest == nil {
-		return nil
-	}
-	return json.Unmarshal(raw, dest)
+// DeleteOnceContext 发送签名 DELETE，传输失败时不重发。
+func (c *Client) DeleteOnceContext(ctx context.Context, path string) error {
+	_, err := c.doContext(ctx, http.MethodDelete, path, nil, 0)
+	return err
 }
 
 // requestLanguageKey 把单次目录请求语言隔离于共享客户端状态。

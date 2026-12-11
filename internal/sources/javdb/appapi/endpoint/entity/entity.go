@@ -59,10 +59,8 @@ func EntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID 
 		"limit":          strconv.Itoa(opt.Limit),
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/movies/tags", params, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	err = e.c.GetJSONContext(ctx, "/api/v1/movies/tags", params, &data)
+	return model.SearchResult(data), err
 }
 
 // EntityDetailContext 携带取消信号拉取 GET /api/v1/{kind}s/{id}（合集为 lists/{id}）。

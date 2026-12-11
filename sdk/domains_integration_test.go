@@ -124,6 +124,10 @@ func TestDomainsShareNativeTransport(t *testing.T) {
 	if err != nil || common.ID != response.Movie.ID {
 		t.Fatalf("common=%+v err=%v", common, err)
 	}
+	extra, err := json.Marshal(common.Fields["extra"])
+	if err != nil || string(extra) != "9007199254740993" {
+		t.Fatalf("common extra=%s err=%v", extra, err)
+	}
 	for _, id := range []string{"business", "http", "decode", "read"} {
 		t.Run(id, func(t *testing.T) {
 			response, err := c.JavDB().GetMovie(ctx, id)

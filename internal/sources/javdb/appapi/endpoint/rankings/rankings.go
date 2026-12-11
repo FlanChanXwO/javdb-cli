@@ -83,34 +83,28 @@ func BuildTop250Params(zone, year string, startRank, page, limit int, ignoreWatc
 // RankingsMoviesContext 携带取消信号请求 GET /api/v1/rankings。
 func RankingsMoviesContext(e *RankingsEndpoint, ctx context.Context, type_, period string) (model.SearchResult, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings", map[string]string{
+	err := e.c.GetJSONContext(ctx, "/api/v1/rankings", map[string]string{
 		"type": normalizeZone(type_), "period": RankingPeriod(period),
-	}, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	}, &data)
+	return model.SearchResult(data), err
 }
 
 // RankingsActorsContext 携带取消信号请求 GET /api/v1/rankings/actors。
 func RankingsActorsContext(e *RankingsEndpoint, ctx context.Context, period string) (model.SearchResult, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings/actors", map[string]string{
+	err := e.c.GetJSONContext(ctx, "/api/v1/rankings/actors", map[string]string{
 		"type": RankingPeriod(period),
-	}, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	}, &data)
+	return model.SearchResult(data), err
 }
 
 // RankingsPlaybackContext 携带取消信号请求 GET /api/v1/rankings/playback。
 func RankingsPlaybackContext(e *RankingsEndpoint, ctx context.Context, filterBy, period string) (model.SearchResult, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings/playback", map[string]string{
+	err := e.c.GetJSONContext(ctx, "/api/v1/rankings/playback", map[string]string{
 		"filter_by": normalizeZone(filterBy), "period": RankingPeriod(period),
-	}, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	}, &data)
+	return model.SearchResult(data), err
 }
 
 // Top250Context 携带取消信号请求 GET /api/v1/movies/top（需登录）。
@@ -120,8 +114,6 @@ func Top250Context(e *RankingsEndpoint, ctx context.Context, zone, year string, 
 		return nil, err
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/movies/top", params, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	err = e.c.GetJSONContext(ctx, "/api/v1/movies/top", params, &data)
+	return model.SearchResult(data), err
 }

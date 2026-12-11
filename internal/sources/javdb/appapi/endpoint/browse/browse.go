@@ -109,8 +109,6 @@ func BrowseContext(e *BrowseEndpoint, ctx context.Context, opt native.BrowseQuer
 		"limit":     strconv.Itoa(opt.Limit),
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/movies/tags", params, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	err = e.c.GetJSONContext(ctx, "/api/v1/movies/tags", params, &data)
+	return model.SearchResult(data), err
 }

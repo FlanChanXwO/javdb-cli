@@ -1,6 +1,7 @@
 package display
 
 import (
+	"encoding/json"
 	"sort"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/common/scalar"
@@ -69,6 +70,8 @@ func anyInt(v any) int {
 		return t
 	case int64:
 		return int(t)
+	case json.Number:
+		return IntValue(t)
 	case string:
 		n := 0
 		for _, c := range t {

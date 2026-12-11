@@ -100,7 +100,7 @@ func MarkContext(e *UserEndpoint, ctx context.Context, movieID, status string, s
 		return nil, fmt.Errorf("status must be watched or want_watch")
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.PostFormJSONContext(ctx, "/api/v1/movies/"+movieID+"/reviews", map[string]string{
+	if err := e.c.PostFormJSONOnceContext(ctx, "/api/v1/movies/"+movieID+"/reviews", map[string]string{
 		"status":  status,
 		"score":   strconv.Itoa(score),
 		"content": content,
@@ -120,9 +120,7 @@ func MarkContext(e *UserEndpoint, ctx context.Context, movieID, status string, s
 	return review, err
 }
 
-// reviewID 把 detail 响应里的 review id 格式化为十进制字符串。review id 是大整数，经
-// map[string]any 解码后是 float64，若用 fmt.Sprint 会输出科学计数法（如 2.44850177e+08），
-// 导致 DELETE 打到不存在的 review 而被服务端拒绝；这里经 scalar.Int64 取整后再格式化。
+// reviewID 将详情中的正整数评论 ID 转为 DELETE 路径使用的十进制字符串。
 func reviewID(rev map[string]any) string {
 	if rev == nil {
 		return ""
@@ -148,7 +146,7 @@ func UnmarkContext(e *UserEndpoint, ctx context.Context, movieID string) (bool, 
 	if rid == "" {
 		return false, nil
 	}
-	if err := e.c.DeleteJSONContext(ctx, "/api/v1/movies/"+movieID+"/reviews/"+rid, nil, nil); err != nil {
+	if err := e.c.DeleteOnceContext(ctx, "/api/v1/movies/"+movieID+"/reviews/"+rid); err != nil {
 		return false, err
 	}
 	return true, nil

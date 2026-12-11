@@ -1,10 +1,12 @@
 // Package display 提供 CLI 纯结果投影与过滤，按领域分文件（movie.go、magnet.go、named.go）。
 //
 // 类型与函数使用领域前缀避免含糊命名。包不接收 io.Writer、不含空列表文案、不编码 JSON、
-// 不创建 Cobra command、不调用 SDK；只依赖 stdlib 与 internal/common/scalar。
+// 不创建 Cobra command、不调用 SDK。
 package display
 
 import (
+	"encoding/json"
+	"math/big"
 	"strconv"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/common/scalar"
@@ -27,13 +29,13 @@ func (r MovieRow) Line() string {
 	return line
 }
 
-// ProjectMovie 将影片记录投影为 MovieRow；保留 float64 ID 截断展示约定。
+// ProjectMovie 将影片记录投影为 MovieRow，数值 ID 的文本沿用整数格式。
 func ProjectMovie(item map[string]any) MovieRow {
 	return MovieRow{
-		Number:      display(item["number"]),
-		ID:          display(item["id"]),
-		Title:       display(item["title"]),
-		ReleaseDate: display(item["release_date"]),
+		Number:      Value(item["number"]),
+		ID:          Value(item["id"]),
+		Title:       Value(item["title"]),
+		ReleaseDate: Value(item["release_date"]),
 	}
 }
 
@@ -48,7 +50,7 @@ func ProjectMovies(items []map[string]any) []MovieRow {
 
 // MovieDurationMinutes 返回上游影片正片时长；单位为分钟，非正或无效值视为缺失。
 func MovieDurationMinutes(item map[string]any) (int64, bool) {
-	minutes, ok := scalar.Int64(item["duration"])
+	minutes, ok := truncatedInt64(item["duration"])
 	if !ok || minutes <= 0 {
 		return 0, false
 	}
@@ -60,7 +62,7 @@ func FilterMoviesWithMagnets(items []map[string]any) []map[string]any {
 	out := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		if v, ok := item["magnets_count"]; ok {
-			n := intValue(v)
+			n := IntValue(v)
 			if n == 0 {
 				continue
 			}
@@ -70,8 +72,8 @@ func FilterMoviesWithMagnets(items []map[string]any) []map[string]any {
 	return out
 }
 
-// display 是 CLI 结果的字符串展示约定：浮点值截断为整数，其余委托 scalar。
-func display(v any) string {
+// Value 将浮点数和 JSON 数值截断为整数文本，保留精确的源内整数 ID。
+func Value(v any) string {
 	if v == nil {
 		return ""
 	}
@@ -80,13 +82,27 @@ func display(v any) string {
 		return t
 	case float64:
 		return strconv.FormatInt(int64(t), 10)
+	case json.Number:
+		if n, err := t.Int64(); err == nil {
+			return strconv.FormatInt(n, 10)
+		}
+		if f, err := t.Float64(); err == nil {
+			if f == 0 {
+				return "0"
+			}
+			// 直接截断十进制数，避免浮点舍入把小数推到相邻整数。
+			if n, ok := new(big.Rat).SetString(t.String()); ok {
+				return new(big.Int).Quo(n.Num(), n.Denom()).String()
+			}
+		}
+		return t.String()
 	default:
 		return scalar.String(t)
 	}
 }
 
-// intValue 是过滤与大小格式化的整数转换，保持浮点截断语义。
-func intValue(v any) int {
+// IntValue 将计数或大小截断为整数，缺失时返回零。
+func IntValue(v any) int {
 	switch t := v.(type) {
 	case float64:
 		return int(t)
@@ -95,9 +111,17 @@ func intValue(v any) int {
 	case int64:
 		return int(t)
 	default:
-		if n, ok := scalar.Int64(v); ok {
+		if n, ok := truncatedInt64(v); ok {
 			return int(n)
 		}
 		return 0
 	}
+}
+
+// truncatedInt64 从精确 JSON 数字截断得到整数，其余值沿用共享标量转换。
+func truncatedInt64(v any) (int64, bool) {
+	if number, ok := v.(json.Number); ok {
+		return scalar.Int64(Value(number))
+	}
+	return scalar.Int64(v)
 }

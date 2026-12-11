@@ -23,8 +23,6 @@ func NewSearch(c *client.Client) *SearchEndpoint {
 func (e *SearchEndpoint) SearchContext(ctx context.Context, opt native.SearchQuery) (model.SearchResult, error) {
 	params := BuildSearchParams(opt)
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v2/search", params, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	err := e.c.GetJSONContext(ctx, "/api/v2/search", params, &data)
+	return model.SearchResult(data), err
 }
