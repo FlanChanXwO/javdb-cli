@@ -12,4 +12,4 @@
 
 **完整变更**：[v0.8.5...v0.8.6](https://github.com/FlanChanXwO/javdb-cli/compare/v0.8.5...v0.8.6)
 
-<!-- internal: https://github.com/FlanChanXwO/javdb-cli/pull/116 -->
+<!-- internal: https://github.com/FlanChanXwO/javdb-cli/pull/116 https://github.com/FlanChanXwO/javdb-cli/pull/118 -->
