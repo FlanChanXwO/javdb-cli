@@ -125,6 +125,36 @@ func New(opts Options) (*Client, error) {
 	}, nil
 }
 
+// Capabilities 暴露根 Client 内部组合的端点指针，供包内 SDK 调用上下文函数，
+// 而不通过根 Client 方法提升扩大 Client.API() 的兼容方法集。
+type Capabilities struct {
+	Auth     *auth.AuthEndpoint
+	Browse   *browse.BrowseEndpoint
+	Entity   *entity.EntityEndpoint
+	Lists    *lists.ListsEndpoint
+	Movie    *movie.MovieEndpoint
+	Rankings *rankings.RankingsEndpoint
+	Search   *search.SearchEndpoint
+	User     *user.UserEndpoint
+}
+
+// GetCapabilities 返回根 Client 内部组合的端点指针。
+func GetCapabilities(c *Client) Capabilities {
+	if c == nil {
+		return Capabilities{}
+	}
+	return Capabilities{
+		Auth:     c.authClient,
+		Browse:   c.browseClient,
+		Entity:   c.entityClient,
+		Lists:    c.listsClient,
+		Movie:    c.movieClient,
+		Rankings: c.rankingsClient,
+		Search:   c.searchClient,
+		User:     c.userClient,
+	}
+}
+
 // AllPages 对分页回调聚合并按 id 去重。
 func AllPages(fetch func(page int) ([]map[string]any, error), maxPages int) ([]map[string]any, error) {
 	return user.AllPages(fetch, maxPages)

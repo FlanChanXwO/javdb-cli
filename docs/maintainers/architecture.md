@@ -208,7 +208,9 @@ sync-history）；核心实现位于
 `internal/storage/tags` 和 App API 根 Client，但不得把 `internal/javdb/protocol/*`
 暴露给 CLI 或外部调用方。`RefreshTagTaxonomy` 与 `LoadOrRefreshTaxonomy` 的返回类型
 仍是 `*tags.Doc`，与 `Client.API()` 一样属于冻结的源码兼容例外；新 SDK 能力不得
-再增加 internal 类型或 adapter 返回入口，必须使用 typed 方法。
+再增加 internal 类型或 adapter 返回入口，必须使用 typed 方法。公开 SDK 对各 endpoint
+的 `context.Context` 透传通过 `appapi.GetCapabilities` 获取组合端点指针并调用端点包级
+`*Context` 函数，不向嵌入端点结构体新增导出方法，以保持 `Client.API()` 方法集冻结。
 
 ## 修改路由
 

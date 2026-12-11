@@ -100,6 +100,9 @@ userID, username, err := client.ResolveUserID(ctx)
 
 ## 能力
 
+所有执行网络请求的 `Client` 方法都会将调用方传入的 `ctx` 取消信号与截止时间透传到底层
+App API transport（传入 `nil` 时安全回退为 `context.Background()`）。
+
 | 能力 | 方法 |
 | --- | --- |
 | 发现 | `Search`、`MovieDetail`、`ResolveMovieID`、`Browse`、`ResolveTags` |

@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -30,6 +31,11 @@ func NewEntity(c *client.Client, browse *browse.BrowseEndpoint, search *search.S
 
 // EntityMovies lists movies for an entity via GET /api/v1/movies/tags.
 func (e *EntityEndpoint) EntityMovies(kind, entityID string, opt EntityMoviesOptions) (model.SearchResult, error) {
+	return EntityMoviesContext(e, context.Background(), kind, entityID, opt)
+}
+
+// EntityMoviesContext 携带取消信号通过 GET /api/v1/movies/tags 列出实体关联影片。
+func EntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID string, opt EntityMoviesOptions) (model.SearchResult, error) {
 	if opt.Zone == "" {
 		opt.Zone = "censored"
 	}
@@ -58,7 +64,7 @@ func (e *EntityEndpoint) EntityMovies(kind, entityID string, opt EntityMoviesOpt
 		"limit":          strconv.Itoa(opt.Limit),
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSON("/api/v1/movies/tags", params, &data); err != nil {
+	if err := e.c.GetJSONContext(ctx, "/api/v1/movies/tags", params, &data); err != nil {
 		return nil, err
 	}
 	return model.SearchResult(data), nil
@@ -66,6 +72,11 @@ func (e *EntityEndpoint) EntityMovies(kind, entityID string, opt EntityMoviesOpt
 
 // EntityDetail fetches GET /api/v1/{kind}s/{id} (or lists/{id} for list).
 func (e *EntityEndpoint) EntityDetail(kind, id string) (map[string]any, error) {
+	return EntityDetailContext(e, context.Background(), kind, id)
+}
+
+// EntityDetailContext 携带取消信号拉取 GET /api/v1/{kind}s/{id}（合集为 lists/{id}）。
+func EntityDetailContext(e *EntityEndpoint, ctx context.Context, kind, id string) (map[string]any, error) {
 	var path string
 	switch kind {
 	case "actor":
@@ -84,7 +95,7 @@ func (e *EntityEndpoint) EntityDetail(kind, id string) (map[string]any, error) {
 		return nil, fmt.Errorf("unknown entity kind: %s", kind)
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSON(path, nil, &data); err != nil {
+	if err := e.c.GetJSONContext(ctx, path, nil, &data); err != nil {
 		return nil, err
 	}
 	// nest under kind or "list"
@@ -110,6 +121,11 @@ func (e *EntityEndpoint) EntityDetail(kind, id string) (map[string]any, error) {
 
 // ResolveEntity resolves id or name to entity id.
 func (e *EntityEndpoint) ResolveEntity(kind, ref, zone string) (string, error) {
+	return ResolveEntityContext(e, context.Background(), kind, ref, zone)
+}
+
+// ResolveEntityContext 携带取消信号将实体 ID 或名称解析为实体 ID。
+func ResolveEntityContext(e *EntityEndpoint, ctx context.Context, kind, ref, zone string) (string, error) {
 	if _, ok := browse.EntityLetters[kind]; !ok {
 		return "", fmt.Errorf("unknown entity kind: %s", kind)
 	}
@@ -117,19 +133,22 @@ func (e *EntityEndpoint) ResolveEntity(kind, ref, zone string) (string, error) {
 		zone = "censored"
 	}
 	// 1) treat as id
-	if meta, err := e.EntityDetail(kind, ref); err == nil {
+	if meta, err := EntityDetailContext(e, ctx, kind, ref); err == nil {
 		if id := scalar.String(meta["id"]); id != "" {
 			return id, nil
 		}
 		// some payloads only nest without id field on success of path
 		return ref, nil
 	}
+	if ctx != nil && ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	// 2) search by name
 	searchZone := zone
 	if zone == "all" {
 		searchZone = "all"
 	}
-	res, err := e.search.Search(ref, model.SearchOptions{Type: kind, Zone: searchZone, Page: 1})
+	res, err := e.search.SearchContext(ctx, ref, model.SearchOptions{Type: kind, Zone: searchZone, Page: 1})
 	if err != nil {
 		return "", err
 	}
@@ -173,6 +192,11 @@ func SearchTypeListKey(kind string) string {
 
 // AllEntityMovies pages until empty (cap maxPages).
 func (e *EntityEndpoint) AllEntityMovies(kind, entityID string, opt EntityMoviesOptions, maxPages int) ([]map[string]any, error) {
+	return AllEntityMoviesContext(e, context.Background(), kind, entityID, opt, maxPages)
+}
+
+// AllEntityMoviesContext 携带取消信号分页聚合实体作品列表（受 maxPages 上限约束）。
+func AllEntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID string, opt EntityMoviesOptions, maxPages int) ([]map[string]any, error) {
 	if maxPages <= 0 {
 		maxPages = 50
 	}
@@ -183,7 +207,7 @@ func (e *EntityEndpoint) AllEntityMovies(kind, entityID string, opt EntityMovies
 	seen := map[string]bool{}
 	for i := 0; i < maxPages; i++ {
 		opt.Page = i + 1
-		res, err := e.EntityMovies(kind, entityID, opt)
+		res, err := EntityMoviesContext(e, ctx, kind, entityID, opt)
 		if err != nil {
 			return all, err
 		}

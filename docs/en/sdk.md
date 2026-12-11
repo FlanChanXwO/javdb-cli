@@ -112,6 +112,10 @@ without repeating the provider upload. `SearchByImage` retains its existing beha
 
 ## Operations
 
+All `Client` operations that perform network requests forward `ctx`
+cancellation and deadlines to the underlying App API transport (passing a `nil`
+context falls back to `context.Background()`).
+
 | Capability | Methods |
 | --- | --- |
 | Discovery | `Search`, `MovieDetail`, `ResolveMovieID`, `Browse`, `ResolveTags` |
