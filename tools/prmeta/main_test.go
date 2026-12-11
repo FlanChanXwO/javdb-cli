@@ -165,7 +165,7 @@ func TestRepositoryPRTemplateMatchesValidator(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := strings.ReplaceAll(strings.ReplaceAll(string(template), "\r\n", "\n"), "- [ ]", "- [x]")
-	for _, heading := range []string{"## 变更与原因", "## 验证", "## 兼容性与风险"} {
+	for _, heading := range []string{"## 变更与原因 / Changes", "## 验证 / Verification", "## 兼容性与风险 / Compatibility and risks"} {
 		body = strings.Replace(body, heading+"\n", heading+"\n\n已核对实际变更。\n", 1)
 	}
 	got := validate(body, w, "javdb", t.TempDir())
