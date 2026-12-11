@@ -47,6 +47,9 @@ internal/cli/                                # 命令树、执行入口和真实
 internal/environment/                        # 标准流与终端状态
 internal/session/                            # SDK 装配、账号和统一认证生命周期
 internal/session/authstore/                  # 默认认证文件打开
+internal/models/                             # 受信静态清单与本机资源安装
+internal/inference/onnx/                      # 原生 ONNX Runtime 适配
+internal/captcha/                             # 验证码预处理与 CTC 解码
 internal/record/                             # 管道输入、JSON/NDJSON、批处理
 internal/display/                            # 文本投影与展示
 internal/target/                             # 共享实体查询
@@ -94,13 +97,41 @@ CLI 命令包只通过 `sdk/` 执行远程 JavDB 操作；`session` 统一配置
 | 路径 | 内容 |
 | --- | --- |
 | `~/.javdb-cli/auth.json` | 账号、密码和 JWT；支持 POSIX 权限的平台为 `0600`。 |
-| `~/.javdb-cli/config.toml` | host、proxy、auto_relogin、lang、log_level、log_format；缺失时由首个真实命令独占创建。 |
+| `~/.javdb-cli/config.toml` | host、proxy、auto_relogin、lang、日志及 `[models.use]` 用途绑定。 |
+| `~/.javdb-cli/models/<模型 ID>/<修订>/` | 权重、字符表、许可证与安装记录。 |
+| `~/.javdb-cli/runtimes/<运行库>/<版本>/<系统>-<架构>/` | 独立共享的原生运行库。 |
+| `~/.javdb-cli/cache/model-downloads/` | 本次安装的临时下载和解包目录。 |
+| `~/.javdb-cli/login-challenges/` | 人工与 OCR 共用的私有挑战状态和图片。 |
 | `~/.javdb-cli/route.json` | auto 选线缓存，只保存已验证的 host URL（`0600`）。 |
 | `~/.javdb-cli/device_uuid` | 稳定的公开 device UUID。 |
 | `~/.javdb-cli/tags-*.json` | 公开标签目录缓存，不含密钥。 |
 
 真实 API 抽查会使用本机账号且可能改变 token、写入 tag cache 或访问远程状态；它不是默认回归。
 仅在用户明确授权、凭据来源清楚且不会输出 secret 时再运行。
+
+## 模型资源与原生验证
+
+首个权重固定到 ddddocr 提交 `c40f56f95412e10bcb9bd0bd24411e92f896d238` 的
+`common_old.onnx`；嵌入字符表来自同一提交 `charsets.py` 的 `CHARSET_OLD`，按原顺序
+转为 UTF-8 JSON 数组，并携带上游 MIT 许可证。运行库为 Microsoft ONNX Runtime
+`v1.23.2` 六个平台 CPU 归档，归档摘要来自该官方 Release 的资产元数据。
+模型修订内容保持不可变，更新资源时增加修订并更新嵌入清单，通过 CLI 版本发布。
+
+普通 `go test ./...` 保持离线。完整原生主路径显式启用资源下载，JavDB 端点全部使用
+本地协议协作方和合成凭据：
+
+```fish
+env JAVDB_TEST_NATIVE_OCR=1 CGO_ENABLED=0 go test ./internal/cli -run '^TestModelLoginWorkflow$' -count=1 -v
+```
+
+Linux 二进制使用 glibc 加载器；`CGO_ENABLED=0` 保持编译方式，运行环境包含 glibc。
+使用项目既有 Debian 基镜像验证容器，musl 环境在启动时会报告缺少加载器。
+
+现有六平台 smoke 与 Release 验证 job 都执行此检查，覆盖清单资源安装、运行库加载、
+OCR 登录、并发补登及人工恢复。交叉编译只证明构建；各平台实际推理以原生 job 结果为准。
+`JAVDB_TEST_MODEL_CACHE` 可供本机测试复用已安装的同一清单资源，仅复制 `models/` 和
+`runtimes/`；CI 默认实际下载。实验 500 张样本与 Python `lower5` 结果保存在实验目录，
+普通测试和生产二进制均无需访问该实验环境。
 
 ## Release-note 工具
 

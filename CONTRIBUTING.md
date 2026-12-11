@@ -13,7 +13,7 @@ Thanks for helping improve `javdb-cli`. Focused bug reports, documentation fixes
 
 ## Development environment
 
-The supported source build uses Go `1.27.3` and a standard Go toolchain; there are no C or native dependencies.
+The supported source build uses Go `1.27.3` with `CGO_ENABLED=0`. Linux builds require glibc to start. Captcha OCR loads ONNX Runtime from the CLI-managed resource directory; production use requires no Python environment.
 
 Build and test from the repository root:
 

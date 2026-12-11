@@ -49,6 +49,8 @@ CLI 只保留命令树、执行入口和依赖装配，以及各真实命令或�
 - `internal/session`：配置解析、选线、SDK 装配、默认账号及一次自动重登；
   `session/authstore` 打开本机账号存储。个人命令提前检查凭证，公开查询允许匿名。
   默认拒绝失效凭证并提示登录；显式开启 `auto_relogin` 后才重登一次。
+  `BeginLogin` 将人工与 OCR 登录的挑战固定为同一线路上下文；CLI 注入验证码登录回调，
+  模型准备先于取题，成功 token 仍由认证状态所有者持久化与发布。
   并发操作共享重登结果，token 成功持久化后重试失败操作。
 - `internal/record`：`javdb.pipeline/v1`、管道输入、输出模式与有序批处理。
 - `internal/display`：影片、磁力和实体的文本投影及展示。
@@ -141,6 +143,24 @@ file/resolve 拆分，负责 JSON、临时文件替换、权限和默认账户�
 `route.json` 的严格 JSON load、URL 校验与同目录临时文件 + Sync + 原子替换写入（`0600`），
 只保存已验证的 host URL，不保存 proxy/token/时间戳/测速历史。认证数据包含密码和
 JWT，任何调用路径都不得将其输出到日志、错误、JSON 或文档示例中。
+
+### `internal/models`、`internal/inference/onnx` 与 `internal/captcha`
+
+`models` 管理随 CLI 嵌入的受信资源清单、固定来源下载、完整性校验、归档解包和原子目录发布。
+清单包含模型 ID/修订、用途、适配器以及各平台运行库。`models/`、`runtimes/`、
+`cache/model-downloads/` 在 `~/.javdb-cli` 下分别归属模型、共享运行库与临时文件。
+安装记录只记录安装结果，受信定义始终来自嵌入清单；用途绑定属于 `config.toml` 的 `[models.use]`。
+现有 `javdb.release-manifest/v1` 继续只描述 CLI 发布资产。
+
+`inference/onnx` 通过 `onnxruntime_purego v1.23.0` 加载原生 ONNX Runtime `1.23.2`，
+保持无 CGO 编译，生产运行无需 Python。purego 的 Linux 二进制依赖 glibc 加载器，
+包括基础命令启动；此项兼容变化已明确采用，容器继续使用既有 Debian 基镜像。
+该绑定的张量构造依赖包级引擎，适配层在模型会话
+生命周期内独占引擎；调用方按使用周期关闭会话。实际输出维度由原生结果读取。
+
+`captcha` 负责 GIF 首帧、调色板最近邻缩放、灰度归一化，以及固定五位 `a-z` 的 CTC
+最大路径解码。普通文档 OCR 或其他模型的预处理和解码通过适配器扩展，通用安装器保持独立。
+`cli/auth` 协调一次 OCR 与用户主动选择的人工恢复，`session` 继续拥有挑战及账号状态。
 
 ### `internal/buildinfo`
 

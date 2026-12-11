@@ -27,7 +27,8 @@ javdb config unset KEY
 ```
 
 Supported keys are `host`, `https_proxy` (or `proxy`), `auto_relogin`,
-`lang`, `log_level`, `log_format`, `assets.probe.enabled`, `assets.probe.concurrency`, and the
+`lang`, `log_level`, `log_format`, `assets.probe.enabled`, `assets.probe.concurrency`,
+`models.use.captcha`, and the
 `reverse_search` scalars (`reverse_search.default_source`,
 `reverse_search.cache`, `reverse_search.cache_ttl`,
 `reverse_search.retries`, `reverse_search.retry_wait`,
@@ -46,21 +47,63 @@ explicit arguments and never reads stdin. Reverse-search sources are
 hand-edited TOML under `[[reverse_search.sources]]`; see
 [Reverse image search](#reverse-image-search).
 
-The first real command on a fresh machine creates `~/.javdb-cli/config.toml`
-with only the common keys shown above; help, bare/parent commands, `--version`,
+Commands that create a JavDB client provision a missing `~/.javdb-cli/config.toml`
+with common keys. Local `model list/install/remove` read configuration, while
+`model use` saves the explicit purpose selection. Help, bare/parent commands, `--version`,
 completion, argument-validation failures, and `config unset` on a missing file
-never create or overwrite it. The default `host` is `auto`: before each real
-command the CLI verifies the cached route with one signed `/startup` request
+never create or overwrite it. The default `host` is `auto`: when creating a JavDB
+client, the CLI verifies the cached route with one signed `/startup` request
 and only re-runs full discovery when that fails, persisting the new host to
 `~/.javdb-cli/route.json` (mode `0600`, storing only the verified host URL).
 A corrupt cache, a failed re-selection, or a failed write is an explicit error,
 never a silent fallback. Fix the host to `mirror`, `main`, or an absolute URL
 to bypass route discovery.
 
+## Local models
+
+Prepare resources ahead of automatic login:
+
+```fish
+javdb model list --json
+javdb model install ddddocr/common-old@r1
+javdb model use captcha ddddocr/common-old@r1
+javdb model remove ddddocr/common-old@r1
+```
+
+All four subcommands support `--json`. `list` shows available models, purposes,
+separate model/runtime installation states, selection, and resource paths.
+`install` prepares a revision and its shared runtime. `use` independently saves a
+purpose selection, including a trusted revision not yet installed. `remove` retains
+the selection and shared runtime; the model is prepared again on its next use.
+
+The default captcha model is `ddddocr/common-old@r1`. An explicit selection writes:
+
+```toml
+[models.use]
+captcha = "ddddocr/common-old@r1"
+```
+
+Use `config get/set/unset models.use.captcha` to inspect, select, or restore the
+default. Resources live under:
+
+| Path | Contents |
+| --- | --- |
+| `~/.javdb-cli/models/ddddocr/common-old/r1/` | `model.onnx`, `charset.json`, license, and installation receipt. |
+| `~/.javdb-cli/runtimes/onnxruntime/1.23.2/<os>-<arch>/` | Shared native runtime; platform names use Go OS and architecture names. |
+| `~/.javdb-cli/cache/model-downloads/` | Temporary downloads and extraction; this operation's files are cleaned on completion. |
+
+The trusted catalog ships with the CLI and pins resource revisions, sources, and
+integrity digests. Upgrade the CLI to obtain new model entries. Downloads are
+verified before extraction or loading; a failed verification preserves installed
+resources. Downloads honor the effective proxy configuration, supporting HTTP(S)
+and SOCKS5. Production inference loads ONNX Runtime directly and requires no Python.
+Linux CLI startup requires glibc, including basic commands; the project container uses Debian.
+
 ## Authentication and local state
 
 ```bash
-javdb auth login [-u USER] [-p PASS] [--use]
+javdb auth login [-u USER] [-p PASS] [--use] [--manual-captcha]
+javdb auth login --ocr --json [--credentials-file PATH]
 javdb auth list
 javdb auth use USER_ID
 javdb auth remove USER_ID
@@ -69,10 +112,21 @@ javdb auth check [--json]
 
 - Omit `-u` or `-p` for interactive input; a TTY password prompt does not echo
   the password.
-- Login fetches an App API image captcha, prints its private temporary path to
-  stderr, and reads the user's answer from stdin. Open the image locally and
-  enter the code within the reported validity period. The image is removed after
-  input; rejected or expired answers require a fresh `auth login` invocation.
+- Normal login uses local OCR constrained to five lowercase letters. Resources
+  are prepared before fetching the captcha: missing resources prompt for installation
+  on a TTY and install automatically otherwise. Declining installation selects manual entry
+  in text mode; `--ocr --json` exits with manual-login guidance.
+- `--manual-captcha` displays a private image path on stderr and reads the answer,
+  skipping model preparation. Successful login removes the challenge; failure preserves
+  the existing account.
+- `--ocr --json` performs one-step login with the saved account or authorized credentials
+  file, returning `signed_in` on success. Each invocation recognizes and submits at most
+  once; failure exits nonzero. An unsubmitted, unexpired challenge also returns the existing
+  `captcha_required` recovery fields. After upstream rejection, automation obtains a fresh
+  challenge with `auth login --json`; TTY callers must choose manual recovery before refetching.
+- Interactive recognition or submission failures show their cause and offer manual recovery;
+  `--ocr --json` uses machine-result mode. `--ocr`, `--manual-captcha`, and
+  `--challenge/--captcha` are mutually exclusive; `--manual-captcha` uses text mode.
 - `auth login` and `auth check` never print the JWT.
 - Account data lives in `~/.javdb-cli/auth.json`; supported POSIX platforms use
   mode `0600`. Windows does not expose POSIX mode bits in the same way.
@@ -116,9 +170,10 @@ persistence precedes replay; concurrent operations share that re-login. Successf
 items and reverse-search uploads are not repeated.
 
 If password re-login returns the server's `UpgradeRequired` captcha requirement,
-terminal input allows a shared captcha prompt and one multipart login submission.
-With non-terminal input, the command exits nonzero and points AI callers to two-stage sign-in;
-it leaves the saved account intact. Disabling `auto_relogin` keeps the existing
+concurrent operations share one local OCR login with the same resource preparation
+and manual recovery rules as normal login. Non-terminal failures exit nonzero with
+recovery guidance, including an unsubmitted valid challenge when available. The fresh
+token is published only after persistence succeeds. Disabling `auto_relogin` keeps
 explicit sign-in guidance. Captcha prompts use stderr, preserving stdout results.
 Recurring execution belongs to the user's cronjob or external automation.
 

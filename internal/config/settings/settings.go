@@ -36,6 +36,12 @@ type Settings struct {
 	DeviceUUID    string                `toml:"device_uuid,omitempty"` // optional override; else file/device_uuid
 	ReverseSearch ReverseSearchSettings `toml:"reverse_search"`
 	Assets        AssetsSettings        `toml:"assets"`
+	Models        ModelSettings         `toml:"models"`
+}
+
+// ModelSettings 保存用途到完整模型修订的显式绑定。
+type ModelSettings struct {
+	Use map[string]string `toml:"use"`
 }
 
 // Defaults returns baseline settings.

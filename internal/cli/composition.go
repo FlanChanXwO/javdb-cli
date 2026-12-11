@@ -19,6 +19,7 @@ import (
 	magnetscmd "github.com/FlanChanXwO/javdb-cli/internal/cli/magnets"
 	makercmd "github.com/FlanChanXwO/javdb-cli/internal/cli/maker"
 	markcmd "github.com/FlanChanXwO/javdb-cli/internal/cli/mark"
+	modelcmd "github.com/FlanChanXwO/javdb-cli/internal/cli/model"
 	rankingscmd "github.com/FlanChanXwO/javdb-cli/internal/cli/rankings"
 	recentcmd "github.com/FlanChanXwO/javdb-cli/internal/cli/recent"
 	searchcmd "github.com/FlanChanXwO/javdb-cli/internal/cli/search"
@@ -37,6 +38,7 @@ func addCommands(command *cobra.Command, options *session.Options, streams *envi
 	// 保持原 root.go 的 AddCommand 顺序，避免 help 与 completion 输出漂移。
 	command.AddCommand(authcmd.New(options, streams))
 	command.AddCommand(configcmd.New(streams))
+	command.AddCommand(modelcmd.New(options, streams))
 	command.AddCommand(cachecmd.New(streams))
 	command.AddCommand(searchcmd.New(options, streams))
 	command.AddCommand(detailcmd.New(options, streams))

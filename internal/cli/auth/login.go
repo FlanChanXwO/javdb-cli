@@ -22,7 +22,7 @@ const signedInStatus = "signed_in"
 // NewLogin 构造交互及 AI 两阶段登录命令，成功后保存账号，JSON 输出只含公开身份。
 func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Command {
 	var username, password, challengeID, captcha, credentialsFile string
-	var asJSON bool
+	var asJSON, ocr, manual bool
 	use := true
 	command := &cobra.Command{
 		Use:   "login",
@@ -37,10 +37,13 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 			if credentialsFile != "" && (username != "" || password != "") {
 				return errors.New(i18n.T("auth.credentials_file_conflict"))
 			}
+			if (ocr && manual) || ((ocr || manual) && challengeID != "") || (manual && asJSON) {
+				return errors.New(i18n.T("auth.ocr_mode_conflict"))
+			}
 			ctx := command.Context()
 
 			// 2. 准备阶段只获取验证码并结束，账号凭据留到完成阶段读取。
-			if asJSON && challengeID == "" {
+			if asJSON && !ocr && challengeID == "" {
 				if username != "" || password != "" || credentialsFile != "" {
 					return errors.New(i18n.T("auth.prepare_credentials"))
 				}
@@ -57,7 +60,7 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 			}
 
 			// 3. 按指定来源读取凭据；提供挑战 ID 时恢复登录并返回公开身份。
-			if credentialsFile != "" || challengeID != "" {
+			if credentialsFile != "" || challengeID != "" || (asJSON && ocr) {
 				var err error
 				username, password, err = loginCredentials(username, password, credentialsFile)
 				if err != nil {
@@ -88,10 +91,7 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 
 			// 4. 前台登录复用同一 reader，保留用户名、密码和验证码的预读输入。
 			input := bufio.NewReader(streams.In)
-			c, err := session.New(options, "")
-			if err != nil {
-				return err
-			}
+			var err error
 			if username == "" {
 				username, err = PromptUsername(input, streams.Err)
 				if err != nil {
@@ -105,20 +105,32 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 					return err
 				}
 			}
-			challenge, err := c.FetchLoginCaptcha(ctx)
+			flow := newCaptchaLogin(options, streams, input)
+			attempt, err := flow.run(ctx, username, password, manual, !asJSON)
 			if err != nil {
-				return &session.LoginError{Key: "auth.login_failed", Cause: err}
+				if asJSON && attempt != nil && attempt.CanResume() {
+					data, encodeErr := jsonx.MarshalLine(attempt.Prepared)
+					if encodeErr != nil {
+						return errors.Join(err, encodeErr)
+					}
+					_, writeErr := streams.Out.Write(data)
+					return errors.Join(err, writeErr)
+				}
+				return recoveryError(attempt, err)
 			}
-			answer, err := PromptLoginCaptcha(ctx, challenge, input, streams.Err)
+			identity, err = attempt.Finish(ctx, username, password, use)
 			if err != nil {
 				return err
 			}
-			_, err = c.LoginWithCaptcha(ctx, username, password, challenge.Key, answer)
-			if err != nil {
-				return &session.LoginError{Key: "auth.login_failed", Cause: err}
-			}
-			identity, err = session.PersistLogin(ctx, c, username, password, use)
-			if err != nil {
+			if asJSON {
+				data, err := jsonx.MarshalLine(struct {
+					Status string `json:"status"`
+					session.LoginIdentity
+				}{Status: signedInStatus, LoginIdentity: identity})
+				if err != nil {
+					return err
+				}
+				_, err = streams.Out.Write(data)
 				return err
 			}
 			_, err = fmt.Fprintf(streams.Out, i18n.T("auth.signed_in"), identity.Username, identity.UserID)
@@ -132,6 +144,8 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 	command.Flags().StringVar(&challengeID, "challenge", "", i18n.T("flag.login_challenge"))
 	command.Flags().StringVar(&captcha, "captcha", "", i18n.T("flag.login_captcha"))
 	command.Flags().StringVar(&credentialsFile, "credentials-file", "", i18n.T("flag.credentials_file"))
+	command.Flags().BoolVar(&ocr, "ocr", false, i18n.T("flag.login_ocr"))
+	command.Flags().BoolVar(&manual, "manual-captcha", false, i18n.T("flag.manual_captcha"))
 	return command
 }
 
