@@ -115,6 +115,12 @@ grep -F '  workflow_dispatch:' "$container" >/dev/null
 test "$(grep -Fc 'ref: ${{ inputs.pr_number' "$platform")" -eq 1
 test "$(grep -Fc 'ref: ${{ inputs.pr_number' "$container")" -eq 1
 for worker in "$platform" "$container"; do
+	# 受信 base dispatch 执行 PR 源码时，Go 缓存写入仍落在 base scope。
+	if grep -F 'cache: true' "$worker" >/dev/null ||
+		[ "$(grep -Fc '          cache: false' "$worker")" -ne "$(grep -Fc 'uses: actions/setup-go@' "$worker")" ]; then
+		echo "base-ref smoke workers must explicitly disable Go caching: $worker" >&2
+		exit 1
+	fi
 	grep -F 'name: Require the requested source' "$worker" >/dev/null
 	grep -F 'test "$(git rev-parse HEAD)" = "$HEAD_SHA"' "$worker" >/dev/null
 	if grep -F 'check_run_id' "$worker" >/dev/null ||

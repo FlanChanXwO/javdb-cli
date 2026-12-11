@@ -280,6 +280,8 @@ v0.6.1 是发布桥：交付签名清单更新器；旧兼容阶段已经结束�
    门禁使用返回的 worker run ID 等待运行结果，不通过手动 Check Run 查询桥接。
    Platform worker 使用受信 matrix 并行覆盖六个原生 runner；Container worker 并行验证
    `linux/amd64` 与 `linux/arm64`。只有 matrix worker checkout 并校验 PR head，
+   两种 smoke worker 均显式关闭 Go 缓存，避免 base-ref dispatch 将 PR 源码产生的
+   缓存保存到 base scope，供后续 PR 或 Release 恢复。
    token 仅 `contents: read`，不执行带写凭据的 PR 代码。无需 smoke 时门禁以真实
    `Skipped` 呈现，不用 success 表示“未运行”。
 4. feature PR 不填写 release-note metadata；`changelog/unreleased/` 仅是可选人工草稿区。release-prep PR
