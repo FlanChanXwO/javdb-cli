@@ -36,6 +36,7 @@ type Settings struct {
 	DeviceUUID    string                `toml:"device_uuid,omitempty"` // optional override; else file/device_uuid
 	ReverseSearch ReverseSearchSettings `toml:"reverse_search"`
 	Assets        AssetsSettings        `toml:"assets"`
+	Captcha       CaptchaSettings       `toml:"captcha"`
 	Models        ModelSettings         `toml:"models"`
 }
 
@@ -50,6 +51,7 @@ func Defaults() Settings {
 	assetProbeConcurrency := DefaultAssetProbeConcurrency
 	return Settings{
 		Host:     HostAuto,
+		Captcha:  defaultCaptchaSettings(),
 		LogLevel: "info", LogFormat: "text",
 		AutoRelogin: false,
 		Lang:        "en",
@@ -71,6 +73,9 @@ func LoadFile(path string) (Settings, error) {
 		return s, err
 	}
 	if err := toml.Unmarshal(data, &s); err != nil {
+		return s, err
+	}
+	if _, err := s.Captcha.Retry.Policy(); err != nil {
 		return s, err
 	}
 	if s.Host == "" {
@@ -99,6 +104,17 @@ func SaveFile(path string, s Settings) error {
 		}
 	} else if err := document.Delete("https_proxy"); err != nil {
 		return err
+	}
+	// 稀疏设置未提供重试表时，保留磁盘值或让加载器应用默认配置。
+	if r := s.Captcha.Retry; r != (RetrySettings{}) {
+		for key, value := range map[string]any{
+			"max_retries": r.MaxRetries, "strategy": r.Strategy,
+			"interval": r.Interval, "random_max": r.RandomMax, "max_interval": r.MaxInterval,
+		} {
+			if err := document.Set("captcha.retry."+key, value); err != nil {
+				return err
+			}
+		}
 	}
 	if err := document.Set("auto_relogin", s.AutoRelogin); err != nil {
 		return err

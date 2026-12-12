@@ -132,6 +132,21 @@ func (d *Document) Save(path string) (resultErr error) {
 	if err != nil {
 		return fmt.Errorf("encode settings document: %w", err)
 	}
+	// 在锁内校验最终组合，避免并发写入分别通过校验却产生无效的间隔范围。
+	for _, change := range d.changes {
+		if strings.HasPrefix(change.key, "captcha.retry.") {
+			cfg := struct {
+				Captcha CaptchaSettings `toml:"captcha"`
+			}{Captcha: defaultCaptchaSettings()}
+			if err := toml.Unmarshal(data, &cfg); err != nil {
+				return err
+			}
+			if _, err := cfg.Captcha.Retry.Policy(); err != nil {
+				return err
+			}
+			break
+		}
+	}
 	if err := writeFileAtomic(path, data); err != nil {
 		return err
 	}

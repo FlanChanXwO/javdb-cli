@@ -120,9 +120,14 @@ func NewLogin(options *session.Options, streams *environment.Streams) *cobra.Com
 						return errors.Join(err, encodeErr)
 					}
 					_, writeErr := streams.Out.Write(data)
-					return errors.Join(err, writeErr)
+					if writeErr != nil {
+						return errors.Join(err, writeErr)
+					}
 				}
-				return recoveryError(attempt, err)
+				if !asJSON && attempt != nil && attempt.CanResume() {
+					return recoveryError(attempt, err)
+				}
+				return err
 			}
 			identity, err = attempt.Finish(ctx, username, password, use)
 			if err != nil {
