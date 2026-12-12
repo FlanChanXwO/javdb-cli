@@ -6,7 +6,7 @@
 
 An unofficial CLI and Go SDK for [JavDB](https://javdb.com). Search by movie number or image, inspect previews and manage your library. Pipe matches to another command, a script or an AI agent without parsing terminal text.
 
-![A movie ticket follows ABC-123 through search, detail and magnets. Its ID stays M7K2Q.](docs/assets/javdb-pipeline.gif)
+![A terminal search for Night finds Night Train. After checking the details, the user downloads and opens a preview of a train crossing a river at dusk.](docs/assets/javdb-pipeline.gif)
 
 ## Install
 

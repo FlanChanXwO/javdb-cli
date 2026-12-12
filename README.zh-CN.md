@@ -6,7 +6,7 @@
 
 [JavDB](https://javdb.com) 的非官方 CLI 和 Go SDK。按番号或图片搜索影片、查看预览、管理个人片库。搜索结果可以直接交给下一条命令、脚本或 AI Agent，无需解析终端文本。
 
-![电影票展示 ABC-123 从搜索到详情再到磁力查询的过程，影片 ID 始终为 M7K2Q。](docs/assets/javdb-pipeline.gif)
+![在终端搜索 Night，查看《Night Train》的详情，下载并播放列车在暮色中驶过河面的预览片段。](docs/assets/javdb-pipeline.gif)
 
 ## 安装
 
