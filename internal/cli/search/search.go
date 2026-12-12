@@ -25,7 +25,6 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/reversesearch/image"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	sdkentity "github.com/FlanChanXwO/javdb-cli/sdk/entity"
 	sdkimagesearch "github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
 	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
@@ -70,7 +69,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 			}
 			// --magnets 仅支持 movie 搜索。
 			if magnets > 0 || cmd.Flags().Changed("magnets") {
-				if typ != "" && typ != native.DimensionMovie {
+				if typ != "" && typ != "movie" {
 					return fmt.Errorf(i18n.T("search.magnets_require_movie"), typ)
 				}
 			}
@@ -128,7 +127,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 	}
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
 	cmd.Flags().IntVar(&limit, "limit", 0, i18n.T("flag.search_limit"))
-	cmd.Flags().StringVar(&zone, "zone", native.ZoneCensored, "censored|uncensored|western|fc2|all")
+	cmd.Flags().StringVar(&zone, "zone", "censored", "censored|uncensored|western|fc2|all")
 	cmd.Flags().StringVar(&sort, "sort", "", "relevance|release|score|update|hit")
 	cmd.Flags().StringVar(&filterBy, "filter-by", "", "can_play|magnets|subtitle|single")
 	cmd.Flags().StringVar(&typ, "type", "", "movie|code|series|actor|maker|director|list")
@@ -147,7 +146,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 
 func validateZone(zone string) error {
 	switch zone {
-	case native.ZoneCensored, native.ZoneUncensored, native.ZoneWestern, native.ZoneFC2, native.ZoneAll:
+	case "censored", "uncensored", "western", "fc2", "all":
 		return nil
 	default:
 		return fmt.Errorf(i18n.T("search.invalid_zone"), zone)
@@ -156,7 +155,7 @@ func validateZone(zone string) error {
 
 func validateSearchType(value string) error {
 	switch value {
-	case "", native.DimensionMovie, sdkentity.KindCode, sdkentity.KindSeries, sdkentity.KindActor, sdkentity.KindMaker, sdkentity.KindDirector, sdkentity.KindList:
+	case "", "movie", "code", "series", "actor", "maker", "director", "list":
 		return nil
 	default:
 		return fmt.Errorf(i18n.T("search.invalid_type"), value)
@@ -231,7 +230,7 @@ func runSearchOne(c *session.Client, ctx context.Context, input record.Envelope,
 	if err != nil {
 		return record.Envelope{}, err
 	}
-	if typ == "" || typ == native.DimensionMovie {
+	if typ == "" || typ == "movie" {
 		movies := res.Movies()
 		if hasMagnets {
 			movies = display.FilterMoviesWithMagnets(movies)
@@ -273,7 +272,7 @@ func runSearchMany(c *session.Client, ctx context.Context, input record.Envelope
 	if err != nil {
 		return nil, err
 	}
-	if typ == "" || typ == native.DimensionMovie {
+	if typ == "" || typ == "movie" {
 		movies := res.Movies()
 		if hasMagnets {
 			movies = display.FilterMoviesWithMagnets(movies)
@@ -326,7 +325,7 @@ func runTextSearch(ctx context.Context, options *session.Options, streams *envir
 	if err != nil {
 		return err
 	}
-	if typ == "" || typ == native.DimensionMovie {
+	if typ == "" || typ == "movie" {
 		movies := res.Movies()
 		if hasMagnets {
 			movies = display.FilterMoviesWithMagnets(movies)
@@ -492,19 +491,19 @@ func writeImageSearchText(infoW, errW io.Writer, searchResult sdkimagesearch.Lin
 // searchTypeKey 将 --type 映射为搜索响应 list key（movie/空 → movies）。
 func searchTypeKey(type_ string) string {
 	switch type_ {
-	case native.DimensionMovie, "":
+	case "movie", "":
 		return "movies"
-	case sdkentity.KindCode:
+	case "code":
 		return "codes"
-	case sdkentity.KindSeries:
+	case "series":
 		return "series"
-	case sdkentity.KindActor:
+	case "actor":
 		return "actors"
-	case sdkentity.KindMaker:
+	case "maker":
 		return "makers"
-	case sdkentity.KindDirector:
+	case "director":
 		return "directors"
-	case sdkentity.KindList:
+	case "list":
 		return "lists"
 	default:
 		return "movies"

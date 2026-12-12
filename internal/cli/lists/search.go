@@ -80,7 +80,7 @@ func NewSearch(options *session.Options, streams *environment.Streams) *cobra.Co
 	}
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
 	cmd.Flags().IntVar(&limit, "limit", 0, i18n.T("flag.limit"))
-	cmd.Flags().StringVar(&zone, "zone", native.ZoneAll, "censored|uncensored|western|fc2|all")
+	cmd.Flags().StringVar(&zone, "zone", "all", "censored|uncensored|western|fc2|all")
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd
@@ -88,7 +88,7 @@ func NewSearch(options *session.Options, streams *environment.Streams) *cobra.Co
 
 func validateZone(zone string) error {
 	switch zone {
-	case native.ZoneCensored, native.ZoneUncensored, native.ZoneWestern, native.ZoneFC2, native.ZoneAll:
+	case "censored", "uncensored", "western", "fc2", "all":
 		return nil
 	default:
 		return fmt.Errorf(i18n.T("search.invalid_zone"), zone)

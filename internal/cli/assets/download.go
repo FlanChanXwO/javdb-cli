@@ -131,7 +131,7 @@ func parseAssetRecord(line string, lineNo int) (assetRecord, error) {
 	}
 	assetType := strings.TrimSpace(parts[0])
 	switch assetType {
-	case sdkmedia.TypeImage, sdkmedia.TypeVideo:
+	case "image", "video":
 	default:
 		return assetRecord{}, fmt.Errorf(i18n.T("assets.invalid_input_type"), lineNo, assetType)
 	}

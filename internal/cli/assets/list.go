@@ -116,7 +116,7 @@ func filterAssets(assets []sdkmedia.Asset, descs []string, typeFilter string) ([
 	switch typeFilter {
 	case "":
 		return assets, descs, nil
-	case sdkmedia.TypeImage, sdkmedia.TypeVideo:
+	case "image", "video":
 		filtered := make([]sdkmedia.Asset, 0, len(assets))
 		filteredDescs := make([]string, 0, len(descs))
 		for i, asset := range assets {
