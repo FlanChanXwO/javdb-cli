@@ -112,3 +112,7 @@ clawhub install javdb-cli --version 0.8.6
 [![贡献者](https://contrib.rocks/image?repo=FlanChanXwO/javdb-cli)](https://github.com/FlanChanXwO/javdb-cli/graphs/contributors)
 
 [查看全部贡献者](https://github.com/FlanChanXwO/javdb-cli/graphs/contributors)
+
+## 许可证
+
+[MIT](LICENSE) © FlanChanXwO

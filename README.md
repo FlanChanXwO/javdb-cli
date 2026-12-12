@@ -115,3 +115,7 @@ Thank you to everyone who helps improve javdb-cli.
 [![Contributors](https://contrib.rocks/image?repo=FlanChanXwO/javdb-cli)](https://github.com/FlanChanXwO/javdb-cli/graphs/contributors)
 
 [View all contributors](https://github.com/FlanChanXwO/javdb-cli/graphs/contributors)
+
+## License
+
+[MIT](LICENSE) © FlanChanXwO
