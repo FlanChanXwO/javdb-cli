@@ -176,9 +176,9 @@ func TestMediaListReadsDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assets, err := client.Media().List(context.Background(), "abc123")
+	assets, err := client.ListMovieAssets(context.Background(), "abc123")
 	if err != nil {
-		t.Fatalf("Media().List() error = %v", err)
+		t.Fatalf("ListMovieAssets() error = %v", err)
 	}
 	want := []sdkmedia.Asset{
 		{Type: "image", URL: "https://m.example.test/t.jpg"},
@@ -199,7 +199,7 @@ func TestMediaListPropagatesDetailError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Media().List(context.Background(), "abc123"); err == nil {
+	if _, err := client.ListMovieAssets(context.Background(), "abc123"); err == nil {
 		t.Fatal("expected detail error to propagate")
 	}
 }
@@ -220,9 +220,9 @@ func TestMediaDownloadImageWritesValidatedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := t.TempDir() + "/out.jpg"
-	written, err := client.Media().Download(context.Background(), sdkmedia.Asset{Type: "image", URL: server.URL + "/img.bin"}, target)
+	written, err := client.DownloadAsset(context.Background(), sdkmedia.Asset{Type: "image", URL: server.URL + "/img.bin"}, target)
 	if err != nil {
-		t.Fatalf("Media().Download() error = %v", err)
+		t.Fatalf("DownloadAsset() error = %v", err)
 	}
 	if written != int64(len(testJPEGPayload)) {
 		t.Fatalf("written = %d, want %d", written, len(testJPEGPayload))
@@ -255,9 +255,9 @@ func TestMediaDownloadVideoTSDownloadsHLS(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := t.TempDir() + "/out.ts"
-	written, err := client.Media().Download(context.Background(), sdkmedia.Asset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
+	written, err := client.DownloadAsset(context.Background(), sdkmedia.Asset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
 	if err != nil {
-		t.Fatalf("Media().Download() error = %v", err)
+		t.Fatalf("DownloadAsset() error = %v", err)
 	}
 	if written != int64(len(segment)) {
 		t.Fatalf("written = %d, want %d", written, len(segment))
@@ -283,7 +283,7 @@ func TestMediaDownloadVideoRejectsUnsupportedFormats(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for _, target := range []string{dir + "/preview.mkv", dir + "/novalue"} {
-		_, err := client.Media().Download(context.Background(), sdkmedia.Asset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
+		_, err := client.DownloadAsset(context.Background(), sdkmedia.Asset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
 		if err == nil {
 			t.Fatalf("target %q: expected unsupported format error", target)
 		}
@@ -302,7 +302,7 @@ func TestMediaDownloadRejectsUnknownAssetType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.Media().Download(context.Background(), sdkmedia.Asset{Type: "audio", URL: "https://x.example.test/a"}, t.TempDir()+"/a.bin")
+	_, err = client.DownloadAsset(context.Background(), sdkmedia.Asset{Type: "audio", URL: "https://x.example.test/a"}, t.TempDir()+"/a.bin")
 	if err == nil || !strings.Contains(err.Error(), `unsupported asset type "audio"`) {
 		t.Fatalf("error = %v, want unsupported asset type", err)
 	}

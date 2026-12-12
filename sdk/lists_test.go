@@ -61,21 +61,21 @@ func TestListsSimpleAddAndRemoveFlow(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	before, err := client.Lists().ListMemberships(ctx, "ZY5eq")
+	before, err := client.ListMovieMemberships(ctx, "ZY5eq")
 	if err != nil || len(before) != 1 || before[0].HasMovie || before[0].MovieCount != 268 {
 		t.Fatalf("before = %+v, err = %v", before, err)
 	}
-	if err := client.Lists().AddMovie(ctx, "KP9BO", "ZY5eq"); err != nil {
+	if err := client.AddMovieToList(ctx, "KP9BO", "ZY5eq"); err != nil {
 		t.Fatalf("AddToList() error = %v", err)
 	}
-	afterAdd, err := client.Lists().ListMemberships(ctx, "ZY5eq")
+	afterAdd, err := client.ListMovieMemberships(ctx, "ZY5eq")
 	if err != nil || len(afterAdd) != 1 || !afterAdd[0].HasMovie || afterAdd[0].MovieCount != 269 {
 		t.Fatalf("afterAdd = %+v, err = %v", afterAdd, err)
 	}
-	if err := client.Lists().RemoveMovie(ctx, "KP9BO", "ZY5eq"); err != nil {
+	if err := client.RemoveMovieFromList(ctx, "KP9BO", "ZY5eq"); err != nil {
 		t.Fatalf("RemoveFromList() error = %v", err)
 	}
-	afterRemove, err := client.Lists().ListMemberships(ctx, "ZY5eq")
+	afterRemove, err := client.ListMovieMemberships(ctx, "ZY5eq")
 	if err != nil || len(afterRemove) != 1 || afterRemove[0].HasMovie || afterRemove[0].MovieCount != 268 {
 		t.Fatalf("afterRemove = %+v, err = %v", afterRemove, err)
 	}

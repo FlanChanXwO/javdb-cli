@@ -6,7 +6,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"fmt"
-	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
+	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/client"
+	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/client"
 )
 
 func TestDecodeImagePayloadUnwrapsXORResponse(t *testing.T) {

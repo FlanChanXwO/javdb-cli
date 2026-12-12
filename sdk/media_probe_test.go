@@ -79,12 +79,12 @@ func TestMediaProbePreservesOrderDeduplicatesAndUsesBestEffort(t *testing.T) {
 		{Type: "audio", URL: server.URL + "/good.png"},
 	}
 	// Negative concurrency is rejected before sending requests.
-	if _, err := client.Media().Probe(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: -1}); err == nil {
-		t.Fatal("Media().Probe() accepted negative concurrency")
+	if _, err := client.ProbeAssets(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: -1}); err == nil {
+		t.Fatal("ProbeAssets() accepted negative concurrency")
 	}
-	infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: 2})
+	infos, err := client.ProbeAssets(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: 2})
 	if err != nil {
-		t.Fatalf("Media().Probe() error = %v", err)
+		t.Fatalf("ProbeAssets() error = %v", err)
 	}
 	if len(infos) != len(assets) {
 		t.Fatalf("infos length = %d, want %d", len(infos), len(assets))
@@ -156,7 +156,7 @@ func TestMediaProbeUsesBoundedWorkerPool(t *testing.T) {
 	}
 	result := make(chan probeResult, 1)
 	go func() {
-		infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: concurrency})
+		infos, err := client.ProbeAssets(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: concurrency})
 		result <- probeResult{infos: infos, err: err}
 	}()
 	for range concurrency {
@@ -165,7 +165,7 @@ func TestMediaProbeUsesBoundedWorkerPool(t *testing.T) {
 	close(release)
 	got := <-result
 	if got.err != nil {
-		t.Fatalf("Media().Probe() error = %v", got.err)
+		t.Fatalf("ProbeAssets() error = %v", got.err)
 	}
 	if len(got.infos) != assetCount {
 		t.Fatalf("infos length = %d, want %d", len(got.infos), assetCount)
@@ -192,13 +192,13 @@ func TestMediaProbeReturnsContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan error, 1)
 	go func() {
-		_, err := client.Media().Probe(ctx, []sdkmedia.Asset{{Type: "image", URL: server.URL + "/blocked.png"}}, sdkmedia.ProbeOptions{})
+		_, err := client.ProbeAssets(ctx, []sdkmedia.Asset{{Type: "image", URL: server.URL + "/blocked.png"}}, sdkmedia.ProbeOptions{})
 		result <- err
 	}()
 	<-started
 	cancel()
 	if err := <-result; !errors.Is(err, context.Canceled) {
-		t.Fatalf("Media().Probe() error = %v, want context.Canceled", err)
+		t.Fatalf("ProbeAssets() error = %v, want context.Canceled", err)
 	}
 }
 

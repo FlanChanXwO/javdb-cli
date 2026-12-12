@@ -35,7 +35,7 @@ func TestExecuteResolvesQueriesAndMeta(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
-	result, err := Execute(t.Context(), client.Entities(), nil, "actor", "山手", Options{Zone: "censored", Page: 1, Limit: 20})
+	result, err := Execute(t.Context(), client, nil, "actor", "山手", Options{Zone: "censored", Page: 1, Limit: 20})
 	if err != nil {
 		t.Fatalf("Execute error = %v", err)
 	}
@@ -75,7 +75,7 @@ func TestExecuteMetadataDegradesToID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
-	result, err := Execute(t.Context(), client.Entities(), nil, "series", "name1", Options{Zone: "censored", Page: 1, Limit: 20})
+	result, err := Execute(t.Context(), client, nil, "series", "name1", Options{Zone: "censored", Page: 1, Limit: 20})
 	if err != nil {
 		t.Fatalf("Execute error = %v", err)
 	}
@@ -118,7 +118,7 @@ func TestExecuteAllPages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
-	result, err := Execute(t.Context(), client.Entities(), nil, "actor", "n1", Options{Zone: "censored", AllPages: true})
+	result, err := Execute(t.Context(), client, nil, "actor", "n1", Options{Zone: "censored", AllPages: true})
 	if err != nil {
 		t.Fatalf("Execute error = %v", err)
 	}
@@ -154,7 +154,7 @@ func TestExecuteHasMagnetsFilter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
-	result, err := Execute(t.Context(), client.Entities(), nil, "series", "x", Options{Zone: "censored", HasMagnets: true})
+	result, err := Execute(t.Context(), client, nil, "series", "x", Options{Zone: "censored", HasMagnets: true})
 	if err != nil {
 		t.Fatalf("Execute error = %v", err)
 	}
@@ -176,7 +176,7 @@ func TestExecutePropagatesResolveError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
-	if _, err := Execute(t.Context(), client.Entities(), nil, "actor", "nobody", Options{Zone: "censored"}); err == nil {
+	if _, err := Execute(t.Context(), client, nil, "actor", "nobody", Options{Zone: "censored"}); err == nil {
 		t.Fatal("Execute expected an error for unresolvable entity")
 	}
 }

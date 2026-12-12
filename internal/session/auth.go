@@ -109,7 +109,7 @@ func NewWithDefaultToken(options *Options) (*Client, error) {
 }
 
 func (c *Client) requireAccount() error {
-	if c.Auth().Token() == "" {
+	if c.Token() == "" {
 		return &LoginError{Key: "auth.required"}
 	}
 	return nil
@@ -129,10 +129,10 @@ func (c *Client) execute(ctx context.Context, fn func() error) error {
 		current := c.state.token
 		c.state.mu.Unlock()
 		if hadRecovery {
-			c.Auth().SetToken(current)
+			c.SetToken(current)
 		}
 	}
-	token := c.Auth().Token()
+	token := c.Token()
 	err := fn()
 	if err == nil {
 		return nil
@@ -170,7 +170,7 @@ func (c *Client) execute(ctx context.Context, fn func() error) error {
 	c.state.mu.Lock()
 	fresh := c.state.token
 	c.state.mu.Unlock()
-	c.Auth().SetToken(fresh)
+	c.SetToken(fresh)
 	if retryErr := fn(); retryErr != nil {
 		if errors.As(retryErr, &rejected) {
 			return &LoginError{Key: "auth.invalid", Cause: retryErr}
@@ -209,7 +209,7 @@ func (c *Client) refresh(ctx context.Context) error {
 	token := ""
 	var cleanupErr error
 	if err == nil {
-		token, err = login.Auth().Login(ctx, s.account.Username, s.account.Password)
+		token, err = login.Login(ctx, s.account.Username, s.account.Password)
 		if captchaLoginRequired(err) && s.captchaLogin != nil {
 			passwordErr := err
 			token, err = s.captchaLogin(ctx, s.account.Username, s.account.Password)

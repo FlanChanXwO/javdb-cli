@@ -8,5 +8,5 @@ import (
 
 // SearchByImage 只为签名的 JavDB 查询注入认证恢复，provider 上传沿用原有路径。
 func (c *Client) SearchByImage(ctx context.Context, request sdkimagesearch.Request, opts sdkimagesearch.LinkOptions) (sdkimagesearch.LinkResult, error) {
-	return c.Client.ImageSearch().SearchAndLink(c.requestContext(ctx), request, opts)
+	return c.Client.SearchAndLinkImage(c.requestContext(ctx), request, opts)
 }

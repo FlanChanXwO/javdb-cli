@@ -8,26 +8,26 @@ Cobra 命令树并实现 `Run`；命令域位于 `internal/cli/*`（每个真实
 同名目录），调用期数据由 `environment` 提供，配置/SDK client/认证生命周期由
 `session` 提供，认证文件由 `session/authstore` 提供，纯结果投影由 `display` 提供，
 六实体查询用例由 `target` 提供。远程 JavDB 操作只能通过公开 `sdk/`（声明为
-`package javdb`）调用；`sdk` 构造 `internal/sources/javdb` 的具体源，源持有共享 transport 并实现公共领域契约。
+`package javdb`）调用；`javdb.Client` 直接持有 `appapi.Client`，各端点共用签名传输。
 
 ```text
-cmd/javdb → internal/cli (root.go → commands/*) → sdk (public; package javdb)
+cmd/javdb → internal/cli → session.Client → javdb.Client → appapi.Client
                          ├── environment              （RootOptions + Streams）
                          ├── session → config/{paths,settings} + storage/route + sdk
                          ├── session/authstore → storage/auth
                          ├── display                   （movie/magnet/named 纯投影）
                          ├── target                   （六实体查询用例）
                          └── internal/common/{jsonx,scalar}（纯 JSON/标量）
-sdk → internal/sources/javdb（领域适配器 → appapi/client/model/codec/endpoint/*）
-                              └── internal/sources/javdb/protocol/{httpx,signature}
-session → sdk.Tags().Fetch + internal/storage/tags（远程目录与本机缓存分离）
-internal/sources/javdb → internal/media（流式媒体处理与发布）
+sdk → internal/javdb/appapi → endpoint/* → client
+                              └── internal/javdb/protocol/{httpx,signature}
+session → javdb.Client.FetchTaxonomy + internal/storage/tags（远程目录与本机缓存分离）
+internal/javdb/appapi → internal/media（流式媒体处理与发布）
 ```
 
 `config`、`storage` 与 `update` 负责本机状态或显式更新，而不是终端输出或远程协议。
 CLI 可以通过 `session`、`session/authstore` 和对应命令域使用它们完成账号、配置和
-update 命令；CLI 命令包不应直接导入 `internal/sources/javdb/appapi` 或
-`internal/sources/javdb/protocol/*`。
+update 命令；CLI 命令包不应直接导入 `internal/javdb/appapi` 或
+`internal/javdb/protocol/*`。
 
 ## 包职责
 
@@ -54,7 +54,7 @@ CLI 只保留命令树、执行入口和依赖装配，以及各真实命令或�
   并发操作共享重登结果，token 成功持久化后重试失败操作。
 - `internal/record`：`javdb.pipeline/v1`、管道输入、输出模式与有序批处理。
 - `internal/display`：影片、磁力和实体的文本投影及展示。
-- `internal/target`：实体解析与共享查询用例，通过 SDK 窄能力接口执行。
+- `internal/target`：实体解析与共享查询用例，通过本包的 `entityQueries` 接口调用 session 或 SDK。
 - `internal/logging`：调用期 `slog` logger，stderr text/JSON 格式、完整级别名和统一错误出口。
 - `internal/i18n`：嵌入的 `en.json` / `zh-CN.json` 文案、系统语言选择与格式参数。
   条目按使用场景命名，完整消息与共享 flag 说明各自复用；协议值、命令示例和纯记录格式由代码持有。
@@ -68,40 +68,30 @@ session 通过 `auth.WithRequestRecovery` 向签名 transport 注入认证恢复
 
 ### `sdk/`（`package javdb`）
 
-根包负责 `New(options...)` 与源装配，构造保持离线。`Movies`、`Entities`、`Lists`、
-`Library`、`Tags`、`Rankings`、`Auth`、`Media`、`ImageSearch`、`Routing` 提供公共
-叶包中的领域能力。调用方按需依赖 `movie.Reader`、`movie.Searcher` 等窄接口。
-叶包定义实际使用的具名请求、影片、实体、片单、评论和资源模型；
-源内 ID 直接贯穿查询与写入。`Fields` 保留源对象，页结果 `Data` 保留所有维度与元数据。
-CLI 在 session/display 的展示边界转换完整字段，保持 JSON、pipeline 与记录语义。
+`New` 离线构造客户端。业务方法按文件组织，共用 `*Client`、设备、token 和代理。
+`sdk/movie`、`sdk/entity`、`sdk/list` 等叶包提供请求和结果模型。`sdk/javdb`
+（导入名 `javdbapi`）提供 JavDB 专属查询和原生响应。按调用方需要定义窄接口，
+例如 `imagesearch.MovieResolver` 仅依赖 `ResolveMovieNumberExact` 和 `GetMovie`。
 
-`Movies.Get`、搜索与评论单页操作各执行对应请求；显式 `All` 方法沿用现有分页聚合。
-`Lists.AddMovie/RemoveMovie` 各提交一次；`Library.UpdateEntry` 合并提交状态、评分和评论。
-`Auth` 只承载远程登录能力与共享 token/device 状态，模型、挑战文件、持久化和恢复归 session。
-`Tags.Fetch` 返回 `tag.Taxonomy`，session/storage 管理磁盘目录和标签引用解析。
-媒体使用 `media.Asset`、`Metadata` 和 `AssetWithMetadata`；图片搜索的 `imagesearch.Request`/
-`Response` 表达 provider 上传，`LinkOptions`/`LinkResult` 表达候选关联。
+`Search` 返回 `javdbapi.SearchResult`，`Data` 保存全部维度、分页字段和出错时收到的内容。
+`SearchMovies`、`SearchEntities` 调用相同端点，只投影所需维度。浏览、排行和片单的
+展示直接提取 `Items` 中的 `Fields`，从 `Data` 读取分页元数据。`GetMovieResponse`
+一次请求返回 `Movie`、`Data` 和 `Raw{StatusCode,Header,Body}`。原始体按私有数据处理。
 
-`sdk/javdb` 定义原生接口、请求及响应。搜索分区、筛选、浏览、实体作品过滤及评论条数
-等原生参数由这个包持有。原生搜索返回 `native.SearchResult`，`Movies` 仅投影 `movies` 维度，
-`Data` 保留所有维度及分页元数据；通用影片搜索继续返回 `movie.Page`。
-`JavDB().GetMovie` 在同一次真实请求上生成 `Data`、
-`Raw{StatusCode,Header,Body}` 和通用 `Movie` 投影。HTTP、业务、解码和读取错误保留
-响应及错误链；原始体属于私有数据，错误消息与日志避免附带响应体。
+`All` 开头的方法聚合分页。`AddMovieToList`、`RemoveMovieFromList` 各提交一次；
+`UpdateLibraryEntry` 合并提交状态、评分与评论。`FetchTaxonomy` 获取双语目录，
+本机目录和引用解析由 session/storage 管理。`SelectHost` 显式探测线路。
 
-### `internal/sources/javdb`
+### `internal/javdb`
 
-源 Client 显式组合一个签名 transport 与各端点，并内嵌 `sdk/javdb.Client`。
-九个能力 client（如 `movieClient`、`entityClient`）与独立的 `hostSelector` 在结构体中
-内嵌对应公共接口，声明与方法按领域文件组织；接口全部方法由
-具体 receiver 显式实现，内嵌字段仅标明实现关系，运行时调用由显式方法完成。
-能力 client 共享 token、设备、host、代理和请求策略；`hostSelector` 执行独立的启动探测。
-`entityClient` 实现 `native.EntityService`，包含源专属解析及 `FilmographyReader` 作品查询。
-源实现依赖 `sdk/*` 叶包，根 SDK 只负责构造。
+`appapi.Client` 组合端点和共享传输。各端点包用 `New` 构造 `Endpoint`，业务请求使用
+接收者方法。增加普通搜索条件时，在 `sdk/javdb/query.go` 声明字段，
+在 `internal/cli/search/search.go` 绑定 flag，在 `appapi/endpoint/search/params.go`
+的 `buildSearchParams` 中映射协议键。批量输入按值传递查询，每条记录单独填写关键词。
+
 观看状态、实体与媒体类别归对应 SDK 叶包；JavDB 分区、排序、周期和查询默认条数
 归 `sdk/javdb`。HTTP 超时与聚合分页上限由执行层应用，来源协议标识归 `appapi/model`
 或对应 endpoint；具体取舍遵循[命名与常量](../agent/standards/naming.md)。
-公开 SDK 与内部均采用本次破坏性设计，旧扁平方法、旧路径及兼容桥已移除。
 
 - `appapi/client`：签名 HTTP、公共参数、认证状态、信封解码和错误映射；普通 API 响应
   在业务解码前保留实际字节，媒体 fetch 保持流式。
@@ -110,7 +100,7 @@ CLI 在 session/display 的展示边界转换完整字段，保持 JSON、pipeli
 - `appapi/model`、`appapi/codec`：来源 wire 配置、载荷与解码；公开领域类型由 SDK 叶包定义。
 - `protocol/httpx`、`protocol/signature`：TLS 指纹 transport 与请求签名。
 - `internal/media`：通过 fetch callback 复用流式图片/HLS处理、XOR/解密、媒体校验、
-  spool 与 no-replace 原子发布。具体源的媒体领域负责获取详情、探测与下载装配。
+  spool 与 no-replace 原子发布。SDK 媒体方法负责获取详情、探测与下载装配。
 
 媒体继续沿用三层校验、H.264/AAC-LC Fast Start MP4、TS 保留模式、临时文件清理和
 已有目标保护。MP4 每段一个 H.264 PID、至多一个 AAC-LC PID，每 ADTS 帧一个 raw
@@ -192,7 +182,7 @@ JPEG/PNG/WEBP magic 与 8 MiB 流式边界，错误分 input/download/status/
 format/size/cancel stage）、`provider`（内置 AVScan 与声明式外部 HTTP
 adapter，统一 multipart `file` 响应协议、三次总请求与 30/60s 退避）、
 `cache`（本机文件缓存，source + 原图 SHA-256 key、30 天 TTL、原子 0600、
-损坏显错）、以及 SDK 层的严格番号联动（`Movies().ResolveNumberExact`）。CLI 负责
+损坏显错）、以及 SDK 层的严格番号联动（`ResolveMovieNumberExact`）。CLI 负责
 解析 `config.toml` 的 `[reverse_search]`（含 `${ENV:NAME}` header 展开与
 脱敏）并以 `imagesearch.Cache` 接口注入本机缓存；SDK 不读取
 `~/.javdb-cli`。
@@ -236,10 +226,10 @@ sync-history）；核心实现位于
 `internal/common/` 是纯共享转换，`internal/storage/` 是本机持久化，
 `scripts/internal/releasenotes/` 是 release-note 工具的领域实现，
 `docs/maintainers/` 是开发者权威文档。JavDB 没有 MCP、独立下载器
-服务或 Rust 组件；本地影片资源写入由源媒体领域负责，处理实现位于`internal/media`，
+服务或 Rust 组件；本地影片资源写入由SDK 媒体方法负责，处理实现位于`internal/media`，
 不能为了目录对称创建空层。
 
-SDK 与源的契约以公共领域类型为准，旧路径和冻结签名桥已移除。CLI 层的本机账号、
+SDK 的输入输出以公共领域类型为准，旧路径和冻结签名桥已移除。CLI 层的本机账号、
 配置、设备标识、线路及标签缓存继续沿用原格式；session 通过明确的领域调用执行认证
 恢复与持久化。SDK 破坏性变更同步实际消费者、行为测试和迁移指南。
 
@@ -247,6 +237,6 @@ SDK 与源的契约以公共领域类型为准，旧路径和冻结签名桥已�
 
 - 改 CLI 命令、flag、输出或配置语义：同步更新两个 locale 的 CLI reference、README 和 `skills/javdb-cli/`。
 - 改公开 SDK：同步更新两个 locale 的 SDK 文档与架构说明。
-- 改 API adapter 或协议行为：补充聚焦测试，并检查根 Client/`sdk` 是否需要暴露相应契约。
+- 改 API 端点 或协议行为：补充聚焦测试，并检查根 Client/`sdk` 是否需要暴露相应契约。
 - 改构建、资产、Homebrew 或 Release：同步更新开发指南、workflow 测试和 README 安装说明。
 - 改 CLI/common/App API/update/config/storage/release-note 的目录边界：同步本页和 `development.md`；只有用户可见契约改变时才更新 public docs、README 或 changelog。

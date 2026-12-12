@@ -41,7 +41,7 @@ func NewCheck(options *session.Options, streams *environment.Streams) *cobra.Com
 			if err != nil {
 				return err
 			}
-			failure = c.Auth().Check(command.Context())
+			failure = c.CheckAuth(command.Context())
 			var rejected *sdkapierror.AuthRequired
 			if errors.As(failure, &rejected) {
 				failure = &session.LoginError{Key: "auth.invalid", Cause: failure}

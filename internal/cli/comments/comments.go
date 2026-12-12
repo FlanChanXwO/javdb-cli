@@ -12,7 +12,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // New builds the one-page movie review command.
@@ -106,7 +106,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 	}
 	cmd.Flags().BoolVarP(&isID, "id", "i", false, i18n.T("flag.movie_id"))
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
-	cmd.Flags().IntVar(&limit, "limit", native.DefaultReviewLimit, i18n.T("flag.limit"))
+	cmd.Flags().IntVar(&limit, "limit", javdbapi.DefaultReviewLimit, i18n.T("flag.limit"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd

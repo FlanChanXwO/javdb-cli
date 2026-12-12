@@ -2,7 +2,6 @@
 package routing
 
 import (
-	"context"
 	"time"
 )
 
@@ -25,9 +24,4 @@ type Selection struct {
 	Host                string
 	Latency             time.Duration
 	PreferredHostReused bool
-}
-
-// Selector explicitly selects a verified host without persistence.
-type Selector interface {
-	Select(ctx context.Context, options SelectOptions) (Selection, error)
 }

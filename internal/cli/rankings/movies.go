@@ -27,7 +27,7 @@ func NewMovies(options *session.Options, streams *environment.Streams) *cobra.Co
 			if err != nil {
 				return nil, err
 			}
-			movies := res.Movies()
+			movies := display.MovieFields(res.Items)
 			if hasMagnets {
 				movies = display.FilterMoviesWithMagnets(movies)
 			}

@@ -55,7 +55,7 @@ func TestNewBuildsFixedHostClientWithoutNetwork(t *testing.T) {
 	if c == nil {
 		t.Fatal("New returned nil client")
 	}
-	if got := c.Auth().Token(); got != "" {
+	if got := c.Token(); got != "" {
 		t.Fatalf("Token() = %q, want empty", got)
 	}
 }
@@ -74,7 +74,7 @@ func TestNewCreatesAndPersistsDeviceUUID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New error = %v", err)
 	}
-	id1 := first.Auth().DeviceUUID()
+	id1 := first.DeviceUUID()
 	if id1 == "" {
 		t.Fatal("DeviceUUID() is empty")
 	}
@@ -87,7 +87,7 @@ func TestNewCreatesAndPersistsDeviceUUID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second New error = %v", err)
 	}
-	if got := second.Auth().DeviceUUID(); got != id1 {
+	if got := second.DeviceUUID(); got != id1 {
 		t.Fatalf("reused DeviceUUID = %q, want %q", got, id1)
 	}
 }
@@ -98,7 +98,7 @@ func TestNewCarriesToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New error = %v", err)
 	}
-	if got := c.Auth().Token(); got != "tok" {
+	if got := c.Token(); got != "tok" {
 		t.Fatalf("Token() = %q, want tok", got)
 	}
 }
@@ -109,10 +109,10 @@ func TestBuildClientCarriesTokenAndDevice(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildClient error = %v", err)
 	}
-	if got := c.Auth().Token(); got != "tok" {
+	if got := c.Token(); got != "tok" {
 		t.Fatalf("Token() = %q, want tok", got)
 	}
-	if got := c.Auth().DeviceUUID(); got != "dev-1" {
+	if got := c.DeviceUUID(); got != "dev-1" {
 		t.Fatalf("DeviceUUID() = %q, want dev-1", got)
 	}
 }

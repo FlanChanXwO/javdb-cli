@@ -103,13 +103,13 @@ func runProbeStressCase(t *testing.T, assetCount, concurrency int) probeStressRe
 		}
 	}()
 	start := time.Now()
-	infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: concurrency})
+	infos, err := client.ProbeAssets(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: concurrency})
 	wallTime := time.Since(start)
 	close(stopSampling)
 	sampler.Wait()
 	readHeap()
 	if err != nil {
-		t.Fatalf("Media().Probe(assets=%d, concurrency=%d) error = %v", assetCount, concurrency, err)
+		t.Fatalf("ProbeAssets(assets=%d, concurrency=%d) error = %v", assetCount, concurrency, err)
 	}
 	invalidMetadata := 0
 	for _, info := range infos {

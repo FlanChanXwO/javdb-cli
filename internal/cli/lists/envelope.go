@@ -8,11 +8,11 @@ import (
 
 // listEnvelope 将 API 返回的合集原始项投影为统一的列表信封。
 func listEnvelope(item map[string]any) (record.Envelope, error) {
-	id := display(item["id"])
+	id := formatField(item["id"])
 	if id == "" {
 		return record.Envelope{}, fmt.Errorf("list has no id")
 	}
-	ref := display(item["name"])
+	ref := formatField(item["name"])
 	if ref == "" {
 		ref = id
 	}

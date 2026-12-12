@@ -3,19 +3,15 @@
 package javdb
 
 import (
+	"net/http"
+	"sync"
 	"time"
 
-	source "github.com/FlanChanXwO/javdb-cli/internal/sources/javdb"
-	auth "github.com/FlanChanXwO/javdb-cli/sdk/auth"
-	imagesearch "github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
-	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
-	library "github.com/FlanChanXwO/javdb-cli/sdk/library"
-	list "github.com/FlanChanXwO/javdb-cli/sdk/list"
-	media "github.com/FlanChanXwO/javdb-cli/sdk/media"
-	movie "github.com/FlanChanXwO/javdb-cli/sdk/movie"
-	ranking "github.com/FlanChanXwO/javdb-cli/sdk/ranking"
-	routing "github.com/FlanChanXwO/javdb-cli/sdk/routing"
-	tag "github.com/FlanChanXwO/javdb-cli/sdk/tag"
+	"github.com/FlanChanXwO/javdb-cli/internal/common/proxyutil"
+	"github.com/FlanChanXwO/javdb-cli/internal/config/settings"
+	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi"
+	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
+	"github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
 )
 
 // HostMirror selects the default JavDB mirror.
@@ -24,82 +20,88 @@ const HostMirror = "mirror"
 // HostMain selects the main JavDB site.
 const HostMain = "main"
 
-// Client provides domain capabilities backed by one in-process JavDB source.
-type Client struct{ source *source.Client }
+// Client provides access to the JavDB API.
+type Client struct {
+	api   *appapi.Client
+	proxy string
+
+	imageSearch      imagesearch.Options
+	imageSearchHTTP  *http.Client
+	imageSearchOnce  sync.Once
+	imageSearchError error
+}
 
 // Option configures a client before construction.
 type Option func(*options)
 
-// options holds construction settings before a source exists.
-type options struct{ source source.Options }
+// options holds client and image search settings.
+type options struct {
+	Host        string
+	Token       string
+	Proxy       string
+	DeviceUUID  string
+	Timeout     time.Duration
+	Language    string
+	ImageSearch imagesearch.Options
+}
 
-// New constructs the SDK without fetching routes, credentials or remote data.
-//
-// client, err := javdb.New(javdb.WithHost(javdb.HostMirror))
+// New creates a client without performing network requests.
 func New(opts ...Option) (*Client, error) {
-	cfg := options{source: source.Options{Host: HostMirror, Language: "en"}}
+	o := options{Host: HostMirror, Language: "en"}
 	for _, option := range opts {
-		option(&cfg)
+		option(&o)
 	}
-	s, err := source.New(cfg.source)
+	base := o.Host
+	if u, ok := settings.HostURLs[o.Host]; ok {
+		base = u
+	}
+	api, err := appapi.New(model.Options{Host: base, Token: o.Token, DeviceUUID: o.DeviceUUID, Proxy: o.Proxy, Timeout: o.Timeout, Language: o.Language})
 	if err != nil {
 		return nil, err
 	}
-	return &Client{source: s}, nil
+	return &Client{api: api, proxy: o.Proxy, imageSearch: o.ImageSearch}, nil
 }
 
-// Movies returns the movie capability sharing this client's state.
-func (c *Client) Movies() movie.Service { return c.source.Movies() }
+// imageSearchHTTPClient lazily applies the same proxy to uploads and image URLs.
+func (c *Client) imageSearchHTTPClient() (*http.Client, error) {
+	c.imageSearchOnce.Do(func() {
+		if c.proxy == "" {
+			c.imageSearchHTTP = http.DefaultClient
+			return
+		}
+		transport, err := proxyutil.Transport(c.proxy)
+		if err != nil {
+			c.imageSearchError = err
+			return
+		}
+		if transport == nil {
+			c.imageSearchHTTP = http.DefaultClient
+			return
+		}
+		c.imageSearchHTTP = &http.Client{Transport: transport}
+	})
+	return c.imageSearchHTTP, c.imageSearchError
+}
 
-// Entities returns the entity capability sharing this client's state.
-func (c *Client) Entities() native.EntityService { return c.source.Entities() }
+// WithHost sets Host for this client.
+func WithHost(value string) Option { return func(o *options) { o.Host = value } }
 
-// Lists returns the list capability sharing this client's state.
-func (c *Client) Lists() list.Service { return c.source.Lists() }
+// WithToken sets Token for this client.
+func WithToken(value string) Option { return func(o *options) { o.Token = value } }
 
-// Library returns the library capability sharing this client's state.
-func (c *Client) Library() library.Service { return c.source.Library() }
+// WithProxy sets Proxy for this client.
+func WithProxy(value string) Option { return func(o *options) { o.Proxy = value } }
 
-// Tags returns the tag capability sharing this client's state.
-func (c *Client) Tags() tag.Reader { return c.source.Tags() }
-
-// Rankings returns the ranking capability sharing this client's state.
-func (c *Client) Rankings() ranking.Service { return c.source.Rankings() }
-
-// Auth returns the auth capability sharing this client's state.
-func (c *Client) Auth() auth.Service { return c.source.Auth() }
-
-// Media returns the media capability sharing this client's state.
-func (c *Client) Media() media.Service { return c.source.Media() }
-
-// ImageSearch returns the imagesearch capability sharing this client's state.
-func (c *Client) ImageSearch() imagesearch.Service { return c.source.ImageSearch() }
-
-// Routing returns the routing capability sharing this client's state.
-func (c *Client) Routing() routing.Selector { return c.source.Routing() }
-
-// JavDB returns the javdb capability sharing this client's state.
-func (c *Client) JavDB() native.Client { return c.source }
-
-// WithHost sets Host before constructing the source.
-func WithHost(value string) Option { return func(o *options) { o.source.Host = value } }
-
-// WithToken sets Token before constructing the source.
-func WithToken(value string) Option { return func(o *options) { o.source.Token = value } }
-
-// WithProxy sets Proxy before constructing the source.
-func WithProxy(value string) Option { return func(o *options) { o.source.Proxy = value } }
-
-// WithDeviceUUID sets DeviceUUID before constructing the source.
-func WithDeviceUUID(value string) Option { return func(o *options) { o.source.DeviceUUID = value } }
+// WithDeviceUUID sets DeviceUUID for this client.
+func WithDeviceUUID(value string) Option { return func(o *options) { o.DeviceUUID = value } }
 
 // WithLanguage sets the API response language.
-func WithLanguage(value string) Option { return func(o *options) { o.source.Language = value } }
+func WithLanguage(value string) Option { return func(o *options) { o.Language = value } }
 
-// WithTimeout sets Timeout before constructing the source.
-func WithTimeout(value time.Duration) Option { return func(o *options) { o.source.Timeout = value } }
+// WithTimeout sets Timeout for this client.
+func WithTimeout(value time.Duration) Option { return func(o *options) { o.Timeout = value } }
 
 // WithImageSearch configures image-search uploads and caching.
 func WithImageSearch(value imagesearch.Options) Option {
-	return func(o *options) { o.source.ImageSearch = value }
+	return func(o *options) { o.ImageSearch = value }
 }

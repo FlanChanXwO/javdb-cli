@@ -18,7 +18,7 @@ func LinkCandidates(ctx context.Context, resolver MovieResolver, response Respon
 		go func(index int, candidate Candidate) {
 			defer wait.Done()
 			match := Match{Candidate: candidate}
-			movieID, err := resolver.ResolveNumberExact(ctx, candidate.Number)
+			movieID, err := resolver.ResolveMovieNumberExact(ctx, candidate.Number)
 			if err != nil {
 				match.Error = &LinkError{Stage: "link", Code: "resolve", Message: err.Error(), cause: err}
 				matches[index] = match
@@ -29,7 +29,7 @@ func LinkCandidates(ctx context.Context, resolver MovieResolver, response Respon
 				matches[index] = match
 				return
 			}
-			movie, err := resolver.Get(ctx, movieID)
+			movie, err := resolver.GetMovie(ctx, movieID)
 			match.Movie = movie
 			if err != nil {
 				match.Error = &LinkError{Stage: "link", Code: "detail", Message: err.Error(), cause: err}

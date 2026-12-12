@@ -11,7 +11,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // New builds the tag/year/month movie browsing command.
@@ -32,7 +32,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 				return nil, err
 			}
 		}
-		res, err := c.Browse(ctx, native.BrowseQuery{
+		res, err := c.Browse(ctx, javdbapi.BrowseQuery{
 			Zone: zone, MainFlags: mainFlags, TagIDs: tagIDs,
 			Year: year, Month: month, Sort: sort, Order: order,
 			Page: page, Limit: limit,
@@ -40,7 +40,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 		if err != nil {
 			return nil, err
 		}
-		movies := res.Movies()
+		movies := display.MovieFields(res.Items)
 		if hasMagnets {
 			movies = display.FilterMoviesWithMagnets(movies)
 		}
@@ -73,7 +73,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 	cmd.Flags().StringVar(&sort, "sort", "hit", "hit|release|score|update|want_watch_count|watched_count")
 	cmd.Flags().StringVar(&order, "order", "desc", "asc|desc")
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
-	cmd.Flags().IntVar(&limit, "limit", native.DefaultBrowseLimit, i18n.T("flag.limit"))
+	cmd.Flags().IntVar(&limit, "limit", javdbapi.DefaultBrowseLimit, i18n.T("flag.limit"))
 	cmd.Flags().BoolVar(&hasMagnets, "has-magnets", false, i18n.T("flag.has_magnets"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))

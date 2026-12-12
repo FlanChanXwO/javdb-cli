@@ -1,16 +1,10 @@
 package session
 
 import (
-	display "github.com/FlanChanXwO/javdb-cli/internal/display"
 	"github.com/FlanChanXwO/javdb-cli/sdk/entity"
 	"github.com/FlanChanXwO/javdb-cli/sdk/list"
 	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
-
-// moviePageData 保留所有维度、页元数据和既有 JSON。
-func moviePageData(v movie.Page, err error) (display.QueryResult, error) {
-	return display.QueryResult(v.Data), err
-}
 
 // movieFields 在展示边界恢复完整源字段。
 func movieFields(v movie.Movie, err error) (map[string]any, error) { return v.Fields, err }
@@ -66,15 +60,5 @@ func reviewMaps(v []movie.Review, err error) ([]map[string]any, error) {
 	return out, err
 }
 
-// entityPageData 保留排行实体及响应元数据。
-func entityPageData(v entity.Page, err error) (display.QueryResult, error) {
-	return display.QueryResult(v.Data), err
-}
-
 // listFields 保留完整片单详情响应。
 func listFields(v list.List, err error) (map[string]any, error) { return v.Fields, err }
-
-// listPageData 保留片单一页数据及原有 JSON。
-func listPageData(v list.Page, err error) (display.QueryResult, error) {
-	return display.QueryResult(v.Data), err
-}

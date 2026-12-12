@@ -3,16 +3,16 @@ package lists
 import (
 	"context"
 	"fmt"
+	"github.com/spf13/cobra"
 	"log/slog"
 
-	"github.com/spf13/cobra"
-
+	"github.com/FlanChanXwO/javdb-cli/internal/common/jsonx"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 	sdkentity "github.com/FlanChanXwO/javdb-cli/sdk/entity"
-	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // NewSearch builds the lists search command.
@@ -21,14 +21,14 @@ func NewSearch(options *session.Options, streams *environment.Streams) *cobra.Co
 	var zone string
 	var asJSON, asNDJSON bool
 	runOne := func(c *session.Client, ctx context.Context, keyword string) ([]map[string]any, error) {
-		res, err := c.Search(ctx, native.SearchQuery{
+		res, err := c.Search(ctx, javdbapi.SearchQuery{
 			Keyword: keyword,
 			Page:    page, Limit: limit, Zone: zone, Dimension: sdkentity.KindList,
 		})
 		if err != nil {
 			return nil, err
 		}
-		return res.Named("lists"), nil
+		return jsonx.ObjectArray(res.Data["lists"]), nil
 	}
 	runner := &record.BatchRunner{
 		Name:       "lists search",

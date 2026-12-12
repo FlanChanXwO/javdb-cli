@@ -9,7 +9,7 @@ import (
 
 // fetchAndSaveTaxonomy 获取远程目录后由 session 持久化。
 func (c *Client) fetchAndSaveTaxonomy(ctx context.Context, zone string) (*tag.Taxonomy, error) {
-	doc, err := c.Client.Tags().Fetch(ctx, zone)
+	doc, err := c.Client.FetchTaxonomy(ctx, zone)
 	if err != nil {
 		return doc, err
 	}

@@ -101,14 +101,8 @@ func (e *LinkError) Error() string {
 	return e.Stage + ": " + e.Code + ": " + e.Message
 }
 
-// Service uploads images and links candidates using strict movie-number matching.
-type Service interface {
-	Search(ctx context.Context, request Request) (Response, error)
-	SearchAndLink(ctx context.Context, request Request, options LinkOptions) (LinkResult, error)
-}
-
 // MovieResolver provides authenticated exact lookup without replaying provider uploads.
 type MovieResolver interface {
-	movie.ExactNumberResolver
-	movie.Reader
+	ResolveMovieNumberExact(context.Context, string) (string, error)
+	GetMovie(context.Context, string) (movie.Movie, error)
 }

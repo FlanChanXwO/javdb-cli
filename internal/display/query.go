@@ -1,16 +1,43 @@
 package display
 
 import (
-	"encoding/json"
-
-	"github.com/FlanChanXwO/javdb-cli/internal/common/jsonx"
+	"github.com/FlanChanXwO/javdb-cli/sdk/entity"
+	"github.com/FlanChanXwO/javdb-cli/sdk/list"
+	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
-// QueryResult 保存 CLI JSON 的完整源响应维度与页元数据。
-type QueryResult map[string]json.RawMessage
+// MovieFields 提取影片源字段，区分空数组和 null。
+func MovieFields(items []movie.Movie) []map[string]any {
+	if items == nil {
+		return nil
+	}
+	fields := make([]map[string]any, len(items))
+	for i, item := range items {
+		fields[i] = item.Fields
+	}
+	return fields
+}
 
-// Movies 返回展示与管道需要的影片记录。
-func (r QueryResult) Movies() []map[string]any { return jsonx.ObjectArray(r["movies"]) }
+// EntityFields 提取实体源字段，区分空数组和 null。
+func EntityFields(items []entity.Entity) []map[string]any {
+	if items == nil {
+		return nil
+	}
+	fields := make([]map[string]any, len(items))
+	for i, item := range items {
+		fields[i] = item.Fields
+	}
+	return fields
+}
 
-// Named 返回对应实体维度的完整记录。
-func (r QueryResult) Named(key string) []map[string]any { return jsonx.ObjectArray(r[key]) }
+// ListFields 提取片单源字段，区分空数组和 null。
+func ListFields(items []list.List) []map[string]any {
+	if items == nil {
+		return nil
+	}
+	fields := make([]map[string]any, len(items))
+	for i, item := range items {
+		fields[i] = item.Fields
+	}
+	return fields
+}

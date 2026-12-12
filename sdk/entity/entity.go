@@ -2,7 +2,6 @@
 package entity
 
 import (
-	"context"
 	"encoding/json"
 )
 
@@ -26,16 +25,6 @@ type Entity struct {
 	ID     string
 	Name   string
 	Fields map[string]any
-}
-
-// Reader retrieves metadata for a known source-local entity ID.
-type Reader interface {
-	Get(ctx context.Context, kind, id string) (Entity, error)
-}
-
-// Searcher retrieves one page of a named entity dimension.
-type Searcher interface {
-	Search(context.Context, SearchRequest) (Page, error)
 }
 
 // Page retains ranked entities and all source page fields.

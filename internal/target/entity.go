@@ -9,7 +9,7 @@ import (
 
 	"github.com/FlanChanXwO/javdb-cli/internal/display"
 	"github.com/FlanChanXwO/javdb-cli/sdk/entity"
-	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
@@ -35,26 +35,15 @@ type Result struct {
 
 // entityQueries 提供实体命令使用的元数据、解析与作品查询。
 type entityQueries interface {
-	entity.Reader
-	native.EntityResolver
-	native.FilmographyReader
-}
-
-// movieFields 提取影片源字段，区分空数组和 null。
-func movieFields(items []movie.Movie) []map[string]any {
-	if items == nil {
-		return nil
-	}
-	fields := make([]map[string]any, len(items))
-	for i, item := range items {
-		fields[i] = item.Fields
-	}
-	return fields
+	GetEntity(context.Context, string, string) (entity.Entity, error)
+	ResolveEntity(context.Context, string, string, string) (string, error)
+	ListEntityMovies(context.Context, string, string, javdbapi.EntityMoviesQuery) (movie.Page, error)
+	AllEntityMovies(context.Context, string, string, javdbapi.EntityMoviesQuery, int) ([]movie.Movie, error)
 }
 
 // Execute 执行一个实体命令的查询用例。kind 是 actor/series/maker/director/code/list。
 func Execute(ctx context.Context, entities entityQueries, resolveTags func(context.Context, []string, string) ([]string, error), kind, ref string, options Options) (Result, error) {
-	eid, err := entities.Resolve(ctx, kind, ref, options.Zone)
+	eid, err := entities.ResolveEntity(ctx, kind, ref, options.Zone)
 	if err != nil {
 		return Result{}, err
 	}
@@ -65,29 +54,29 @@ func Execute(ctx context.Context, entities entityQueries, resolveTags func(conte
 			return Result{}, err
 		}
 	}
-	opt := native.EntityMoviesQuery{
+	opt := javdbapi.EntityMoviesQuery{
 		Zone: options.Zone, Page: options.Page, Limit: options.Limit,
 		Sort: options.Sort, Order: options.Order, MainFlags: options.Main, TagIDs: tagIDs,
 	}
 	var movies []map[string]any
 	if options.AllPages {
-		items, fetchErr := entities.AllMovies(ctx, kind, eid, opt, 0)
+		items, fetchErr := entities.AllEntityMovies(ctx, kind, eid, opt, 0)
 		if fetchErr != nil {
 			return Result{}, fetchErr
 		}
-		movies = movieFields(items)
+		movies = display.MovieFields(items)
 	} else {
-		res, err := entities.ListMovies(ctx, kind, eid, opt)
+		res, err := entities.ListEntityMovies(ctx, kind, eid, opt)
 		if err != nil {
 			return Result{}, err
 		}
-		movies = movieFields(res.Items)
+		movies = display.MovieFields(res.Items)
 	}
 	if options.HasMagnets {
 		movies = display.FilterMoviesWithMagnets(movies)
 	}
 	var meta map[string]any
-	if m, err := entities.Get(ctx, kind, eid); err == nil {
+	if m, err := entities.GetEntity(ctx, kind, eid); err == nil {
 		meta = m.Fields
 	} else {
 		meta = map[string]any{"id": eid}

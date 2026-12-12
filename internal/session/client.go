@@ -213,5 +213,5 @@ func selectAutoHost(ctx context.Context, o sdkrouting.SelectOptions) (sdkrouting
 	if err != nil {
 		return sdkrouting.Selection{}, err
 	}
-	return c.Routing().Select(ctx, o)
+	return c.SelectHost(ctx, o)
 }

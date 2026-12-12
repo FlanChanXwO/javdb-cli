@@ -3,16 +3,16 @@ package lists
 import (
 	"context"
 	"fmt"
+	"github.com/spf13/cobra"
 	"strings"
 	"sync"
 
-	"github.com/spf13/cobra"
-
+	"github.com/FlanChanXwO/javdb-cli/internal/display"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // NewAdd 构造 lists add 子命令。
@@ -133,17 +133,17 @@ func resolveUserListID(ctx context.Context, c *session.Client, ref string) (stri
 	var matchedByName string
 	seen := make(map[string]struct{})
 	for page := 1; ; page++ {
-		res, err := c.MyLists(ctx, page, 100, native.SortCreationTime)
+		res, err := c.MyLists(ctx, page, 100, javdbapi.SortCreationTime)
 		if err != nil {
 			return "", err
 		}
-		items := res.Named("lists")
+		items := display.ListFields(res.Items)
 		if len(items) == 0 {
 			break
 		}
 		added := 0
 		for _, item := range items {
-			id := display(item["id"])
+			id := formatField(item["id"])
 			if id == "" {
 				continue
 			}
@@ -154,7 +154,7 @@ func resolveUserListID(ctx context.Context, c *session.Client, ref string) (stri
 			if id == want {
 				return id, nil
 			}
-			if strings.EqualFold(display(item["name"]), want) {
+			if strings.EqualFold(formatField(item["name"]), want) {
 				if matchedByName != "" && matchedByName != id {
 					return "", i18n.Errorf("lists.ambiguous_name", want)
 				}

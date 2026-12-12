@@ -11,7 +11,7 @@ import (
 
 	"github.com/FlanChanXwO/javdb-cli/internal/session/authstore"
 	"github.com/FlanChanXwO/javdb-cli/internal/storage/auth"
-	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // TestPagedAuthenticationRecovery 保留已成功的页，只重试被拒绝的页。
@@ -95,7 +95,7 @@ func TestConcurrentAuthenticationRecovery(t *testing.T) {
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Go(func() {
-			if _, err := c.Search(context.Background(), native.SearchQuery{Keyword: "fixture"}); err != nil {
+			if _, err := c.Search(context.Background(), javdbapi.SearchQuery{Keyword: "fixture"}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -137,7 +137,7 @@ func TestAuthenticationRecoveryDoesNotRequireTokenRotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Search(context.Background(), native.SearchQuery{Keyword: "fixture"}); err != nil {
+	if _, err := c.Search(context.Background(), javdbapi.SearchQuery{Keyword: "fixture"}); err != nil {
 		t.Fatal(err)
 	}
 }

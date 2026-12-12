@@ -44,7 +44,7 @@ func TestWithOptionalAuthNoTokenAnonymous(t *testing.T) {
 	calls := 0
 	err := WithOptionalAuth(&Options{Host: settings.HostMirror}, &errb, func(c *Client) error {
 		calls++
-		if tok := c.Auth().Token(); tok != "" {
+		if tok := c.Token(); tok != "" {
 			t.Fatalf("anonymous call should have empty token, got %q", tok)
 		}
 		return nil
@@ -64,7 +64,7 @@ func TestWithOptionalAuthRejectsInvalidTokenWithoutAnonymousRetry(t *testing.T) 
 	err := WithOptionalAuth(&Options{Host: settings.HostMirror}, nil, func(c *Client) error {
 		return c.execute(t.Context(), func() error {
 			calls++
-			if c.Auth().Token() != "saved-token" {
+			if c.Token() != "saved-token" {
 				t.Fatal("token changed to anonymous")
 			}
 			return &sdkapierror.AuthRequired{API: sdkapierror.Error{Action: "JWTVerificationError", Message: "bad"}}
@@ -170,12 +170,12 @@ func TestWithRequiredAuthAutoReloginPersistsToken(t *testing.T) {
 			calls++
 			switch calls {
 			case 1:
-				if tok := c.Auth().Token(); tok != "expired" {
+				if tok := c.Token(); tok != "expired" {
 					t.Fatalf("first call token = %q, want expired", tok)
 				}
 				return &sdkapierror.AuthRequired{API: sdkapierror.Error{Action: "JWTVerificationError", Message: "bad"}}
 			case 2:
-				if tok := c.Auth().Token(); tok != "new-token" {
+				if tok := c.Token(); tok != "new-token" {
 					t.Fatalf("relogin call token = %q, want new-token", tok)
 				}
 				return nil

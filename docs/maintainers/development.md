@@ -42,8 +42,7 @@ pre-commit run --all-files
 
 ```text
 cmd/javdb/                                   # 二进制入口 → cli.Run
-sdk/                                         # SDK 构造入口与领域叶包
-internal/sources/javdb/                      # 共享源客户端、领域适配器与原生响应
+sdk/                                         # 统一 Client、业务方法、结果转换与模型叶包
 internal/cli/                                # 命令树、执行入口和真实命令包
 internal/environment/                        # 标准流与终端状态
 internal/session/                            # SDK 装配、账号和统一认证生命周期
@@ -57,13 +56,13 @@ internal/target/                             # 共享实体查询
 internal/command/                            # 实体命令共享构造
 internal/logging/                            # stderr text/JSON 日志
 internal/i18n/                               # 嵌入的英文/简体中文 JSON 文案
-internal/sources/javdb/appapi/                # 共享 transport 与端点装配
-internal/sources/javdb/appapi/{client,model}/ # 签名传输与 wire model
-internal/sources/javdb/appapi/endpoint/*      # 认证、影片、实体、片单、选线等端点
-internal/sources/javdb/appapi/codec/           # 来源响应解码
+internal/javdb/appapi/                # 共享 transport 与端点装配
+internal/javdb/appapi/{client,model}/ # 签名传输与 wire model
+internal/javdb/appapi/endpoint/*      # 认证、影片、实体、片单、选线等端点
+internal/javdb/appapi/codec/           # 来源响应解码
 internal/media/                              # callback 驱动的媒体校验与发布
-internal/sources/javdb/protocol/httpx/         # TLS 指纹 HTTP transport
-internal/sources/javdb/protocol/signature/    # 请求签名协议
+internal/javdb/protocol/httpx/         # TLS 指纹 HTTP transport
+internal/javdb/protocol/signature/    # 请求签名协议
 internal/config/{paths,settings}/            # 路径与配置 schema（根目录无包）
 internal/storage/auth/                       # 多账号 auth.json（model/store/file/resolve）
 internal/storage/tags/                       # 公开标签目录缓存（file/resolve）
@@ -88,9 +87,9 @@ pixiv-cli 对称而创建空 application、bootstrap、MCP 或下载层。
 
 CLI 命令包只通过 `sdk/` 执行远程 JavDB 操作；`session` 统一配置解析与 SDK client
 创建，`session/authstore` 打开默认认证 store，`display` 提供纯结果投影，显式 `update`
-依赖由 `cli/update` 组装。源实现按领域直接依赖公共 SDK 叶包，App API 的端点组合显式
-共享一个 transport；协议 `httpx/signature` 留在来源目录。远程目录获取使用 `Tags.Fetch`，
-本机持久化和引用解析由 session/storage 负责。旧扁平 SDK、`Client.API()`、内部类型泄漏与
+依赖由 `cli/update` 组装。SDK 业务方法按领域分文件，App API 的端点组合显式
+共享一个 transport；协议 `httpx/signature` 留在来源目录。远程目录获取使用 `FetchTaxonomy`，
+本机持久化和引用解析由 session/storage 负责。旧 SDK 签名、`Client.API()`、内部类型泄漏与
 兼容桥已经移除，迁移方式见双语 SDK 指南。CLI 的输出与持久化格式维持原契约。
 
 ## 本机状态与在线验证

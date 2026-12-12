@@ -73,7 +73,7 @@ func NewList(options *session.Options, streams *environment.Streams) *cobra.Comm
 				}
 				infos := assetsWithEmptyMetadata(assets)
 				if probeSettings.Enabled {
-					infos, err = c.Media().Probe(ctx, assets, sdkmedia.ProbeOptions{
+					infos, err = c.ProbeAssets(ctx, assets, sdkmedia.ProbeOptions{
 						Concurrency: probeSettings.Concurrency,
 					})
 					if err != nil {

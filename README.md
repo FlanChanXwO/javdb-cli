@@ -238,7 +238,7 @@ func main() {
 		panic(err)
 	}
 
-	res, err := c.Movies().Search(context.Background(), movie.SearchRequest{Keyword: "ABC-123", Page: 1})
+	res, err := c.SearchMovies(context.Background(), movie.SearchRequest{Keyword: "ABC-123", Page: 1})
 	if err != nil {
 		panic(err)
 	}

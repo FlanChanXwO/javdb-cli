@@ -6,7 +6,7 @@
 
 `cmd/javdb` 委托 `internal/cli`；命令层负责参数、输入与展示，远程操作只经公共 `sdk/`。App API、签名和 HTTP 协议属于内部实现。配置与认证生命周期由 `internal/session` 管理，认证 store 打开归 `internal/session/authstore`；展示、记录与实体查询沿用 `internal/display`、`internal/record` 和 `internal/target`。
 
-SDK 通过公共叶包定义领域接口与模型，具体源位于 `internal/sources/javdb`。SDK 破坏性变更同步全部真实调用方和迁移指南，CLI 输出与本机数据按现有契约维护。配置优先级为 flags、环境、文件、默认值。CLI 的 `host=auto` 与 SDK 默认 host 各自遵守现有契约。
+SDK 根包的 `*Client` 直接调用 `internal/javdb/appapi`，公共叶包定义请求与模型。SDK 破坏性变更同步全部真实调用方和迁移指南，CLI 输出与本机数据按现有契约维护。配置优先级为 flags、环境、文件、默认值。CLI 的 `host=auto` 与 SDK 默认 host 各自遵守现有契约。
 
 ## 硬规则
 

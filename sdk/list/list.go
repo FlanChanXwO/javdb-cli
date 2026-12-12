@@ -2,7 +2,6 @@
 package list
 
 import (
-	"context"
 	"encoding/json"
 )
 
@@ -14,26 +13,6 @@ type Membership struct {
 	IsDefault  bool   `json:"is_default"`
 	MovieCount int    `json:"movies_count"`
 	HasMovie   bool   `json:"has_movie"`
-}
-
-// MembershipService reads and changes the movie membership of existing lists.
-type MembershipService interface {
-	ListMemberships(ctx context.Context, movieID string) ([]Membership, error)
-	AddMovie(ctx context.Context, listID, movieID string) error
-	RemoveMovie(ctx context.Context, listID, movieID string) error
-}
-
-// Reader retrieves list metadata by source-local ID.
-type Reader interface {
-	Get(ctx context.Context, listID string) (List, error)
-}
-
-// Service groups list lookups, discovery and membership operations.
-type Service interface {
-	Reader
-	MembershipService
-	ListMine(ctx context.Context, page, limit int, sortBy string) (Page, error)
-	ListRelated(ctx context.Context, movieID string, page, limit int) (Page, error)
 }
 
 // List retains source-local identity and the complete list metadata payload.

@@ -23,7 +23,7 @@ func NewActors(options *session.Options, streams *environment.Streams) *cobra.Co
 		if err != nil {
 			return nil, err
 		}
-		actors := res.Named("actors")
+		actors := display.EntityFields(res.Items)
 		return actors, nil
 	}
 	producer := &record.ListProducer{
