@@ -40,19 +40,6 @@ type Settings struct {
 	Models        ModelSettings         `toml:"models"`
 }
 
-// CaptchaSettings 控制首次自动识别之后的重试次数。
-type CaptchaSettings struct {
-	MaxRetries int `toml:"max_retries"`
-}
-
-// ValidateCaptchaRetries 校验文件和命令行写入的重试次数，零表示仅首次尝试。
-func ValidateCaptchaRetries(n int) error {
-	if n < 0 {
-		return fmt.Errorf("captcha.max_retries must be non-negative, got %d", n)
-	}
-	return nil
-}
-
 // ModelSettings 保存用途到完整模型修订的显式绑定。
 type ModelSettings struct {
 	Use map[string]string `toml:"use"`
@@ -64,7 +51,7 @@ func Defaults() Settings {
 	assetProbeConcurrency := DefaultAssetProbeConcurrency
 	return Settings{
 		Host:     HostAuto,
-		Captcha:  CaptchaSettings{MaxRetries: 3},
+		Captcha:  defaultCaptchaSettings(),
 		LogLevel: "info", LogFormat: "text",
 		AutoRelogin: false,
 		Lang:        "en",
@@ -88,7 +75,7 @@ func LoadFile(path string) (Settings, error) {
 	if err := toml.Unmarshal(data, &s); err != nil {
 		return s, err
 	}
-	if err := ValidateCaptchaRetries(s.Captcha.MaxRetries); err != nil {
+	if _, err := s.Captcha.Retry.Policy(); err != nil {
 		return s, err
 	}
 	if s.Host == "" {
@@ -101,9 +88,6 @@ func LoadFile(path string) (Settings, error) {
 // SaveFile writes settings sparsely to path (0600). 保存采用结构化合并：先读
 // 既有配置树，只覆盖已知顶层键，未修改的表、source 数组与未知键保持原样。
 func SaveFile(path string, s Settings) error {
-	if err := ValidateCaptchaRetries(s.Captcha.MaxRetries); err != nil {
-		return err
-	}
 	if _, err := paths.EnsureDir(); err != nil {
 		return err
 	}
@@ -121,8 +105,16 @@ func SaveFile(path string, s Settings) error {
 	} else if err := document.Delete("https_proxy"); err != nil {
 		return err
 	}
-	if err := document.Set("captcha.max_retries", s.Captcha.MaxRetries); err != nil {
-		return err
+	// 稀疏设置未提供重试表时，保留磁盘值或让加载器应用默认配置。
+	if r := s.Captcha.Retry; r != (RetrySettings{}) {
+		for key, value := range map[string]any{
+			"max_retries": r.MaxRetries, "strategy": r.Strategy,
+			"interval": r.Interval, "random_max": r.RandomMax, "max_interval": r.MaxInterval,
+		} {
+			if err := document.Set("captcha.retry."+key, value); err != nil {
+				return err
+			}
+		}
 	}
 	if err := document.Set("auto_relogin", s.AutoRelogin); err != nil {
 		return err

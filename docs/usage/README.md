@@ -40,12 +40,27 @@ javdb auth check
 javdb config get
 ```
 
-Sign-in uses local OCR by default. If recognition fails, the captcha expires, or the server explicitly rejects the answer, the CLI fetches a fresh challenge. The first attempt is separate, so the default allows four attempts in total. For one attempt, run `javdb config set captcha.max_retries 0`. You can also set a nonnegative integer in `~/.javdb-cli/config.toml`:
+Sign-in uses local OCR by default. If recognition fails, the captcha expires, or the server explicitly rejects the answer, the CLI fetches a fresh challenge. The first attempt is separate, so the default allows four attempts in total. For one attempt, run `javdb config set captcha.retry.max_retries 0`. Configure the retry policy in `~/.javdb-cli/config.toml`:
 
 ```toml
-[captcha]
+[captcha.retry]
 max_retries = 3
+strategy = "random"
+interval = "500ms"
+random_max = "1s"
+max_interval = "30s"
 ```
+
+By default each retry waits a random 500ms to 1s. The CLI reports the delay and retry number on stderr. The first request and manual recovery start immediately. Press Ctrl+C to cancel a wait.
+
+| `strategy` | Delay before each retry |
+| --- | --- |
+| `random` | Draw independently and uniformly between `interval` and `random_max`. |
+| `fixed` | Wait for `interval`. Set it to `"0s"` for immediate retries. |
+| `linear` | Start at `interval` and add that amount each time, up to `max_interval`. |
+| `exponential` | Start at `interval` and double each time, up to `max_interval`. |
+
+Use a nonnegative integer for `max_retries`. Durations must be positive except for a zero fixed interval. The active upper bound must be at least `interval`. For a random delay of 2–4 seconds, run `javdb config set captcha.retry.random_max 4s` before `javdb config set captcha.retry.interval 2s`.
 
 On a terminal, the CLI offers manual entry after all automatic attempts fail. Use `--manual-captcha` to start with manual entry. Cancellation, invalid credentials, and rate limiting stop sign-in immediately.
 

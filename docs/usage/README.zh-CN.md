@@ -40,12 +40,27 @@ javdb auth check
 javdb config get
 ```
 
-默认登录使用本地 OCR。识别失败、验证码过期或服务端明确拒绝验证码时，CLI 换题重试。首次尝试单独计算，默认最多尝试 4 次。要只尝试一次，运行 `javdb config set captcha.max_retries 0`。也可在 `~/.javdb-cli/config.toml` 中设置非负整数：
+默认登录使用本地 OCR。识别失败、验证码过期或服务端明确拒绝验证码时，CLI 换题重试。首次尝试单独计算，默认最多尝试 4 次。要只尝试一次，运行 `javdb config set captcha.retry.max_retries 0`。也可在 `~/.javdb-cli/config.toml` 中设置重试策略：
 
 ```toml
-[captcha]
+[captcha.retry]
 max_retries = 3
+strategy = "random"
+interval = "500ms"
+random_max = "1s"
+max_interval = "30s"
 ```
+
+默认每次重试前随机等待 500ms～1s，stderr 显示本次等待时长和重试序号。首次取题和转人工立即进行。按 Ctrl+C 可取消等待。
+
+| `strategy` | 每次重试前的等待时间 |
+| --- | --- |
+| `random` | 在 `interval` 和 `random_max` 之间独立均匀取值 |
+| `fixed` | 固定为 `interval`，设为 `"0s"` 可立即重试 |
+| `linear` | 从 `interval` 开始，每轮增加一个 `interval`，上限为 `max_interval` |
+| `exponential` | 从 `interval` 开始，每轮翻倍，上限为 `max_interval` |
+
+`max_retries` 为非负整数。除固定间隔可为零外，时长须为正，当前策略的上限须至少等于 `interval`。例如要将随机范围改为 2～4 秒，先运行 `javdb config set captcha.retry.random_max 4s`，再运行 `javdb config set captcha.retry.interval 2s`。
 
 交互终端在自动尝试用尽后询问是否改为人工输入；`--manual-captcha` 直接进入人工验证。取消、账号密码错误或限流会立即结束登录。
 

@@ -13,6 +13,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/models"
+	"github.com/FlanChanXwO/javdb-cli/internal/retry"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 	"github.com/FlanChanXwO/javdb-cli/sdk/apierror"
 )
@@ -26,11 +27,11 @@ var _ captchaLoader = captcha.Loader(captcha.Open)
 
 // captchaLogin 在命令层协调模型准备、识别重试与用户主动选择的人工恢复。
 type captchaLogin struct {
-	options    *session.Options
-	streams    *environment.Streams
-	input      *bufio.Reader
-	loader     captchaLoader
-	maxRetries int
+	options *session.Options
+	streams *environment.Streams
+	input   *bufio.Reader
+	loader  captchaLoader
+	policy  retry.Policy
 }
 
 // newCaptchaLogin 注入模型加载器并与凭据提示共享 reader，保留后续输入。
@@ -60,7 +61,10 @@ func (f *captchaLogin) prepare(ctx context.Context) (captcha.Recognizer, bool, e
 		return nil, false, err
 	}
 	defer manager.Close()
-	f.maxRetries = config.Captcha.MaxRetries
+	f.policy, err = config.Captcha.Retry.Policy()
+	if err != nil {
+		return nil, false, err
+	}
 	spec, err := models.Selected(config.Models.Use, models.CaptchaPurpose)
 	if err != nil {
 		return nil, false, err
@@ -158,46 +162,53 @@ func captchaRejected(err error) bool {
 
 // automatic 每轮使用新挑战；最后一个未提交的有效挑战留给人工流程。
 func (f *captchaLogin) automatic(ctx context.Context, r captcha.Recognizer, username, password string) (*session.LoginAttempt, error, bool) {
-	for retries := 0; ; retries++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err, false
-		}
-		a, err := session.BeginLogin(ctx, f.options)
+	var attempt *session.LoginAttempt
+	var recoverable bool
+	operation := func() error {
+		var err error
+		attempt, err = session.BeginLogin(ctx, f.options)
 		if err != nil {
-			return nil, err, false
+			return err
 		}
-		answer, err := r.Recognize(ctx, a.Image())
-		if err == nil {
-			err = ctx.Err()
+		answer, err := r.Recognize(ctx, attempt.Image())
+		if err != nil {
+			recoverable = true
+			return err
 		}
-		if err == nil {
-			_, err = a.Submit(ctx, username, password, answer)
-			if err == nil {
-				return a, nil, false
-			}
-			if canceled(ctx, err) || !captchaRejected(err) {
-				return nil, err, false
-			}
-			a = nil
-		} else {
-			stop := canceled(ctx, err)
-			if stop || retries < f.maxRetries || !a.CanResume() {
-				if cleanup := a.Remove(); cleanup != nil {
-					return nil, errors.Join(err, cleanup), false
-				}
-				a = nil
-			}
-			if stop {
-				return nil, err, false
-			}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		if retries == f.maxRetries {
-			return a, err, true
+		_, err = attempt.Submit(ctx, username, password, answer)
+		if err != nil {
+			// Submit 已负责清理提交失败或过期的挑战。
+			attempt = nil
+			recoverable = captchaRejected(err)
 		}
-		if _, writeErr := fmt.Fprintf(f.streams.Diagnostics(slog.LevelInfo), i18n.T("auth.ocr_retry"), retries+1, f.maxRetries); writeErr != nil {
-			return nil, errors.Join(err, writeErr), false
-		}
+		return err
 	}
+	retryable := func(err error) bool {
+		return recoverable && !canceled(ctx, err)
+	}
+	before := func(n int, delay time.Duration) error {
+		recoverable = false
+		if attempt != nil {
+			err := attempt.Remove()
+			attempt = nil
+			if err != nil {
+				return err
+			}
+		}
+		_, err := fmt.Fprintf(f.streams.Diagnostics(slog.LevelInfo), i18n.T("auth.ocr_retry"), delay, n, f.policy.MaxRetries)
+		return err
+	}
+	err := retry.Do(ctx, f.policy, operation, retryable, before)
+	if err != nil && attempt != nil && (canceled(ctx, err) || !attempt.CanResume()) {
+		if cleanup := attempt.Remove(); cleanup != nil {
+			return nil, errors.Join(err, cleanup), false
+		}
+		attempt = nil
+	}
+	return attempt, err, recoverable && !canceled(ctx, err)
 }
 
 // recoverManual 在用户同意后复用未提交的挑战，保留两阶段错误。
