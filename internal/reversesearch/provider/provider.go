@@ -79,8 +79,8 @@ type Request struct {
 type Options struct {
 	HTTPClient     *http.Client
 	RequestTimeout time.Duration
-	// Retries 是总请求次数（含首次），默认 3。
-	Retries int
+	// MaxAttempts 是含首次在内的总请求次数；小于等于零时使用 3。
+	MaxAttempts int
 	// RetryWait 是首次退避时长；第二次等待为其两倍（30s/60s 语义）。
 	RetryWait time.Duration
 	// Endpoint 覆盖内置 AVScan 端点，仅供确定性测试使用；为空时使用
@@ -134,8 +134,8 @@ func withDefaults(options Options) Options {
 	if options.RequestTimeout <= 0 {
 		options.RequestTimeout = 60 * time.Second
 	}
-	if options.Retries <= 0 {
-		options.Retries = 3
+	if options.MaxAttempts <= 0 {
+		options.MaxAttempts = 3
 	}
 	if options.RetryWait <= 0 {
 		options.RetryWait = 30 * time.Second
@@ -151,14 +151,14 @@ func (p *httpProvider) Search(ctx context.Context, request Request) (*Response, 
 		return nil, err
 	}
 	var last error
-	for attempt := 1; attempt <= p.options.Retries; attempt++ {
+	for attempt := 1; attempt <= p.options.MaxAttempts; attempt++ {
 		response, err := p.postOnce(ctx, body, contentType)
 		if err == nil {
 			return response, nil
 		}
 		last = err
 		var retryable *retryableError
-		if !errors.As(err, &retryable) || attempt == p.options.Retries {
+		if !errors.As(err, &retryable) || attempt == p.options.MaxAttempts {
 			return nil, err
 		}
 		wait := p.options.RetryWait * time.Duration(attempt)

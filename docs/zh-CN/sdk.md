@@ -62,6 +62,18 @@ for _, item := range page.Items {
 搜索、浏览、实体作品、片单页和评论各请求指定的一页。`Movies().Search` 接收关键词和页码。
 使用分区、排序、搜索维度或服务端条数参数时，将 `sdk/javdb` 导入为 `native`，调用
 `client.JavDB().Search(ctx, native.SearchQuery{Keyword: "ABC-123", Zone: native.ZoneCensored, Dimension: native.DimensionMovie, Limit: 5})`。
+`JavDB().Search` 返回 `native.SearchResult`：`Movies` 仅投影 `movies` 维度，`Data` 保留全部
+原生维度与分页字段，以及出错时已取得的数据。`Movies().Search` 继续返回 `movie.Page`。
+
+```go
+result, err := client.JavDB().Search(ctx, native.SearchQuery{
+    Keyword: "演员名", Dimension: "actor",
+})
+// err 非 nil 时也可检查 result.Data["actors"]。
+// result.Movies 仅包含响应中 movies 维度的影片。
+if err != nil { return err }
+```
+
 标签与日期筛选使用 `native.BrowseQuery`，实体作品查询使用 `native.EntityMoviesQuery`。
 `Movies().ListReviews` 用 `movie.ReviewsRequest{Page: 1}` 指定页码，默认每页 20 条。
 需要指定条数时，调用 `JavDB().ListMovieReviews(ctx, movieID, native.ReviewQuery{Page: 1, Limit: 10})`。显式的
@@ -132,8 +144,9 @@ review, err := client.Library().UpdateEntry(ctx, movieID, library.UpdateRequest{
 ## 线路与标签
 
 `client.Routing().Select(ctx, routing.SelectOptions{PreferredHost: cachedHost,
-Proxy: proxy, DeviceUUID: deviceUUID, Language: "en"})` 先验证已有线路，成功时设置
-`PreferredHostSelected`；验证失败后发现并探测候选，返回最快成功 URL。`Timeout` 作用于
+Proxy: proxy, DeviceUUID: deviceUUID, Language: "en"})` 首次验证已有线路成功时，
+`PreferredHostReused` 为 true，立即复用并跳过发现与全量测速。验证失败后发现并探测候选，
+返回最快成功 URL，标记为 false，即使后来胜出的 URL 仍为 preferred host。`Timeout` 作用于
 每次 probe，零值沿用 transport 默认值；测速零重试。以返回的具体 host 创建业务
 client。`New(WithHost("auto"))` 保持离线。
 
@@ -168,7 +181,9 @@ Filename: "frame.jpg"})` 上传不超过 8 MiB 的 JPEG/PNG/WEBP，默认 provid
 `imagesearch.LinkCandidates(ctx, resolver, response, options)` 经窄接口 `MovieResolver`
 关联已有候选。CLI session 通过 `auth.WithRequestRecovery` 注入认证恢复，
 重新登录后只重试被拒绝的 JavDB 请求，provider 上传保持单次。
-`WithImageSearch` 注入缓存及既有 provider 重试配置。缓存键继续按 source 隔离，
+`WithImageSearch(imagesearch.Options{MaxAttempts: 3})` 注入缓存及 provider 配置。
+`MaxAttempts` 包含首次请求；小于等于零时使用三次总尝试。CLI TOML 键仍为
+`reverse_search.retries`，继续表示总请求次数。缓存键继续按 source 隔离，
 `BypassCache` 跳过读写，代理同时作用于 provider 请求。宿主应用负责上传授权与图片 URL
 的出站访问策略。
 

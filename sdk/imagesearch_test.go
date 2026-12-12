@@ -85,7 +85,7 @@ func TestImageSearchExternalSource(t *testing.T) {
 		{"image_name":"SSIS-589_01-04-53.jpg","similarity":95.2}]}]}`)
 	defer server.Close()
 
-	client, err := javdb.New(javdb.WithImageSearch(sdkimagesearch.Options{Retries: 1}))
+	client, err := javdb.New(javdb.WithImageSearch(sdkimagesearch.Options{MaxAttempts: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -111,8 +111,8 @@ func TestImageSearchCacheHitSkipsProvider(t *testing.T) {
 	defer server.Close()
 
 	client, err := javdb.New(javdb.WithImageSearch(sdkimagesearch.Options{
-		Cache:   cache,
-		Retries: 1,
+		Cache:       cache,
+		MaxAttempts: 1,
 	}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -165,7 +165,7 @@ func TestSearchAndLinkLinksCandidatesInOrder(t *testing.T) {
 	)
 	defer javdbServer.Close()
 
-	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithImageSearch(sdkimagesearch.Options{Retries: 1}))
+	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithImageSearch(sdkimagesearch.Options{MaxAttempts: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -210,7 +210,7 @@ func TestSearchAndLinkPartialFailureKeepsOrder(t *testing.T) {
 	)
 	defer javdbServer.Close()
 
-	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithImageSearch(sdkimagesearch.Options{Retries: 1}))
+	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithImageSearch(sdkimagesearch.Options{MaxAttempts: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -247,7 +247,7 @@ func TestSearchAndLinkSkipMovieDetail(t *testing.T) {
 	)
 	defer javdbServer.Close()
 
-	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithImageSearch(sdkimagesearch.Options{Retries: 1}))
+	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithImageSearch(sdkimagesearch.Options{MaxAttempts: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -345,8 +345,8 @@ func TestImageSearchCacheIsolatedBySource(t *testing.T) {
 	defer second.Close()
 
 	client, err := javdb.New(javdb.WithImageSearch(sdkimagesearch.Options{
-		Cache:   cache,
-		Retries: 1,
+		Cache:       cache,
+		MaxAttempts: 1,
 	}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -390,7 +390,7 @@ func TestImageSearchCacheIsolatedBySource(t *testing.T) {
 // TestImageSearchRejectsInvalidImages rejects empty, unknown-format and oversized images
 // using the CLI contract, before cache access or upload.
 func TestImageSearchRejectsInvalidImages(t *testing.T) {
-	client, err := javdb.New(javdb.WithImageSearch(sdkimagesearch.Options{Retries: 1}))
+	client, err := javdb.New(javdb.WithImageSearch(sdkimagesearch.Options{MaxAttempts: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

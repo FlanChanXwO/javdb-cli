@@ -36,7 +36,8 @@ func (d movieClient) ResolveNumberExact(ctx context.Context, n string) (string, 
 
 // Search 查询一页影片，显式选择 movie 维度。
 func (d movieClient) Search(ctx context.Context, r movie.SearchRequest) (movie.Page, error) {
-	return d.client.Search(ctx, native.SearchQuery{Keyword: r.Keyword, Page: r.Page, Dimension: native.DimensionMovie})
+	result, err := d.client.Search(ctx, native.SearchQuery{Keyword: r.Keyword, Page: r.Page, Dimension: native.DimensionMovie})
+	return movie.Page{Items: result.Movies, Data: result.Data}, err
 }
 
 // ListMagnets 读取影片磁力列表并构造磁力 URI。

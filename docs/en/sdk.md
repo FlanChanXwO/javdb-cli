@@ -69,6 +69,19 @@ Search, browse, entity/list pages and `ListReviews` each fetch one page.
 `Movies().Search` accepts keyword and page. For a zone, sort, result dimension
 or server limit, import `sdk/javdb` as `native` and call
 `client.JavDB().Search(ctx, native.SearchQuery{Keyword: "ABC-123", Zone: native.ZoneCensored, Dimension: native.DimensionMovie, Limit: 5})`.
+`JavDB().Search` returns `native.SearchResult`: `Movies` projects only the movies
+dimension, while `Data` retains every native dimension and pagination field, including
+available data returned with errors. `Movies().Search` continues to return `movie.Page`.
+
+```go
+result, err := client.JavDB().Search(ctx, native.SearchQuery{
+    Keyword: "Actor name", Dimension: "actor",
+})
+// Inspect result.Data["actors"] even when err != nil.
+// result.Movies contains only results from a movies dimension, when present.
+if err != nil { return err }
+```
+
 Use `native.BrowseQuery` for tags and date filters and `native.EntityMoviesQuery`
 for entity filmographies. `Movies().ListReviews` uses `movie.ReviewsRequest{Page: 1}`
 with the source's default of 20 reviews. Set an explicit page size with
@@ -153,8 +166,10 @@ mutations explicitly in the embedding application.
 
 `client.Routing().Select(ctx, routing.SelectOptions{PreferredHost: cachedHost,
 Proxy: proxy, DeviceUUID: deviceUUID, Language: "en"})` verifies the preferred host
-first. Successful reuse sets `PreferredHostSelected`; otherwise it discovers and
-probes candidates and returns the fastest successful URL. `Timeout` applies per
+first. When this initial verification succeeds, `PreferredHostReused` is true and
+selection returns immediately, skipping discovery and full probing. Otherwise it
+discovers and probes candidates, returning the fastest successful URL with the flag
+false, even if that URL is the preferred host. `Timeout` applies per
 probe, zero retains the transport default, and probes use zero retries. Construct
 a new client with the returned concrete host. `New(WithHost("auto"))` stays offline.
 
@@ -195,7 +210,9 @@ per-candidate errors. `imagesearch.LinkOptions{SkipMovieDetail: true}` resolves 
 candidates through the narrow `MovieResolver` interface. CLI session attaches
 its authentication policy through `auth.WithRequestRecovery`. After re-login,
 it retries the rejected JavDB request and keeps the provider upload single.
-Inject a cache and the existing provider retry settings with `WithImageSearch`.
+Inject a cache and provider settings with `WithImageSearch(imagesearch.Options{MaxAttempts: 3})`.
+`MaxAttempts` includes the initial request; values <= 0 use three total attempts.
+The CLI TOML key remains `reverse_search.retries`, with the same total-attempt meaning.
 Cache keys retain source isolation; `BypassCache` skips reads and writes. The
 client proxy also applies to provider requests. Authorize uploads and enforce
 application egress policy when accepting image URLs from users.

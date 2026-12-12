@@ -53,8 +53,9 @@ type Cache interface {
 
 // Options configures the existing three-request, 30/60-second backoff and 60-second request timeout defaults.
 type Options struct {
-	Cache          Cache
-	Retries        int
+	Cache Cache
+	// MaxAttempts includes the initial request. Values <= 0 use three total attempts.
+	MaxAttempts    int
 	RetryWait      time.Duration
 	RequestTimeout time.Duration
 }

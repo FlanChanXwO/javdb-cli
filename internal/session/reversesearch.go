@@ -94,7 +94,7 @@ func NewReverseSearchClient(options *Options, explicitSource string) (*ReverseSe
 		javdb.WithLanguage(rt.Lang),
 		javdb.WithImageSearch(sdkimagesearch.Options{
 			Cache:          cacheAdapter,
-			Retries:        resolved.Retries,
+			MaxAttempts:    resolved.Retries,
 			RetryWait:      resolved.RetryWait,
 			RequestTimeout: resolved.RequestTimeout,
 		}),

@@ -45,7 +45,7 @@ func (d imageSearchClient) Search(ctx context.Context, request imagesearch.Reque
 	providerOptions := provider.Options{
 		HTTPClient:     httpClient,
 		RequestTimeout: d.client.imageSearch.RequestTimeout,
-		Retries:        d.client.imageSearch.Retries,
+		MaxAttempts:    d.client.imageSearch.MaxAttempts,
 		RetryWait:      d.client.imageSearch.RetryWait,
 	}
 	var selected provider.Provider

@@ -30,9 +30,17 @@ type MovieReader interface {
 	GetMovie(ctx context.Context, id string) (MovieResponse, error)
 }
 
-// Searcher retrieves a single search page, including all requested dimensions in Data.
+// SearchResult retains all native search dimensions and pagination metadata.
+// Movies projects only the movies dimension; actor, list and other results remain in Data.
+// Available data is retained alongside request or decoding errors.
+type SearchResult struct {
+	Movies []movie.Movie
+	Data   map[string]json.RawMessage
+}
+
+// Searcher retrieves a single native search result, including all requested dimensions in Data.
 type Searcher interface {
-	Search(context.Context, SearchQuery) (movie.Page, error)
+	Search(context.Context, SearchQuery) (SearchResult, error)
 }
 
 // Browser retrieves a single page of JavDB browse results.

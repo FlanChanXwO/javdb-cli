@@ -83,7 +83,9 @@ CLI 在 session/display 的展示边界转换完整字段，保持 JSON、pipeli
 `Response` 表达 provider 上传，`LinkOptions`/`LinkResult` 表达候选关联。
 
 `sdk/javdb` 定义原生接口、请求及响应。搜索分区、筛选、浏览、实体作品过滤及评论条数
-等原生参数由这个包持有。`JavDB().GetMovie` 在同一次真实请求上生成 `Data`、
+等原生参数由这个包持有。原生搜索返回 `native.SearchResult`，`Movies` 仅投影 `movies` 维度，
+`Data` 保留所有维度及分页元数据；通用影片搜索继续返回 `movie.Page`。
+`JavDB().GetMovie` 在同一次真实请求上生成 `Data`、
 `Raw{StatusCode,Header,Body}` 和通用 `Movie` 投影。HTTP、业务、解码和读取错误保留
 响应及错误链；原始体属于私有数据，错误消息与日志避免附带响应体。
 

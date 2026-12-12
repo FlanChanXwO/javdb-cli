@@ -53,6 +53,15 @@ func TestDomainsShareNativeTransport(t *testing.T) {
 			io.WriteString(w, success)
 		case "/api/v2/search":
 			query := r.URL.Query()
+			switch query.Get("type") {
+			case "actor":
+				io.WriteString(w, `{"success":1,"data":{"actors":[{"id":"actor-id","name":"Fixture Actor"}],"total":1}}`)
+				return
+			case "list":
+				w.WriteHeader(http.StatusServiceUnavailable)
+				io.WriteString(w, `{"success":0,"action":"Unavailable","message":"partial result","data":{"lists":[{"id":"list-id"}],"total":1}}`)
+				return
+			}
 			if query.Get("page") == "4" {
 				if query.Get("type") != "movie" || query.Has("limit") {
 					t.Errorf("common movie search query=%v", query)
@@ -156,7 +165,7 @@ func TestDomainsShareNativeTransport(t *testing.T) {
 		})
 	}
 	page, err := c.JavDB().Search(ctx, native.SearchQuery{Keyword: "ABC", Page: 3, Limit: 7})
-	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "source-id" || string(page.Data["total"]) != "99" || len(page.Data["actors"]) == 0 {
+	if err != nil || len(page.Movies) != 1 || page.Movies[0].ID != "source-id" || string(page.Data["total"]) != "99" || len(page.Data["actors"]) == 0 {
 		t.Fatalf("page=%+v err=%v", page, err)
 	}
 	if count("GET /api/v2/search") != 1 {
@@ -169,6 +178,25 @@ func TestDomainsShareNativeTransport(t *testing.T) {
 	}
 	if count("GET /api/v2/search") != 2 {
 		t.Fatal("common movie search aggregated pages")
+	}
+	for _, dimension := range []string{"actor", "list"} {
+		result, err := c.JavDB().Search(ctx, native.SearchQuery{Keyword: "Fixture", Dimension: dimension})
+		if (err != nil) != (dimension == "list") || len(result.Movies) != 0 || string(result.Data["total"]) != "1" {
+			t.Fatalf("dimension=%s result=%+v err=%v", dimension, result, err)
+		}
+		var rows []struct{ ID string }
+		if decodeErr := json.Unmarshal(result.Data[dimension+"s"], &rows); decodeErr != nil || len(rows) != 1 || rows[0].ID != dimension+"-id" {
+			t.Fatalf("dimension=%s data=%s decode=%v", dimension, result.Data, decodeErr)
+		}
+		if dimension == "list" {
+			var upstream *apierror.Error
+			if !errors.As(err, &upstream) || upstream.Action != "Unavailable" {
+				t.Fatalf("native partial error=%v", err)
+			}
+		}
+	}
+	if count("GET /api/v2/search") != 4 {
+		t.Fatal("native dimension searches repeated requests")
 	}
 	memberships, err := c.Lists().ListMemberships(ctx, "source-id")
 	if err != nil || len(memberships) != 1 || !memberships[0].HasMovie {

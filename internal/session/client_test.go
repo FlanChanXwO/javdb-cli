@@ -40,7 +40,7 @@ func fakeAutoHost(t *testing.T, host string, reused bool) (autoHost, func() stri
 		},
 		selectHost: func(ctx context.Context, opts sdkrouting.SelectOptions) (sdkrouting.Selection, error) {
 			captured = opts
-			return sdkrouting.Selection{Host: host, PreferredHostSelected: reused}, nil
+			return sdkrouting.Selection{Host: host, PreferredHostReused: reused}, nil
 		},
 	}
 	return ah, func() string { return saved }, func() *sdkrouting.SelectOptions { return &captured }
@@ -161,7 +161,7 @@ func TestResolveBaseURLAutoCacheHitReusesWithoutSaving(t *testing.T) {
 			if opts.PreferredHost != cached {
 				t.Fatalf("PreferredHost = %q, want %q", opts.PreferredHost, cached)
 			}
-			return sdkrouting.Selection{Host: cached, PreferredHostSelected: true}, nil
+			return sdkrouting.Selection{Host: cached, PreferredHostReused: true}, nil
 		},
 	}
 	baseURL, err := resolveBaseURL(settings.Runtime{Host: settings.HostAuto}, ah)

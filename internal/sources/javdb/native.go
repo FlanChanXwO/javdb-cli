@@ -15,9 +15,9 @@ func (c *Client) GetMovie(ctx context.Context, id string) (native.MovieResponse,
 }
 
 // Search 查询一页 JavDB 搜索结果并保留各原生维度。
-func (c *Client) Search(ctx context.Context, query native.SearchQuery) (movie.Page, error) {
+func (c *Client) Search(ctx context.Context, query native.SearchQuery) (native.SearchResult, error) {
 	data, err := c.api.Search.SearchContext(ctx, query)
-	return projectMoviePage(data), err
+	return native.SearchResult{Movies: projectMovies(data.Movies()), Data: data}, err
 }
 
 // Browse 按 JavDB 标签、日期和排序规则读取一页影片。

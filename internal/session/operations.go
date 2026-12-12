@@ -159,7 +159,8 @@ func (c *Client) Top250(ctx context.Context, zone, year string, startRank, page,
 // Search 执行一页 JavDB 搜索并保留原始响应维度。
 func (c *Client) Search(ctx context.Context, query native.SearchQuery) (display.QueryResult, error) {
 	return call(c, ctx, false, func(ctx context.Context) (display.QueryResult, error) {
-		return moviePageData(c.Client.JavDB().Search(ctx, query))
+		result, err := c.Client.JavDB().Search(ctx, query)
+		return display.QueryResult(result.Data), err
 	})
 }
 

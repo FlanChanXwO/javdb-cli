@@ -184,7 +184,7 @@ func resolveBaseURL(rt settings.Runtime, ah autoHost) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("auto select host: %w", err)
 	}
-	if !result.PreferredHostSelected {
+	if !result.PreferredHostReused {
 		if err := ah.saveCache(path, storageroute.Document{Host: result.Host}); err != nil {
 			return "", fmt.Errorf("save route cache: %w", err)
 		}

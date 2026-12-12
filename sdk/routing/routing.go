@@ -18,12 +18,13 @@ type SelectOptions struct {
 }
 
 // Selection reports the selected API host and the duration of its
-// successful startup request. PreferredHostSelected indicates that the preferred host
-// passed verification and was selected.
+// successful startup request. PreferredHostReused is true only when the initial
+// preferred-host verification succeeds and returns immediately, skipping discovery
+// and full probing. A host winning a later full probe leaves this flag false.
 type Selection struct {
-	Host                  string
-	Latency               time.Duration
-	PreferredHostSelected bool
+	Host                string
+	Latency             time.Duration
+	PreferredHostReused bool
 }
 
 // Selector explicitly selects a verified host without persistence.
