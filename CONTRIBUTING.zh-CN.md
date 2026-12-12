@@ -23,7 +23,7 @@ sh scripts/build.sh
 ./build/javdb --version
 ```
 
-本地构建与验证见[开发指南](docs/zh-CN/development.md)。真实 API 验证、发布门禁和平台详细流程见[维护指南](docs/maintainers/development.md)。
+[开发指南](docs/agent/development.md)包含在线验证、平台构建与发布流程。
 
 ## 架构边界
 
@@ -32,7 +32,7 @@ sh scripts/build.sh
 - `internal/config` 管理本机配置；`internal/storage/auth` 与 `internal/storage/tags` 管理本机状态；`internal/update` 负责显式更新的 Release 检查、来源识别与校验替换。
 - 文件应聚焦于一个职责或少数紧密相关职责。
 
-修改这些边界前，请阅读[架构说明](docs/maintainers/architecture.md)与仓库 [AGENTS.md](AGENTS.md)。
+修改这些边界前，请阅读[架构说明](docs/agent/architecture.md)与仓库 [AGENTS.md](AGENTS.md)。
 
 ## 使用测试驱动开发
 
@@ -61,10 +61,9 @@ sh scripts/build.sh
 
 修改命令、flag、SDK API、配置键、环境变量、输出契约、认证流程、代理行为或已知限制时，在同一 pull request 同步文档。
 
-- 保持 `README.md` 与 `README.zh-CN.md` 的行为语义对应。
-- 保持 `docs/en/` 与 `docs/zh-CN/` 下两个语言版本的行为语义对应；不得用未翻译占位内容冒充对应语言。
-- 按文件职责更新 `docs/en/sdk.md` / `docs/zh-CN/sdk.md`、`docs/maintainers/architecture.md` 或 `docs/maintainers/development.md`。
-- 发布说明由 release-prep PR 直接维护在 `changelog/vX.Y.Z/{en.md,zh-CN.md}`；英文与简体中文条目必须对应，每条都要包含 PR 或 direct commit 来源，并同步更新两个 changelog 索引。具体流程见[开发流程](docs/maintainers/development.md)。
+- 根 README 负责安装和快速开始，`docs/usage/` 保留常用操作。两处均保持中英文一致。
+- SDK 契约与示例维护在 Go 注释和 Example 中。架构与开发流程在 `docs/agent/` 各保留一份中文说明。
+- 发布说明由 release-prep PR 直接维护在 `changelog/vX.Y.Z/{en.md,zh-CN.md}`；英文与简体中文条目必须对应，每条都要包含 PR 或 direct commit 来源，并同步更新两个 changelog 索引。具体流程见[开发流程](docs/agent/development.md)。
 - CLI 命令、flag 或安全语义变化时检查 `skills/javdb-cli/`。
 
 稳定规则只在一个权威文档中定义，其他位置应链接过去，避免复制大段内容。

@@ -1,6 +1,6 @@
 # javdb-cli 编码规范
 
-本目录定义 Go 编码、注释和测试提交规则，适用于 CLI、公共 SDK、App API 和本地状态实现。模块归属见[架构说明](../../maintainers/architecture.md)，提交与 PR 流程见[贡献指南](../../../CONTRIBUTING.zh-CN.md)。
+本目录定义 Go 编码、注释和测试提交规则，适用于 CLI、公共 SDK、App API 和本地状态实现。模块归属见[架构说明](../architecture.md)，提交与 PR 流程见[贡献指南](../../../CONTRIBUTING.zh-CN.md)。
 
 维护者决定统一 CLI、SDK 与维护流程的编码约定，按本项目的架构、日志和文件存储实现执行。本目录保留单份权威规范；相关许可见[许可声明](THIRD-PARTY-LICENSE)。
 

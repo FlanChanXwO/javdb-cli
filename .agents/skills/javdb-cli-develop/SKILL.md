@@ -7,7 +7,7 @@ description: 实现、诊断、重构或设计 javdb-cli 的 Go 代码时读取�
 
 ## 确定改动
 
-先读根 AGENTS.md、[编码规范](../../../docs/agent/standards/README.md)、[架构](../../../docs/maintainers/architecture.md)、实际实现、调用方与当前 diff。确认范围、兼容契约和验收证据；复用当前独立 worktree，保护其他改动，使用明确工作目录。
+先读根 AGENTS.md、[编码规范](../../../docs/agent/standards/README.md)、[架构](../../../docs/agent/architecture.md)、实际实现、调用方与当前 diff。确认范围、兼容契约和验收证据；复用当前独立 worktree，保护其他改动，使用明确工作目录。
 
 优先使用可用的语义定义与引用查询；工具不可用时通过精确搜索、编译与相关检查补足。实现者亲自阅读基础契约与待修改代码。
 

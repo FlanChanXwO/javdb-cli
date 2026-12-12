@@ -91,7 +91,7 @@ session 通过 `auth.WithRequestRecovery` 向签名 transport 注入认证恢复
 
 观看状态、实体与媒体类别归对应 SDK 叶包；JavDB 分区、排序、周期和查询默认条数
 归 `sdk/javdb`。HTTP 超时与聚合分页上限由执行层应用，来源协议标识归 `appapi/model`
-或对应 endpoint；具体取舍遵循[命名与常量](../agent/standards/naming.md)。
+或对应 endpoint；具体取舍遵循[命名与常量](standards/naming.md)。
 
 - `appapi/client`：签名 HTTP、公共参数、认证状态、信封解码和错误映射；普通 API 响应
   在业务解码前保留实际字节，媒体 fetch 保持流式。
@@ -218,25 +218,3 @@ sync-history）；核心实现位于
 保存跨包数据模型，github 封装 REST 边界，audit 生成审计报告，document 负责 changelog
 解析/渲染，history 负责显式历史 Release 同步。版本化 changelog 是唯一发布说明来源，根 command 不再
 有 compat wrapper。CI 变更范围由 `scripts/classify-change-scope.sh` 读取 `.github/ci-change-scope.gitignore` 判定；路径策略保持为数据文件，不建立 Go package。
-
-## 目录约定
-
-目录与 pixiv-cli 采用相同的高层语义：`cmd/` 是入口，`internal/cli/` 是用户
-适配层，顶层 `sdk/` 是公开 SDK（`package javdb`），`internal/<domain>/` 是协议/领域实现，
-`internal/common/` 是纯共享转换，`internal/storage/` 是本机持久化，
-`scripts/internal/releasenotes/` 是 release-note 工具的领域实现，
-`docs/maintainers/` 是开发者权威文档。JavDB 没有 MCP、独立下载器
-服务或 Rust 组件；本地影片资源写入由SDK 媒体方法负责，处理实现位于`internal/media`，
-不能为了目录对称创建空层。
-
-SDK 的输入输出以公共领域类型为准，旧路径和冻结签名桥已移除。CLI 层的本机账号、
-配置、设备标识、线路及标签缓存继续沿用原格式；session 通过明确的领域调用执行认证
-恢复与持久化。SDK 破坏性变更同步实际消费者、行为测试和迁移指南。
-
-## 修改路由
-
-- 改 CLI 命令、flag、输出或配置语义：同步更新两个 locale 的 CLI reference、README 和 `skills/javdb-cli/`。
-- 改公开 SDK：同步更新两个 locale 的 SDK 文档与架构说明。
-- 改 API 端点 或协议行为：补充聚焦测试，并检查根 Client/`sdk` 是否需要暴露相应契约。
-- 改构建、资产、Homebrew 或 Release：同步更新开发指南、workflow 测试和 README 安装说明。
-- 改 CLI/common/App API/update/config/storage/release-note 的目录边界：同步本页和 `development.md`；只有用户可见契约改变时才更新 public docs、README 或 changelog。

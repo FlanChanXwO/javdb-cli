@@ -5,7 +5,7 @@ description: 准备 javdb-cli 双语版本记录、审计来源、执行已授�
 
 # 准备发行与版本记录
 
-读取根 AGENTS.md、[开发指南](../../../docs/maintainers/development.md)和实际发行工作流。确认目标版本、上一 tag、源码提交与已授权操作。
+读取根 AGENTS.md、[开发指南](../../../docs/agent/development.md)和实际发行工作流。确认目标版本、上一 tag、源码提交与已授权操作。
 
 ## 准备与审计
 

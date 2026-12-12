@@ -65,7 +65,7 @@ func (k *Keyring) VerifySignatures(message []byte, signatures *Signatures) error
 
 // DefaultKeyring 返回生产发布签名的受信公钥环。
 //
-// 生产公钥在维护者按 runbook（docs/maintainers/development.md）生成密钥并把
+// 生产公钥在维护者按 runbook（docs/agent/development.md）生成密钥并把
 // seed 放入 GitHub release environment secret 后登记。禁止提交测试之外任何
 // 私钥；轮换时新旧公钥同时登记，过渡期清单由新旧私钥双签。
 func DefaultKeyring() *Keyring {

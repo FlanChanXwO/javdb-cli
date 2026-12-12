@@ -1,8 +1,5 @@
 # 开发指南
 
-本页是维护者的 canonical 开发流程。公开 CLI 和 SDK 文档分别位于
-`docs/en/` 与 `docs/zh-CN/`。
-
 ## 环境与快速验证
 
 - 使用 `go.mod` 声明的 Go `1.27.3`；CI、原生发布和容器二进制构建均从该文件选择工具链。
@@ -37,60 +34,6 @@ pre-commit run --all-files
 
 构建产物是 `build/javdb`（Windows 为 `build/javdb.exe`）。可用
 `./build/javdb --version` 复核 linker metadata。
-
-## 目录地图
-
-```text
-cmd/javdb/                                   # 二进制入口 → cli.Run
-sdk/                                         # 统一 Client、业务方法、结果转换与模型叶包
-internal/cli/                                # 命令树、执行入口和真实命令包
-internal/environment/                        # 标准流与终端状态
-internal/session/                            # SDK 装配、账号和统一认证生命周期
-internal/session/authstore/                  # 默认认证文件打开
-internal/models/                             # 受信静态清单与本机资源安装
-internal/models/onnx/                         # 模型功能内的原生 ONNX Runtime 适配
-internal/captcha/                            # 识别接口、模型装配与验证码适配
-internal/record/                             # 管道输入、JSON/NDJSON、批处理
-internal/display/                            # 文本投影与展示
-internal/target/                             # 共享实体查询
-internal/command/                            # 实体命令共享构造
-internal/logging/                            # stderr text/JSON 日志
-internal/i18n/                               # 嵌入的英文/简体中文 JSON 文案
-internal/javdb/appapi/                # 共享 transport 与端点装配
-internal/javdb/appapi/{client,model}/ # 签名传输与 wire model
-internal/javdb/appapi/endpoint/*      # 认证、影片、实体、片单、选线等端点
-internal/javdb/appapi/codec/           # 来源响应解码
-internal/media/                              # callback 驱动的媒体校验与发布
-internal/javdb/protocol/httpx/         # TLS 指纹 HTTP transport
-internal/javdb/protocol/signature/    # 请求签名协议
-internal/config/{paths,settings}/            # 路径与配置 schema（根目录无包）
-internal/storage/auth/                       # 多账号 auth.json（model/store/file/resolve）
-internal/storage/tags/                       # 公开标签目录缓存（file/resolve）
-internal/buildinfo/                          # linker 注入版本信息
-internal/update/                             # Coordinator 与最小依赖接口（coordinator.go/interfaces.go）
-internal/update/{model,archive}/             # 更新模型与归档校验/安装
-internal/update/manifest/                    # v1 签名发布清单协议、Ed25519 签名与受信公钥环
-internal/update/{release,source,process}/    # Release、来源和进程/平台边界
-scripts/releasenotes/                        # release-note command 入口（仅分派）
-scripts/sign-release/                        # 从环境私钥生成/签名 v1 发布清单与兼容 checksums
-scripts/internal/releasenotes/{model,github,audit,document,history}/# release-note 领域实现
-scripts/                                     # 构建、打包和静态检查
-skills/javdb-cli/                            # 面向产品使用者的 agent skill
-.agents/skills/                              # 仓库 review/docs/commit/release skills
-changelog/                                   # 双语版本化发布说明与人工草稿区
-docs/en/, docs/zh-CN/                        # 公开接口文档
-docs/maintainers/                            # 维护者架构、流程与协作规则
-```
-
-完整边界见 [架构说明](architecture.md)。新目录应按真实职责加入，不为与
-pixiv-cli 对称而创建空 application、bootstrap、MCP 或下载层。
-
-CLI 命令包只通过 `sdk/` 执行远程 JavDB 操作；`session` 统一配置解析与 SDK client
-创建，`session/authstore` 打开默认认证 store，`display` 提供纯结果投影，显式 `update`
-依赖由 `cli/update` 组装。SDK 业务方法按领域分文件，App API 的端点组合显式
-共享一个 transport；协议 `httpx/signature` 留在来源目录。远程目录获取使用 `FetchTaxonomy`，
-本机持久化和引用解析由 session/storage 负责。旧 SDK 签名、`Client.API()`、内部类型泄漏与
-兼容桥已经移除，迁移方式见双语 SDK 指南。CLI 的输出与持久化格式维持原契约。
 
 ## 本机状态与在线验证
 
@@ -321,9 +264,3 @@ v0.6.1 是发布桥：交付签名清单更新器；旧兼容阶段已经结束�
 只读 `github.token`。不得创建额外 tag、修改已发布资产或编造 PR 来源。
 
 改 workflow、目标矩阵、打包或 Formula 时，同步改脚本测试、README 安装说明和本页。
-
-## 工程规范与贡献
-
-[中文维护入口](../agent/README.md)集中路由[编码规范](../agent/standards/README.md)、[测试提交规则](../agent/standards/tests.md)和[贡献流程](../../CONTRIBUTING.zh-CN.md#提交与-pr)。维护说明与技能每项保留一份，用户指南保持双语。
-
-本地单元与回归测试放在 `*_local_test.go`，正常 go test 会执行，但文件由 Git 忽略。主路径集成测试和 SDK Example 按规范提交，历史测试继续保留。钩子安装和提交消息、PR 标题校验命令以贡献指南为准。
