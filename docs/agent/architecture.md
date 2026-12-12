@@ -155,7 +155,7 @@ JWT，任何调用路径都不得将其输出到日志、错误、JSON 或文档
 `captcha.Recognizer` 定义识别与关闭资源的契约，`captcha.Open` 根据受信模型的适配器
 选择具体实现，`captcha.Loader` 将加载函数适配为可注入的加载器。
 `ddddocrRecognizer` 在同一功能包的 `ddddocr.go` 中实现识别接口，负责 GIF
-首帧、调色板最近邻缩放、灰度归一化，以及固定五位 `a-z` 的 CTC 最大路径解码。
+首帧、Lanczos 重采样、灰度归一化，以及固定五位 `a-z` 的 CTC 最大路径解码。
 普通文档 OCR 或其他模型的预处理和解码由各自实现负责，通用安装器保持独立。
 `cli/auth` 在登录结构体中显式持有 `captchaLoader` 接口字段，构造时注入具体加载器；
 前台登录和自动补登均通过该字段加载模型，使用 `captcha.Recognizer` 在同一模型实例上按 `[captcha.retry]` 换题重试，自动阶段结束后释放资源。

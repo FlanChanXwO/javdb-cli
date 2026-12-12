@@ -23,7 +23,7 @@ type RetrySettings struct {
 
 // defaultCaptchaSettings 在 TOML 解码前填入默认值，保留显式的零次重试。
 func defaultCaptchaSettings() CaptchaSettings {
-	return CaptchaSettings{Retry: RetrySettings{MaxRetries: 3, Strategy: retry.Random, Interval: "500ms", RandomMax: "1s", MaxInterval: "30s"}}
+	return CaptchaSettings{Retry: RetrySettings{MaxRetries: 5, Strategy: retry.Random, Interval: "500ms", RandomMax: "1s", MaxInterval: "30s"}}
 }
 
 // Policy 解析时长并只对当前策略检查相关的上下限。

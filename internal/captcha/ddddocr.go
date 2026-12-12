@@ -7,11 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
 	"image/gif"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
+
+	xdraw "golang.org/x/image/draw"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/models"
 	"github.com/FlanChanXwO/javdb-cli/internal/models/onnx"
@@ -92,7 +95,19 @@ func (r *ddddocrRecognizer) Recognize(ctx context.Context, image []byte) (string
 	return decode(scores)
 }
 
-// preprocess 对齐 Pillow 调色板 GIF 的最近邻缩放及转灰度顺序。
+// lanczos3 是 a=3 的 Lanczos 窗函数核，与 Pillow 默认 LANCZOS 重采样一致。
+func lanczos3(t float64) float64 {
+	if t < 1e-9 {
+		return 1
+	}
+	if t >= 3 {
+		return 0
+	}
+	pt := math.Pi * t
+	return 3 * math.Sin(pt) * math.Sin(pt/3) / (pt * pt)
+}
+
+// preprocess 将首帧按比例重采样为灰度图，再归一化为模型输入。
 func preprocess(data []byte) ([]int64, []float32, error) {
 	if len(data) > maxCaptchaBytes {
 		return nil, nil, fmt.Errorf("captcha GIF exceeds %d bytes", maxCaptchaBytes)
@@ -104,23 +119,23 @@ func preprocess(data []byte) ([]int64, []float32, error) {
 	if config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > maxCaptchaPixels {
 		return nil, nil, fmt.Errorf("captcha dimensions %dx%d exceed the source pixel budget", config.Width, config.Height)
 	}
-	image, err := gif.Decode(bytes.NewReader(data))
+	decoded, err := gif.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, nil, fmt.Errorf("decode captcha GIF: %w", err)
 	}
-	bounds := image.Bounds()
+	bounds := decoded.Bounds()
 	width := int(float64(bounds.Dx()) * (float64(inputHeight) / float64(bounds.Dy())))
 	if width <= 0 || int64(width)*inputHeight > maxCaptchaPixels {
 		return nil, nil, fmt.Errorf("resized captcha dimensions %dx%d exceed the pixel budget", width, inputHeight)
 	}
+	// 直接写入灰度目标，避免额外分配彩色中间图。
+	resized := image.NewGray(image.Rect(0, 0, width, inputHeight))
+	kernel := &xdraw.Kernel{Support: 3, At: lanczos3}
+	kernel.Scale(resized, resized.Bounds(), decoded, bounds, xdraw.Src, nil)
 	pixels := make([]float32, width*inputHeight)
 	for y := range inputHeight {
-		sourceY := bounds.Min.Y + int((float64(y)+0.5)*float64(bounds.Dy())/inputHeight)
 		for x := range width {
-			sourceX := bounds.Min.X + int((float64(x)+0.5)*float64(bounds.Dx())/float64(width))
-			red, green, blue, _ := image.At(sourceX, sourceY).RGBA()
-			gray := (19595*(red>>8) + 38470*(green>>8) + 7471*(blue>>8) + 32768) >> 16
-			pixels[y*width+x] = float32(gray) / 255
+			pixels[y*width+x] = float32(resized.GrayAt(x, y).Y) / 255
 		}
 	}
 	return []int64{1, 1, inputHeight, int64(width)}, pixels, nil
