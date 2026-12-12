@@ -14,7 +14,7 @@ javdb auth login --ocr --json
 
 CLI 使用已保存的默认账号与密码；首次登录或替换凭据时附加 `--credentials-file PATH`。文件必须由用户授权，内容包含 `username`（也接受 `account`）及 `password`。直接传路径，由 CLI 读取；密码保持在私有文件中。
 
-生产运行由 Go CLI 直接加载 ONNX Runtime；Linux CLI 启动需要 glibc。验证码按固定五位小写字母识别，识别失败、验证码过期或明确被拒时换题重试。`[captcha.retry]` 下的 `max_retries` 为非负整数，默认 3（首次另计，共 4 次），`javdb config set captcha.retry.max_retries 0` 仅尝试一次。资源缺失时，非 TTY 自动安装，TTY 询问是否安装；`--ocr --json` 拒绝安装后退出并提供人工入口。成功返回 `status: "signed_in"`、`user_id`、`username`，并保存账号。
+生产运行由 Go CLI 直接加载 ONNX Runtime；Linux CLI 启动需要 glibc。验证码按固定五位小写字母识别，识别失败、验证码过期或明确被拒时换题重试。`[captcha.retry]` 下的 `max_retries` 为非负整数，默认 5（首次另计，共 6 次），`javdb config set captcha.retry.max_retries 0` 仅尝试一次。资源缺失时，非 TTY 自动安装，TTY 询问是否安装；`--ocr --json` 拒绝安装后退出并提供人工入口。成功返回 `status: "signed_in"`、`user_id`、`username`，并保存账号。
 
 默认 `strategy = "random"`，每次重试前在 `interval = "500ms"` 与 `random_max = "1s"` 间随机等待。`fixed` 使用固定间隔，允许 `0s`；`linear` 逐次增加一个基础间隔，`exponential` 逐次翻倍，两者上限均为 `max_interval = "30s"`。用 `javdb config get captcha.retry.strategy` 查看策略。等待时长和重试序号写入 stderr，可随时取消等待。
 
