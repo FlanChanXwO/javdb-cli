@@ -80,12 +80,14 @@ To keep your login and cache, add `-v javdb-cli-state:/home/javdb/.javdb-cli` be
 
 ## Go SDK
 
-Install the latest release in your Go module. The package name is `javdb`. The [search example](../../README.md#go-sdk) uses `@main`.
-
-```sh
-go get github.com/FlanChanXwO/javdb-cli/sdk@latest
-```
+The imported package name is `javdb`.
 
 ```go
 import "github.com/FlanChanXwO/javdb-cli/sdk"
+```
+
+Run `go mod tidy` in your module to resolve dependencies. To upgrade to the latest release:
+
+```sh
+go get github.com/FlanChanXwO/javdb-cli/sdk@latest
 ```

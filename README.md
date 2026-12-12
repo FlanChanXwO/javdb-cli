@@ -1,8 +1,16 @@
+<div align="center">
+
 # javdb-cli
 
-[简体中文](README.zh-CN.md) · [Usage](docs/usage/README.md) · [Agent skill](skills/javdb-cli/SKILL.md) · [Changelog](changelog/README.md) · [Contributing](CONTRIBUTING.md)
+**JavDB CLI · Public Go SDK · Agent skill**
 
-[![Release](https://img.shields.io/github/v/release/FlanChanXwO/javdb-cli)](https://github.com/FlanChanXwO/javdb-cli/releases/latest) [![Go](https://img.shields.io/github/go-mod/go-version/FlanChanXwO/javdb-cli)](go.mod) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+<p><a href="https://github.com/FlanChanXwO/javdb-cli/actions/workflows/ci.yml"><img alt="Quality gate" src="https://github.com/FlanChanXwO/javdb-cli/actions/workflows/ci.yml/badge.svg?event=push"></a> <a href="https://github.com/FlanChanXwO/javdb-cli/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/FlanChanXwO/javdb-cli?style=flat-square"></a> <a href="go.mod"><img alt="Go" src="https://img.shields.io/github/go-mod/go-version/FlanChanXwO/javdb-cli?style=flat-square"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/FlanChanXwO/javdb-cli?style=flat-square"></a> <img alt="Views" src="https://hits.sh/github.com/FlanChanXwO/javdb-cli.svg?style=flat-square&amp;label=views"></p>
+
+[Usage](docs/usage/README.md) · [Agent skill](skills/javdb-cli/SKILL.md) · [Go SDK](docs/usage/README.md#go-sdk) · [Changelog](changelog/README.md) · [Contributing](CONTRIBUTING.md)
+
+</div>
 
 An unofficial CLI and Go SDK for [JavDB](https://javdb.com). Search by movie number or image, inspect previews and manage your library. Pipe matches to another command, a script or an AI agent without parsing terminal text.
 
@@ -42,10 +50,10 @@ For a single JSON result, run `javdb detail ABC-123 --json`. For filters, run `j
 
 ## Go SDK
 
-The package name is `javdb`. For the `SearchMovies` API shown here, use `main` in your Go module:
+Import `github.com/FlanChanXwO/javdb-cli/sdk` as package `javdb`. Run `go mod tidy` to resolve dependencies, or upgrade to the latest release:
 
 ```sh
-go get github.com/FlanChanXwO/javdb-cli/sdk@main
+go get github.com/FlanChanXwO/javdb-cli/sdk@latest
 ```
 
 <details>
@@ -79,3 +87,15 @@ func main() {
 ```
 
 </details>
+
+## Contributing
+
+Bug reports, documentation fixes, tests, and focused features are welcome.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request; discuss
+large or compatibility-sensitive changes first.
+
+Thank you to everyone who helps improve javdb-cli.
+
+[![Contributors](https://contrib.rocks/image?repo=FlanChanXwO/javdb-cli)](https://github.com/FlanChanXwO/javdb-cli/graphs/contributors)
+
+[View all contributors](https://github.com/FlanChanXwO/javdb-cli/graphs/contributors)

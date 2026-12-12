@@ -2,6 +2,8 @@
 
 [English](CONTRIBUTING.md)
 
+感谢你帮助改进 `javdb-cli`。我们欢迎聚焦的 bug report、文档修复、测试和边界清晰的功能。
+
 ## 用 AI Agent 开发
 
 在仓库里启动编程助手，告诉它你观察到的现象、希望得到的结果和允许的操作。例如：

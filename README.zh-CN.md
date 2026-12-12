@@ -1,8 +1,16 @@
+<div align="center">
+
 # javdb-cli
 
-[English](README.md) · [使用指南](docs/usage/README.zh-CN.md) · [Agent 技能](skills/javdb-cli/SKILL.md) · [更新日志](changelog/README.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
+**JavDB CLI · Public Go SDK · Agent skill**
 
-[![Release](https://img.shields.io/github/v/release/FlanChanXwO/javdb-cli)](https://github.com/FlanChanXwO/javdb-cli/releases/latest) [![Go](https://img.shields.io/github/go-mod/go-version/FlanChanXwO/javdb-cli)](go.mod) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+<p><a href="https://github.com/FlanChanXwO/javdb-cli/actions/workflows/ci.yml"><img alt="Quality gate" src="https://github.com/FlanChanXwO/javdb-cli/actions/workflows/ci.yml/badge.svg?event=push"></a> <a href="https://github.com/FlanChanXwO/javdb-cli/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/FlanChanXwO/javdb-cli?style=flat-square"></a> <a href="go.mod"><img alt="Go" src="https://img.shields.io/github/go-mod/go-version/FlanChanXwO/javdb-cli?style=flat-square"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/FlanChanXwO/javdb-cli?style=flat-square"></a> <img alt="Views" src="https://hits.sh/github.com/FlanChanXwO/javdb-cli.svg?style=flat-square&amp;label=views"></p>
+
+[使用指南](docs/usage/README.zh-CN.md) · [Agent 技能](skills/javdb-cli/SKILL.md) · [Go SDK](docs/usage/README.zh-CN.md#go-sdk) · [更新日志](changelog/README.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
+
+</div>
 
 [JavDB](https://javdb.com) 的非官方 CLI 和 Go SDK。按番号或图片搜索影片、查看预览、管理个人片库。搜索结果可以直接交给下一条命令、脚本或 AI Agent，无需解析终端文本。
 
@@ -42,10 +50,10 @@ javdb search ABC-123 --ndjson | javdb detail --ndjson | javdb magnets --ndjson
 
 ## Go SDK
 
-导入后的包名为 `javdb`。要使用下方示例中的 `SearchMovies`，请在 Go 模块中安装 `main` 分支的 SDK：
+直接导入 `github.com/FlanChanXwO/javdb-cli/sdk`，使用包名 `javdb`。运行 `go mod tidy` 补齐依赖，或用以下命令更新到最新发行版：
 
 ```sh
-go get github.com/FlanChanXwO/javdb-cli/sdk@main
+go get github.com/FlanChanXwO/javdb-cli/sdk@latest
 ```
 
 <details>
@@ -79,3 +87,14 @@ func main() {
 ```
 
 </details>
+
+## 参与贡献
+
+欢迎提交 bug、文档修复、测试和聚焦功能。发起 pull request 前请阅读
+[CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)；较大或影响兼容性的变更请先讨论。
+
+感谢每一位帮助 javdb-cli 变得更好的贡献者。
+
+[![贡献者](https://contrib.rocks/image?repo=FlanChanXwO/javdb-cli)](https://github.com/FlanChanXwO/javdb-cli/graphs/contributors)
+
+[查看全部贡献者](https://github.com/FlanChanXwO/javdb-cli/graphs/contributors)

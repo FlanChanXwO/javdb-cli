@@ -2,6 +2,8 @@
 
 [简体中文](CONTRIBUTING.zh-CN.md)
 
+Thanks for helping improve `javdb-cli`. Focused bug reports, documentation fixes, tests, and well-scoped features are welcome.
+
 ## Work with a coding agent
 
 Start your agent in the repository. Describe what you saw, the result you want and which actions you authorize. For example:

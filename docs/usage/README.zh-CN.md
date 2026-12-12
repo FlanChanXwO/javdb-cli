@@ -80,12 +80,14 @@ docker run --rm ghcr.io/flanchanxwo/javdb-cli:latest search ABC-123 --limit 5
 
 ## Go SDK
 
-在 Go 模块中安装最新发行版，导入后的包名为 `javdb`。首页的[搜索示例](../../README.zh-CN.md#go-sdk)使用 `@main`。
-
-```sh
-go get github.com/FlanChanXwO/javdb-cli/sdk@latest
-```
+导入 SDK 后使用包名 `javdb`。
 
 ```go
 import "github.com/FlanChanXwO/javdb-cli/sdk"
+```
+
+在模块目录运行 `go mod tidy` 补齐依赖。要升级到最新发行版，运行：
+
+```sh
+go get github.com/FlanChanXwO/javdb-cli/sdk@latest
 ```
