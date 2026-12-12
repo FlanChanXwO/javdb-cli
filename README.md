@@ -6,7 +6,9 @@
 
 An unofficial CLI and Go SDK for [JavDB](https://javdb.com). Search by movie number or image, inspect previews and manage your library. Pipe matches to another command, a script or an AI agent without parsing terminal text.
 
-![A terminal search for Night finds Night Train. After checking the details, the user downloads and opens a preview of a train crossing a river at dusk.](docs/assets/javdb-pipeline.gif)
+![Search for NCYF, inspect NCYF-035 by ID and download its preview.](docs/assets/javdb-pipeline.gif)
+
+The demo uses real CLI output filtered with `jq`. The train sequence is an original animation standing in for the downloaded video.
 
 ## Install
 
