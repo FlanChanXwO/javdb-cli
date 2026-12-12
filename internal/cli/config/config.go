@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -36,6 +37,11 @@ var knownConfigKeys = map[string]configKey{
 	"https_proxy":                    {kind: "string"},
 	"proxy":                          {kind: "string"},
 	"auto_relogin":                   {kind: "bool"},
+	"captcha.retry.max_retries":      {kind: "int"},
+	"captcha.retry.strategy":         {kind: "string"},
+	"captcha.retry.interval":         {kind: "string"},
+	"captcha.retry.random_max":       {kind: "string"},
+	"captcha.retry.max_interval":     {kind: "string"},
 	"models.use.captcha":             {kind: "string"},
 	"lang":                           {kind: "string"},
 	"reverse_search.default_source":  {kind: "string"},
@@ -101,6 +107,11 @@ var displayConfigKeys = []string{
 	"host",
 	"https_proxy",
 	"auto_relogin",
+	"captcha.retry.max_retries",
+	"captcha.retry.strategy",
+	"captcha.retry.interval",
+	"captcha.retry.random_max",
+	"captcha.retry.max_interval",
 	"models.use.captcha",
 	"log_level", "log_format",
 	"lang",
@@ -162,8 +173,11 @@ func New(streams *environment.Streams) *cobra.Command {
 			if args[0] == "assets.probe.concurrency" && value.(int) <= 0 {
 				return fmt.Errorf(i18n.T("assets.invalid_probe_concurrency"), value)
 			}
-			if err := paths.EnsureDefaultConfigFile(); err != nil {
-				return err
+			// 重试配置由 Document 在锁内校验后创建，避免无效组合提前写入文件。
+			if !strings.HasPrefix(args[0], "captcha.retry.") {
+				if err := paths.EnsureDefaultConfigFile(); err != nil {
+					return err
+				}
 			}
 			path, err := paths.ConfigPath()
 			if err != nil {
@@ -377,6 +391,16 @@ func lookupKey(cfg settings.Settings, key string) (string, error) {
 		return cfg.Host, nil
 	case "https_proxy", "proxy":
 		return cfg.HTTPSProxy, nil
+	case "captcha.retry.max_retries":
+		return strconv.Itoa(cfg.Captcha.Retry.MaxRetries), nil
+	case "captcha.retry.strategy":
+		return cfg.Captcha.Retry.Strategy, nil
+	case "captcha.retry.interval":
+		return cfg.Captcha.Retry.Interval, nil
+	case "captcha.retry.random_max":
+		return cfg.Captcha.Retry.RandomMax, nil
+	case "captcha.retry.max_interval":
+		return cfg.Captcha.Retry.MaxInterval, nil
 	case "models.use.captcha":
 		spec, err := models.Selected(cfg.Models.Use, models.CaptchaPurpose)
 		if err != nil {

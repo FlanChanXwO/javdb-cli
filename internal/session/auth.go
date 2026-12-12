@@ -21,7 +21,7 @@ type Options struct {
 	Logger *slog.Logger
 	Proxy  string
 	Host   string
-	// CaptchaLogin 由 CLI 注入，负责资源准备、一次识别以及显式人工恢复。
+	// CaptchaLogin 由 CLI 注入，负责资源准备、识别重试以及显式人工恢复。
 	CaptchaLogin func(context.Context, string, string) (string, error)
 	mu           sync.Mutex
 	state        *authState
