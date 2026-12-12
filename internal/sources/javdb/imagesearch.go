@@ -12,41 +12,41 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
 )
 
-// imageSearchDomain 通过共享源客户端提供图片反搜与番号关联能力。
-type imageSearchDomain struct {
+// imageSearchClient 通过共享源客户端提供图片反搜与番号关联能力。
+type imageSearchClient struct {
 	imagesearch.Service
-	c *Client
+	client *Client
 }
 
 // ImageSearch 返回共享源客户端的 ImageSearch 领域能力。
-func (c *Client) ImageSearch() imagesearch.Service { return imageSearchDomain{c: c} }
+func (c *Client) ImageSearch() imagesearch.Service { return imageSearchClient{client: c} }
 
 // Search 上传原始图片并返回规范化候选。Source 为空时使用内置
 // AVScan provider。provider 顶层失败返回 error；缓存命中时跳过 provider。
-func (d imageSearchDomain) Search(ctx context.Context, request imagesearch.ReverseSearchRequest) (imagesearch.ReverseSearchResponse, error) {
-	if err := validateReverseSearchImage(request.Image); err != nil {
-		return imagesearch.ReverseSearchResponse{}, err
+func (d imageSearchClient) Search(ctx context.Context, request imagesearch.Request) (imagesearch.Response, error) {
+	if err := validateSearchImage(request.Image); err != nil {
+		return imagesearch.Response{}, err
 	}
-	cacheKey := reverseSearchCacheKey(request, request.Image)
-	if d.c.reverseSearch.Cache != nil && !request.BypassCache {
-		cached, hit, err := d.c.reverseSearch.Cache.Get(ctx, cacheKey)
+	cacheKey := imageSearchCacheKey(request, request.Image)
+	if d.client.imageSearch.Cache != nil && !request.BypassCache {
+		cached, hit, err := d.client.imageSearch.Cache.Get(ctx, cacheKey)
 		if err != nil {
-			return imagesearch.ReverseSearchResponse{}, err
+			return imagesearch.Response{}, err
 		}
 		if hit {
 			return cached, nil
 		}
 	}
 
-	httpClient, err := d.c.reverseHTTPClient()
+	httpClient, err := d.client.imageSearchHTTPClient()
 	if err != nil {
-		return imagesearch.ReverseSearchResponse{}, err
+		return imagesearch.Response{}, err
 	}
 	providerOptions := provider.Options{
 		HTTPClient:     httpClient,
-		RequestTimeout: d.c.reverseSearch.RequestTimeout,
-		Retries:        d.c.reverseSearch.Retries,
-		RetryWait:      d.c.reverseSearch.RetryWait,
+		RequestTimeout: d.client.imageSearch.RequestTimeout,
+		Retries:        d.client.imageSearch.Retries,
+		RetryWait:      d.client.imageSearch.RetryWait,
 	}
 	var selected provider.Provider
 	if request.Source.Name == "" || request.Source.Name == provider.BuiltinName {
@@ -58,16 +58,16 @@ func (d imageSearchDomain) Search(ctx context.Context, request imagesearch.Rever
 			Headers: request.Source.Headers,
 		}, providerOptions)
 		if err != nil {
-			return imagesearch.ReverseSearchResponse{}, err
+			return imagesearch.Response{}, err
 		}
 	}
 	response, err := selected.Search(ctx, provider.Request{Image: request.Image, Filename: request.Filename})
 	if err != nil {
-		return imagesearch.ReverseSearchResponse{}, err
+		return imagesearch.Response{}, err
 	}
-	normalized := mapReverseSearchResponse(response)
-	if d.c.reverseSearch.Cache != nil && !request.BypassCache {
-		if err := d.c.reverseSearch.Cache.Put(ctx, cacheKey, normalized); err != nil {
+	normalized := projectImageSearchResponse(response)
+	if d.client.imageSearch.Cache != nil && !request.BypassCache {
+		if err := d.client.imageSearch.Cache.Put(ctx, cacheKey, normalized); err != nil {
 			return normalized, err
 		}
 	}
@@ -75,15 +75,15 @@ func (d imageSearchDomain) Search(ctx context.Context, request imagesearch.Rever
 }
 
 // SearchAndLink 反搜并对全部候选并发执行严格番号解析与（可选）完整详情；
-// 结果按 provider 原始顺序恢复。候选级失败写入 imagesearch.ImageSearchMatch.Error 并继续，
+// 结果按 provider 原始顺序恢复。候选级失败写入 imagesearch.Match.Error 并继续，
 // provider 顶层失败直接返回 error。opts.SkipMovieDetail 为 true 时跳过完整详情
 // 请求，仅保留 movie ID（用于纯 ref/磁力路径）。
-func (d imageSearchDomain) SearchAndLink(ctx context.Context, request imagesearch.ReverseSearchRequest, opts imagesearch.ImageSearchOptions) (imagesearch.ImageSearchResult, error) {
+func (d imageSearchClient) SearchAndLink(ctx context.Context, request imagesearch.Request, opts imagesearch.LinkOptions) (imagesearch.LinkResult, error) {
 	response, err := d.Search(ctx, request)
 	if err != nil {
-		return imagesearch.ImageSearchResult{ReverseSearch: response}, err
+		return imagesearch.LinkResult{Response: response}, err
 	}
-	return imagesearch.LinkCandidates(ctx, d.c.Movies(), response, opts)
+	return imagesearch.LinkCandidates(ctx, d.client.Movies(), response, opts)
 }
 
 // imageCacheKey 保留现有反搜缓存的图像身份规则。
@@ -92,9 +92,9 @@ func imageCacheKey(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// reverseSearchCacheKey 返回缓存键：source 名称 + 原图 SHA-256。
+// imageSearchCacheKey 返回缓存键：source 名称 + 原图 SHA-256。
 // source 隔离是硬性要求：不同 provider 对同一图片不得共享缓存。
-func reverseSearchCacheKey(request imagesearch.ReverseSearchRequest, raw []byte) string {
+func imageSearchCacheKey(request imagesearch.Request, raw []byte) string {
 	sourceName := request.Source.Name
 	if sourceName == "" {
 		sourceName = "builtin"
@@ -102,9 +102,9 @@ func reverseSearchCacheKey(request imagesearch.ReverseSearchRequest, raw []byte)
 	return sourceName + ":" + imageCacheKey(raw)
 }
 
-// validateReverseSearchImage 执行公开契约规定的图片校验：JPEG/PNG/WEBP
+// validateSearchImage 执行公开契约规定的图片校验：JPEG/PNG/WEBP
 // magic 且不超过 8 MiB，与 CLI 共用同一判定逻辑；在进入缓存与上传前执行。
-func validateReverseSearchImage(raw []byte) error {
+func validateSearchImage(raw []byte) error {
 	if len(raw) == 0 {
 		return errors.New("reverse search image bytes are empty")
 	}
@@ -117,12 +117,13 @@ func validateReverseSearchImage(raw []byte) error {
 	return nil
 }
 
-func mapReverseSearchResponse(response *provider.Response) imagesearch.ReverseSearchResponse {
-	normalized := imagesearch.ReverseSearchResponse{Source: response.Source}
+// projectImageSearchResponse 将 provider 响应转换为公开候选模型，保留原顺序。
+func projectImageSearchResponse(response *provider.Response) imagesearch.Response {
+	normalized := imagesearch.Response{Source: response.Source}
 	for _, candidate := range response.Candidates {
-		mapped := imagesearch.ReverseSearchCandidate{VideoCode: candidate.VideoCode, Similarity: candidate.Similarity}
+		mapped := imagesearch.Candidate{Number: candidate.VideoCode, Similarity: candidate.Similarity}
 		for _, frame := range candidate.Frames {
-			mapped.Frames = append(mapped.Frames, imagesearch.ReverseSearchFrame{
+			mapped.Frames = append(mapped.Frames, imagesearch.Frame{
 				ImageName:    frame.ImageName,
 				Similarity:   frame.Similarity,
 				Timestamp:    frame.Timestamp,

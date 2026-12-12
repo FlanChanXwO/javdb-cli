@@ -7,8 +7,8 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
-// queryPage 保留所有维度、页元数据和既有 JSON。
-func queryPage(v movie.Page, err error) (display.QueryResult, error) {
+// moviePageData 保留所有维度、页元数据和既有 JSON。
+func moviePageData(v movie.Page, err error) (display.QueryResult, error) {
 	return display.QueryResult(v.Data), err
 }
 
@@ -66,15 +66,15 @@ func reviewMaps(v []movie.Review, err error) ([]map[string]any, error) {
 	return out, err
 }
 
-// queryEntityPage 保留排行实体及响应元数据。
-func queryEntityPage(v entity.Page, err error) (display.QueryResult, error) {
+// entityPageData 保留排行实体及响应元数据。
+func entityPageData(v entity.Page, err error) (display.QueryResult, error) {
 	return display.QueryResult(v.Data), err
 }
 
 // listFields 保留完整片单详情响应。
 func listFields(v list.List, err error) (map[string]any, error) { return v.Fields, err }
 
-// queryListPage 保留片单一页数据及原有 JSON。
-func queryListPage(v list.Page, err error) (display.QueryResult, error) {
+// listPageData 保留片单一页数据及原有 JSON。
+func listPageData(v list.Page, err error) (display.QueryResult, error) {
 	return display.QueryResult(v.Data), err
 }

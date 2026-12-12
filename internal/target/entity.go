@@ -33,11 +33,11 @@ type Result struct {
 	Movies   []map[string]any
 }
 
-// entities 提供实体命令使用的元数据、解析与作品查询。
-type entities interface {
+// entityQueries 提供实体命令使用的元数据、解析与作品查询。
+type entityQueries interface {
 	entity.Reader
 	native.EntityResolver
-	native.Filmography
+	native.FilmographyReader
 }
 
 // movieFields 提取影片源字段，区分空数组和 null。
@@ -53,7 +53,7 @@ func movieFields(items []movie.Movie) []map[string]any {
 }
 
 // Execute 执行一个实体命令的查询用例。kind 是 actor/series/maker/director/code/list。
-func Execute(ctx context.Context, entities entities, resolveTags func(context.Context, []string, string) ([]string, error), kind, ref string, options Options) (Result, error) {
+func Execute(ctx context.Context, entities entityQueries, resolveTags func(context.Context, []string, string) ([]string, error), kind, ref string, options Options) (Result, error) {
 	eid, err := entities.Resolve(ctx, kind, ref, options.Zone)
 	if err != nil {
 		return Result{}, err
@@ -67,7 +67,7 @@ func Execute(ctx context.Context, entities entities, resolveTags func(context.Co
 	}
 	opt := native.EntityMoviesQuery{
 		Zone: options.Zone, Page: options.Page, Limit: options.Limit,
-		Sort: options.Sort, Order: options.Order, Main: options.Main, Tags: tagIDs,
+		Sort: options.Sort, Order: options.Order, MainFlags: options.Main, TagIDs: tagIDs,
 	}
 	var movies []map[string]any
 	if options.AllPages {

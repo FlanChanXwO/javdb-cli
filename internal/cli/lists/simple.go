@@ -55,14 +55,14 @@ func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Co
 			}
 			envelopes := make([]record.Envelope, 0, len(items))
 			for _, item := range items {
-				if item.ID == "" {
+				if item.ListID == "" {
 					return nil, fmt.Errorf("list has no id")
 				}
 				label := item.Name
 				if label == "" {
-					label = item.ID
+					label = item.ListID
 				}
-				envelopes = append(envelopes, record.New(record.KindList, label, item.ID).WithData(map[string]any{
+				envelopes = append(envelopes, record.New(record.KindList, label, item.ListID).WithData(map[string]any{
 					"movie_id":  mid,
 					"list":      item,
 					"has_movie": item.HasMovie,
@@ -86,7 +86,7 @@ func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Co
 				}
 				for _, item := range items {
 					if _, err := fmt.Fprintf(streams.Out, "%s\t%s\t%t\t%d\t%s\n",
-						item.ID, item.Name, item.HasMovie, item.MoviesCount, item.Privacy); err != nil {
+						item.ListID, item.Name, item.HasMovie, item.MovieCount, item.Privacy); err != nil {
 						return err
 					}
 				}

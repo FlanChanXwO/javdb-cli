@@ -27,10 +27,10 @@ func probePNGFixture(t *testing.T, width, height int) []byte {
 	return out.Bytes()
 }
 
-// TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort covers the SDK probe contract:
+// TestMediaProbePreservesOrderDeduplicatesAndUsesBestEffort covers the SDK probe contract:
 // input order, Type+URL deduplication, successful metadata, HTTP errors, transport timeouts,
 // and unsupported types, with overall best-effort success.
-func TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort(t *testing.T) {
+func TestMediaProbePreservesOrderDeduplicatesAndUsesBestEffort(t *testing.T) {
 	payload := probePNGFixture(t, 31, 17)
 	// slowRelease lets the blocked /slow.png handler exit before closing the server,
 	// avoiding an indefinite httptest.Server.Close wait.
@@ -70,7 +70,7 @@ func TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	assets := []sdkmedia.MovieAsset{
+	assets := []sdkmedia.Asset{
 		{Type: "image", URL: server.URL + "/good.png"},
 		{Type: "image", URL: server.URL + "/bad.png"},
 		{Type: "image", URL: server.URL + "/slow.png"},
@@ -79,12 +79,12 @@ func TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort(t *testing.
 		{Type: "audio", URL: server.URL + "/good.png"},
 	}
 	// Negative concurrency is rejected before sending requests.
-	if _, err := client.Media().Probe(context.Background(), assets, sdkmedia.MovieAssetProbeOptions{Concurrency: -1}); err == nil {
-		t.Fatal("ProbeMovieAssets() accepted negative concurrency")
+	if _, err := client.Media().Probe(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: -1}); err == nil {
+		t.Fatal("Media().Probe() accepted negative concurrency")
 	}
-	infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.MovieAssetProbeOptions{Concurrency: 2})
+	infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: 2})
 	if err != nil {
-		t.Fatalf("ProbeMovieAssets() error = %v", err)
+		t.Fatalf("Media().Probe() error = %v", err)
 	}
 	if len(infos) != len(assets) {
 		t.Fatalf("infos length = %d, want %d", len(infos), len(assets))
@@ -94,13 +94,13 @@ func TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort(t *testing.
 			t.Fatalf("infos[%d].Asset = %+v, want %+v", index, infos[index].Asset, assets[index])
 		}
 	}
-	wantImage := sdkmedia.MovieAssetMetadata{Width: 31, Height: 17}
+	wantImage := sdkmedia.Metadata{Width: 31, Height: 17}
 	if infos[0].Metadata != wantImage || infos[3].Metadata != wantImage {
 		t.Fatalf("deduplicated image metadata = %+v / %+v, want %+v", infos[0].Metadata, infos[3].Metadata, wantImage)
 	}
 	// HTTP failures, transport timeouts and unsupported types leave only metadata absent.
 	for _, index := range []int{1, 2, 4, 5} {
-		if infos[index].Metadata != (sdkmedia.MovieAssetMetadata{}) {
+		if infos[index].Metadata != (sdkmedia.Metadata{}) {
 			t.Fatalf("infos[%d].Metadata = %+v, want zero value", index, infos[index].Metadata)
 		}
 	}
@@ -117,9 +117,9 @@ func TestProbeMovieAssetsPreservesOrderDeduplicatesAndUsesBestEffort(t *testing.
 	}
 }
 
-// TestProbeMovieAssetsUsesBoundedWorkerPool checks that concurrency bounds in-flight requests
+// TestMediaProbeUsesBoundedWorkerPool checks that concurrency bounds in-flight requests
 // and that each unique asset produces exactly one request.
-func TestProbeMovieAssetsUsesBoundedWorkerPool(t *testing.T) {
+func TestMediaProbeUsesBoundedWorkerPool(t *testing.T) {
 	const (
 		assetCount  = 16
 		concurrency = 3
@@ -146,17 +146,17 @@ func TestProbeMovieAssetsUsesBoundedWorkerPool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assets := make([]sdkmedia.MovieAsset, assetCount)
+	assets := make([]sdkmedia.Asset, assetCount)
 	for index := range assets {
-		assets[index] = sdkmedia.MovieAsset{Type: "image", URL: server.URL + "/image/" + strconv.Itoa(index)}
+		assets[index] = sdkmedia.Asset{Type: "image", URL: server.URL + "/image/" + strconv.Itoa(index)}
 	}
 	type probeResult struct {
-		infos []sdkmedia.MovieAssetInfo
+		infos []sdkmedia.AssetWithMetadata
 		err   error
 	}
 	result := make(chan probeResult, 1)
 	go func() {
-		infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.MovieAssetProbeOptions{Concurrency: concurrency})
+		infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: concurrency})
 		result <- probeResult{infos: infos, err: err}
 	}()
 	for range concurrency {
@@ -165,7 +165,7 @@ func TestProbeMovieAssetsUsesBoundedWorkerPool(t *testing.T) {
 	close(release)
 	got := <-result
 	if got.err != nil {
-		t.Fatalf("ProbeMovieAssets() error = %v", got.err)
+		t.Fatalf("Media().Probe() error = %v", got.err)
 	}
 	if len(got.infos) != assetCount {
 		t.Fatalf("infos length = %d, want %d", len(got.infos), assetCount)
@@ -178,7 +178,7 @@ func TestProbeMovieAssetsUsesBoundedWorkerPool(t *testing.T) {
 	}
 }
 
-func TestProbeMovieAssetsReturnsContextCancellation(t *testing.T) {
+func TestMediaProbeReturnsContextCancellation(t *testing.T) {
 	started := make(chan struct{}, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		started <- struct{}{}
@@ -192,13 +192,13 @@ func TestProbeMovieAssetsReturnsContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan error, 1)
 	go func() {
-		_, err := client.Media().Probe(ctx, []sdkmedia.MovieAsset{{Type: "image", URL: server.URL + "/blocked.png"}}, sdkmedia.MovieAssetProbeOptions{})
+		_, err := client.Media().Probe(ctx, []sdkmedia.Asset{{Type: "image", URL: server.URL + "/blocked.png"}}, sdkmedia.ProbeOptions{})
 		result <- err
 	}()
 	<-started
 	cancel()
 	if err := <-result; !errors.Is(err, context.Canceled) {
-		t.Fatalf("ProbeMovieAssets() error = %v, want context.Canceled", err)
+		t.Fatalf("Media().Probe() error = %v, want context.Canceled", err)
 	}
 }
 

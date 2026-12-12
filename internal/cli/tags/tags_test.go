@@ -2,7 +2,7 @@ package tags
 
 import (
 	"bytes"
-	contracttag "github.com/FlanChanXwO/javdb-cli/sdk/tag"
+	"github.com/FlanChanXwO/javdb-cli/sdk/tag"
 	"strings"
 	"testing"
 
@@ -36,9 +36,9 @@ func TestNewTextAndHumanOutputModes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := storagetags.Save(path, &contracttag.Doc{
+	if err := storagetags.Save(path, &tag.Taxonomy{
 		Zone:       "censored",
-		Categories: []contracttag.Category{{ID: "cat-1", NameEN: "General", Tags: []contracttag.Tag{{ID: "tag-1", NameEN: "Tag One", NameZH: "标签一"}}}},
+		Categories: []tag.Category{{ID: "cat-1", NameEN: "General", Tags: []tag.Tag{{ID: "tag-1", NameEN: "Tag One", NameZH: "标签一"}}}},
 	}); err != nil {
 		t.Fatal(err)
 	}

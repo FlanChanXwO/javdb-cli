@@ -78,7 +78,9 @@ CLI 在 session/display 的展示边界转换完整字段，保持 JSON、pipeli
 `Movies.Get`、搜索与评论单页操作各执行对应请求；显式 `All` 方法沿用现有分页聚合。
 `Lists.AddMovie/RemoveMovie` 各提交一次；`Library.UpdateEntry` 合并提交状态、评分和评论。
 `Auth` 只承载远程登录能力与共享 token/device 状态，模型、挑战文件、持久化和恢复归 session。
-`Tags.Fetch` 返回 `tag.Doc`，session/storage 管理磁盘目录和标签引用解析。
+`Tags.Fetch` 返回 `tag.Taxonomy`，session/storage 管理磁盘目录和标签引用解析。
+媒体使用 `media.Asset`、`Metadata` 和 `AssetWithMetadata`；图片搜索的 `imagesearch.Request`/
+`Response` 表达 provider 上传，`LinkOptions`/`LinkResult` 表达候选关联。
 
 `sdk/javdb` 定义原生接口、请求及响应。搜索分区、筛选、浏览、实体作品过滤及评论条数
 等原生参数由这个包持有。`JavDB().GetMovie` 在同一次真实请求上生成 `Data`、
@@ -88,9 +90,12 @@ CLI 在 session/display 的展示边界转换完整字段，保持 JSON、pipeli
 ### `internal/sources/javdb`
 
 源 Client 显式组合一个签名 transport 与各端点，并内嵌 `sdk/javdb.Client`。
-十个领域适配器在结构体内嵌对应公共接口，声明与方法按领域文件组织；接口全部方法由
+九个能力 client（如 `movieClient`、`entityClient`）与独立的 `hostSelector` 在结构体中
+内嵌对应公共接口，声明与方法按领域文件组织；接口全部方法由
 具体 receiver 显式实现，内嵌字段仅标明实现关系，运行时调用由显式方法完成。
-适配器共享 token、设备、host、代理和请求策略。源实现依赖 `sdk/*` 叶包，根 SDK 只负责构造。
+能力 client 共享 token、设备、host、代理和请求策略；`hostSelector` 执行独立的启动探测。
+`entityClient` 实现 `native.EntityService`，包含源专属解析及 `FilmographyReader` 作品查询。
+源实现依赖 `sdk/*` 叶包，根 SDK 只负责构造。
 观看状态、实体与媒体类别归对应 SDK 叶包；JavDB 分区、排序、周期和查询默认条数
 归 `sdk/javdb`。HTTP 超时与聚合分页上限由执行层应用，来源协议标识归 `appapi/model`
 或对应 endpoint；具体取舍遵循[命名与常量](../agent/standards/naming.md)。
@@ -133,7 +138,7 @@ App API 前缀数字解析、各领域 truthy 规则、CLI 文案、密码输入
 ### `internal/storage/auth`、`internal/storage/tags` 与 `internal/storage/route`
 
 分别保存多账号认证状态、公开标签目录缓存与自动选线路由缓存。`auth` 按 model/store/
-file/resolve 拆分，负责 JSON、临时文件替换、权限和默认账户；`tags` 使用 `tag.Doc`，
+file/resolve 拆分，负责 JSON、临时文件替换、权限和默认账户；`tags` 使用 `tag.Taxonomy`，
 负责 taxonomy 格式、缓存路径、权限和自由格式 tag 解析；`storage/route` 负责
 `route.json` 的严格 JSON load、URL 校验与同目录临时文件 + Sync + 原子替换写入（`0600`），
 只保存已验证的 host URL，不保存 proxy/token/时间戳/测速历史。认证数据包含密码和
@@ -187,7 +192,7 @@ adapter，统一 multipart `file` 响应协议、三次总请求与 30/60s 退�
 `cache`（本机文件缓存，source + 原图 SHA-256 key、30 天 TTL、原子 0600、
 损坏显错）、以及 SDK 层的严格番号联动（`Movies().ResolveNumberExact`）。CLI 负责
 解析 `config.toml` 的 `[reverse_search]`（含 `${ENV:NAME}` header 展开与
-脱敏）并以 `imagesearch.ReverseSearchCache` 接口注入本机缓存；SDK 不读取
+脱敏）并以 `imagesearch.Cache` 接口注入本机缓存；SDK 不读取
 `~/.javdb-cli`。
 
 ### `internal/record`

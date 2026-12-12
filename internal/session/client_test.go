@@ -26,10 +26,10 @@ func isolateHome(t *testing.T) string {
 }
 
 // fakeAutoHost 构造注入 fake cache/selector 的 autoHost，并记录调用。
-func fakeAutoHost(t *testing.T, host string, reused bool) (autoHost, func() string, func() *sdkrouting.AutoHostOptions) {
+func fakeAutoHost(t *testing.T, host string, reused bool) (autoHost, func() string, func() *sdkrouting.SelectOptions) {
 	t.Helper()
 	var saved string
-	var captured sdkrouting.AutoHostOptions
+	var captured sdkrouting.SelectOptions
 	ah := autoHost{
 		loadCache: func(path string) (storageroute.Document, bool, error) {
 			return storageroute.Document{}, false, nil
@@ -38,12 +38,12 @@ func fakeAutoHost(t *testing.T, host string, reused bool) (autoHost, func() stri
 			saved = doc.Host
 			return nil
 		},
-		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
+		selectHost: func(ctx context.Context, opts sdkrouting.SelectOptions) (sdkrouting.Selection, error) {
 			captured = opts
-			return sdkrouting.AutoHostResult{Host: host, ReusedPreferred: reused}, nil
+			return sdkrouting.Selection{Host: host, PreferredHostSelected: reused}, nil
 		},
 	}
-	return ah, func() string { return saved }, func() *sdkrouting.AutoHostOptions { return &captured }
+	return ah, func() string { return saved }, func() *sdkrouting.SelectOptions { return &captured }
 }
 
 func TestNewBuildsFixedHostClientWithoutNetwork(t *testing.T) {
@@ -128,9 +128,9 @@ func TestResolveBaseURLFixedBypassesCacheAndSelector(t *testing.T) {
 			called = true
 			return nil
 		},
-		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
+		selectHost: func(ctx context.Context, opts sdkrouting.SelectOptions) (sdkrouting.Selection, error) {
 			called = true
-			return sdkrouting.AutoHostResult{}, nil
+			return sdkrouting.Selection{}, nil
 		},
 	}
 	rt := settings.Runtime{Host: settings.HostMirror, BaseURL: "https://jdforrepam.com"}
@@ -157,11 +157,11 @@ func TestResolveBaseURLAutoCacheHitReusesWithoutSaving(t *testing.T) {
 			saveCalled = true
 			return nil
 		},
-		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
+		selectHost: func(ctx context.Context, opts sdkrouting.SelectOptions) (sdkrouting.Selection, error) {
 			if opts.PreferredHost != cached {
 				t.Fatalf("PreferredHost = %q, want %q", opts.PreferredHost, cached)
 			}
-			return sdkrouting.AutoHostResult{Host: cached, ReusedPreferred: true}, nil
+			return sdkrouting.Selection{Host: cached, PreferredHostSelected: true}, nil
 		},
 	}
 	baseURL, err := resolveBaseURL(settings.Runtime{Host: settings.HostAuto}, ah)
@@ -203,8 +203,8 @@ func TestResolveBaseURLPassesProxyDeviceLang(t *testing.T) {
 		t.Fatalf("resolveBaseURL error = %v", err)
 	}
 	opts := captured()
-	if opts.Proxy != rt.Proxy || opts.DeviceUUID != rt.DeviceUUID || opts.Lang != rt.Lang {
-		t.Fatalf("AutoHostOptions = %+v, want proxy/device/lang passthrough", opts)
+	if opts.Proxy != rt.Proxy || opts.DeviceUUID != rt.DeviceUUID || opts.Language != rt.Lang {
+		t.Fatalf("SelectOptions = %+v, want proxy/device/lang passthrough", opts)
 	}
 	if opts.PreferredHost != "" {
 		t.Fatalf("PreferredHost = %q, want empty on cache miss", opts.PreferredHost)
@@ -217,8 +217,8 @@ func TestResolveBaseURLAutoCacheFailureErrors(t *testing.T) {
 			return storageroute.Document{}, false, errors.New("corrupt cache")
 		},
 		saveCache: func(path string, doc storageroute.Document) error { return nil },
-		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
-			return sdkrouting.AutoHostResult{}, nil
+		selectHost: func(ctx context.Context, opts sdkrouting.SelectOptions) (sdkrouting.Selection, error) {
+			return sdkrouting.Selection{}, nil
 		},
 	}
 	_, err := resolveBaseURL(settings.Runtime{Host: settings.HostAuto}, ah)
@@ -233,8 +233,8 @@ func TestResolveBaseURLAutoSelectorFailureErrors(t *testing.T) {
 			return storageroute.Document{}, false, nil
 		},
 		saveCache: func(path string, doc storageroute.Document) error { return nil },
-		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
-			return sdkrouting.AutoHostResult{}, errors.New("all hosts offline")
+		selectHost: func(ctx context.Context, opts sdkrouting.SelectOptions) (sdkrouting.Selection, error) {
+			return sdkrouting.Selection{}, errors.New("all hosts offline")
 		},
 	}
 	_, err := resolveBaseURL(settings.Runtime{Host: settings.HostAuto}, ah)
@@ -251,8 +251,8 @@ func TestResolveBaseURLAutoSaveFailureErrors(t *testing.T) {
 		saveCache: func(path string, doc storageroute.Document) error {
 			return errors.New("disk full")
 		},
-		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
-			return sdkrouting.AutoHostResult{Host: "https://selected.example"}, nil
+		selectHost: func(ctx context.Context, opts sdkrouting.SelectOptions) (sdkrouting.Selection, error) {
+			return sdkrouting.Selection{Host: "https://selected.example"}, nil
 		},
 	}
 	_, err := resolveBaseURL(settings.Runtime{Host: settings.HostAuto}, ah)
@@ -311,8 +311,8 @@ func TestResolveClientCreatesConfigBeforeSelection(t *testing.T) {
 			return storageroute.Document{}, false, nil
 		},
 		saveCache: func(path string, doc storageroute.Document) error { return nil },
-		selectHost: func(ctx context.Context, opts sdkrouting.AutoHostOptions) (sdkrouting.AutoHostResult, error) {
-			return sdkrouting.AutoHostResult{}, errors.New("selection failed")
+		selectHost: func(ctx context.Context, opts sdkrouting.SelectOptions) (sdkrouting.Selection, error) {
+			return sdkrouting.Selection{}, errors.New("selection failed")
 		},
 	}
 	// 默认 auto host；selectHost 注入失败以模拟断网选线失败。

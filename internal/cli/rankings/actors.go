@@ -54,7 +54,7 @@ func NewActors(options *session.Options, streams *environment.Streams) *cobra.Co
 			return producer.Execute(streams, asNDJSON, asJSON)
 		},
 	}
-	cmd.Flags().StringVar(&period, "period", native.PeriodDay, "day|week|month")
+	cmd.Flags().StringVar(&period, "period", native.RankingPeriodDaily, "day|week|month")
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd

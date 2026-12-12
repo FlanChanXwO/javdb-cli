@@ -48,8 +48,8 @@ func projectEntities(items []map[string]any) []entity.Entity {
 	return out
 }
 
-// projectPage 以同一响应建立具名影片和无损 data 投影。
-func projectPage(data model.SearchResult) movie.Page {
+// projectMoviePage 以同一响应建立具名影片和无损 data 投影。
+func projectMoviePage(data model.PagePayload) movie.Page {
 	return movie.Page{Items: projectMovies(data.Movies()), Data: data}
 }
 
@@ -63,7 +63,7 @@ func projectList(fields map[string]any) list.List {
 }
 
 // projectListPage 保留一页列表及响应元数据。
-func projectListPage(data model.SearchResult) list.Page {
+func projectListPage(data model.PagePayload) list.Page {
 	items := data.Named("lists")
 	var out []list.List
 	if items != nil {

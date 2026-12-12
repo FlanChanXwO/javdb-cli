@@ -4,17 +4,19 @@
 
 领域概念的名字以[架构说明](../../maintainers/architecture.md)为准，让读代码的人能对上文档中的概念；代码、注释和文档都采用相同叫法。
 
-- 新概念先确定名字并补进架构说明的相关章节，再进入代码。同一个概念在全项目只用一个名字，不混用同义词。
+- 业务概念沿用架构说明中的叫法；职责或边界改变时同步相关章节。同一概念使用一致名称。
 - 文件、标识符和测试名按行为或职责命名，不使用任务、工作包或决策编号。
-- 不用含糊的通用词做名字或后缀：`Kind`、`Type`（作为万能区分字段时）、`Info`、`Data`、`Item`、`Object`、`Manager`、`Helper`、`Util`、`Common`、`Misc`、`Impl`。改用说明具体角色的词，例如 `Phase`、`Mode`、`Source`、`Status`、`Registry`、`Store`。
+- 名称结合包、receiver 和返回类型表达实际职责：`movie.Reader.Get` 已有充分上下文；`routing.Selector` 表达选线，`native.EntityService` 表达源专属实体能力集合。具体实现按行为命名，如 `movieClient`、`hostSelector`，避免 `Domain`、`Impl` 等泛化后缀及多余的设计模式标签。
+- 叶包中的模型省略重复领域前缀，如 `media.Asset`、`imagesearch.Request`；不同操作的配置与结果保留区别，如 `imagesearch.LinkOptions`、`LinkResult`。分页读取、聚合全部页和无分页读取分别明确表达，例如 `ListMovies`、`AllMovies`、`ListRecent`。
+- 字段与常量表达业务含义、身份和单位，如 `Dimension`、`TagIDs`、`ListID`、`DurationSeconds`、`SortPopularity`。避免用 `Info`、`Manager`、`Helper`、`Util` 等词掩盖职责。已有明确上下文的 JSON `Object`、页集合 `Items`、源对象 `Fields` 和信封 `Data` 保留其准确含义。
 - 不用缩写，`Deps`、`Cfg`、`Mgr`、`Svc`、`Msg`、`Req`、`Resp`、`Tmp`、`Val` 都写完整单词。Go 惯例的短名不受此限：只在几行内使用的局部变量（如 `ctx`、`err`、`ok`、`i`、`n`、`msg`、`req`、`env`），以及一两个字母的方法接收者。字段、导出符号和作用域较大的变量仍写完整单词。`ID`、`URL`、`HTTP` 等首字母缩写词保持全大写。
 - 包名用简短的小写名词，不用 `util`、`common`、`base`、`types` 这类包名。
 
 ## 接口实现声明
 
-来源领域适配器在结构体中内嵌所实现的公共接口，类型与方法放在对应领域文件；来源 Client 同样内嵌实际实现的原生接口。接口的全部方法继续由具体 receiver 显式实现，内嵌字段仅标明实现关系。新增接口方法时同步具体实现，并用本地类型检查核对显式方法覆盖。
+来源具体实现在结构体中内嵌所实现的公共接口，类型与方法放在对应领域文件；来源 Client 同样内嵌实际实现的原生接口。接口的全部方法继续由具体 receiver 显式实现，内嵌字段仅标明实现关系。新增接口方法时同步具体实现，并用本地类型检查核对显式方法覆盖。
 
-例如，影片适配器内嵌 `movie.Service`，并显式声明 `Get`、`Search`、番号解析、磁力和评论方法。实现关系采用结构体内嵌声明，移除 `var _ Interface = Type{}` 断言；只声明真实领域契约，标准库中偶然满足的接口保持原样。
+例如，`movieClient` 内嵌 `movie.Service`，并显式声明 `Get`、`Search`、番号解析、磁力和评论方法。实现关系采用结构体内嵌声明，移除 `var _ Interface = Type{}` 断言；只声明真实领域契约，标准库中偶然满足的接口保持原样。
 
 ## 常量按语义归属
 

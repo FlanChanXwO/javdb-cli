@@ -72,7 +72,7 @@ func TestParseAssetSelectorRejectsHugeRange(t *testing.T) {
 
 // 结合资产数校验:selectAssets 必须先校验 range 上界。
 func TestSelectAssetsRejectsRangeBeyondAssets(t *testing.T) {
-	assets := []sdkmedia.MovieAsset{
+	assets := []sdkmedia.Asset{
 		{Type: "image", URL: "a"},
 		{Type: "image", URL: "b"},
 	}

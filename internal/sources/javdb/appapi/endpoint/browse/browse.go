@@ -11,7 +11,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
 	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
-	contracttag "github.com/FlanChanXwO/javdb-cli/sdk/tag"
+	"github.com/FlanChanXwO/javdb-cli/sdk/tag"
 )
 
 // BrowseEndpoint 提供 tag 分类浏览、taxonomy 与 tag 解析 capability。
@@ -38,7 +38,7 @@ func TagsRawContext(e *BrowseEndpoint, ctx context.Context, zone, lang string) (
 }
 
 // FetchTaxonomyContext 获取双语目录，磁盘缓存由调用方管理。
-func FetchTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string) (*contracttag.Doc, error) {
+func FetchTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string) (*tag.Taxonomy, error) {
 	z, ok := model.Zones[zone]
 	if !ok {
 		return nil, fmt.Errorf("invalid zone %s", zone)
@@ -60,20 +60,20 @@ func FetchTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string) (
 			}
 		}
 	}
-	doc := &contracttag.Doc{Zone: zone, Type: z}
+	doc := &tag.Taxonomy{Zone: zone, ZoneCode: z}
 	for _, cat := range enCats {
 		cid := scalar.String(cat["category_id"])
-		var tagsOut []contracttag.Tag
+		var tagsOut []tag.Tag
 		for _, t := range jsonx.ObjectSlice(cat["tags"]) {
 			tid := scalar.String(t["id"])
 			if tid == "" {
 				continue
 			}
-			tagsOut = append(tagsOut, contracttag.Tag{
+			tagsOut = append(tagsOut, tag.Tag{
 				ID: tid, NameEN: scalar.String(t["name"]), NameZH: zhByID[tid],
 			})
 		}
-		doc.Categories = append(doc.Categories, contracttag.Category{
+		doc.Categories = append(doc.Categories, tag.Category{
 			ID: cid, NameEN: scalar.String(cat["category"]), NameZH: zhCatNames[cid], Tags: tagsOut,
 		})
 	}
@@ -81,7 +81,7 @@ func FetchTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string) (
 }
 
 // BrowseContext 携带取消信号按标签筛选掩码浏览影片列表。
-func BrowseContext(e *BrowseEndpoint, ctx context.Context, opt native.BrowseQuery) (model.SearchResult, error) {
+func BrowseContext(e *BrowseEndpoint, ctx context.Context, opt native.BrowseQuery) (model.PagePayload, error) {
 	if opt.Zone == "" {
 		opt.Zone = native.ZoneCensored
 	}
@@ -92,12 +92,12 @@ func BrowseContext(e *BrowseEndpoint, ctx context.Context, opt native.BrowseQuer
 		opt.Limit = native.DefaultBrowseLimit
 	}
 	if opt.Sort == "" {
-		opt.Sort = native.SortHit
+		opt.Sort = native.SortPopularity
 	}
 	if opt.Order == "" {
 		opt.Order = native.OrderDescending
 	}
-	mask, err := BuildTagFilter(opt.Zone, opt.Main, opt.TagIDs, opt.Year, opt.Month)
+	mask, err := BuildTagFilter(opt.Zone, opt.MainFlags, opt.TagIDs, opt.Year, opt.Month)
 	if err != nil {
 		return nil, err
 	}
@@ -110,5 +110,5 @@ func BrowseContext(e *BrowseEndpoint, ctx context.Context, opt native.BrowseQuer
 	}
 	var data map[string]json.RawMessage
 	err = e.c.GetJSONContext(ctx, "/api/v1/movies/tags", params, &data)
-	return model.SearchResult(data), err
+	return model.PagePayload(data), err
 }

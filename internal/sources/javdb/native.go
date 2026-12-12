@@ -17,11 +17,11 @@ func (c *Client) GetMovie(ctx context.Context, id string) (native.MovieResponse,
 // Search 查询一页 JavDB 搜索结果并保留各原生维度。
 func (c *Client) Search(ctx context.Context, query native.SearchQuery) (movie.Page, error) {
 	data, err := c.api.Search.SearchContext(ctx, query)
-	return projectPage(data), err
+	return projectMoviePage(data), err
 }
 
 // Browse 按 JavDB 标签、日期和排序规则读取一页影片。
 func (c *Client) Browse(ctx context.Context, query native.BrowseQuery) (movie.Page, error) {
 	data, err := browseendpoint.BrowseContext(c.api.Browse, ctx, query)
-	return projectPage(data), err
+	return projectMoviePage(data), err
 }

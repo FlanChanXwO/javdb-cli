@@ -26,7 +26,7 @@ type probeStressResult struct {
 	wallTime      time.Duration
 }
 
-func TestProbeMovieAssetsStress(t *testing.T) {
+func TestMediaProbeStress(t *testing.T) {
 	if os.Getenv("JAVDB_ASSET_PROBE_STRESS") != "1" {
 		t.Skip("set JAVDB_ASSET_PROBE_STRESS=1 to run the explicit probe stress matrix")
 	}
@@ -69,12 +69,12 @@ func runProbeStressCase(t *testing.T, assetCount, concurrency int) probeStressRe
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	assets := make([]sdkmedia.MovieAsset, assetCount)
+	assets := make([]sdkmedia.Asset, assetCount)
 	paths := make(map[string]struct{}, assetCount)
 	for index := range assets {
 		path := "/img/" + strconv.Itoa(index) + ".png"
 		paths[path] = struct{}{}
-		assets[index] = sdkmedia.MovieAsset{Type: "image", URL: server.URL + path}
+		assets[index] = sdkmedia.Asset{Type: "image", URL: server.URL + path}
 	}
 	if len(paths) != assetCount {
 		t.Fatalf("generated %d unique URLs, want %d", len(paths), assetCount)
@@ -103,17 +103,17 @@ func runProbeStressCase(t *testing.T, assetCount, concurrency int) probeStressRe
 		}
 	}()
 	start := time.Now()
-	infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.MovieAssetProbeOptions{Concurrency: concurrency})
+	infos, err := client.Media().Probe(context.Background(), assets, sdkmedia.ProbeOptions{Concurrency: concurrency})
 	wallTime := time.Since(start)
 	close(stopSampling)
 	sampler.Wait()
 	readHeap()
 	if err != nil {
-		t.Fatalf("ProbeMovieAssets(assets=%d, concurrency=%d) error = %v", assetCount, concurrency, err)
+		t.Fatalf("Media().Probe(assets=%d, concurrency=%d) error = %v", assetCount, concurrency, err)
 	}
 	invalidMetadata := 0
 	for _, info := range infos {
-		if info.Metadata != (sdkmedia.MovieAssetMetadata{Width: 31, Height: 17}) {
+		if info.Metadata != (sdkmedia.Metadata{Width: 31, Height: 17}) {
 			invalidMetadata++
 		}
 	}

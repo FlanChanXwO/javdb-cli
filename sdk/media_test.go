@@ -16,10 +16,10 @@ import (
 	sdkmovie "github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
-func TestMovieAssetShapeContainsOnlyTypeAndURL(t *testing.T) {
-	typeOfAsset := reflect.TypeOf(sdkmedia.MovieAsset{})
+func TestAssetShapeContainsOnlyTypeAndURL(t *testing.T) {
+	typeOfAsset := reflect.TypeOf(sdkmedia.Asset{})
 	if typeOfAsset.NumField() != 2 {
-		t.Fatalf("sdkmedia.MovieAsset has %d fields, want exactly 2", typeOfAsset.NumField())
+		t.Fatalf("sdkmedia.Asset has %d fields, want exactly 2", typeOfAsset.NumField())
 	}
 	for i, want := range []struct {
 		name string
@@ -27,19 +27,19 @@ func TestMovieAssetShapeContainsOnlyTypeAndURL(t *testing.T) {
 	}{{"Type", `json:"type"`}, {"URL", `json:"url"`}} {
 		field := typeOfAsset.Field(i)
 		if field.Name != want.name || field.Type.Kind() != reflect.String {
-			t.Fatalf("sdkmedia.MovieAsset field %d = %s %s, want %s string", i, field.Name, field.Type, want.name)
+			t.Fatalf("sdkmedia.Asset field %d = %s %s, want %s string", i, field.Name, field.Type, want.name)
 		}
 		if got := string(field.Tag); got != want.tag {
-			t.Fatalf("sdkmedia.MovieAsset field %s tag = %q, want %q", field.Name, got, want.tag)
+			t.Fatalf("sdkmedia.Asset field %s tag = %q, want %q", field.Name, got, want.tag)
 		}
 	}
 }
 
-// MovieAsset contains only Type (image/video) and URL.
+// Asset contains only Type (image/video) and URL.
 // Assets follow thumbnail, optional cover, preview images (large_url preferred), then video.
 // Missing detail fields are skipped.
 
-func TestMovieAssetsFromDetailOrdersAllAssetKinds(t *testing.T) {
+func TestAssetsFromMovieOrdersAllAssetKinds(t *testing.T) {
 	got := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: map[string]any{
 		"thumb_url":         "https://media.example.test/thumb.jpg",
 		"cover_url":         "https://media.example.test/cover.jpg",
@@ -50,7 +50,7 @@ func TestMovieAssetsFromDetailOrdersAllAssetKinds(t *testing.T) {
 			map[string]any{"large_url": "https://media.example.test/p3-large.jpg"},
 		},
 	}})
-	want := []sdkmedia.MovieAsset{
+	want := []sdkmedia.Asset{
 		{Type: "image", URL: "https://media.example.test/thumb.jpg"},
 		{Type: "image", URL: "https://media.example.test/cover.jpg"},
 		{Type: "image", URL: "https://media.example.test/p1-large.jpg"},
@@ -63,18 +63,18 @@ func TestMovieAssetsFromDetailOrdersAllAssetKinds(t *testing.T) {
 	}
 }
 
-func TestMovieAssetsFromDetailSkipsMissingItems(t *testing.T) {
+func TestAssetsFromMovieSkipsMissingItems(t *testing.T) {
 	// Only one preview remains when cover, thumbnail and video are absent.
 	got := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: map[string]any{
 		"preview_images": []any{map[string]any{"large_url": "https://media.example.test/only.jpg"}},
 	}})
-	want := []sdkmedia.MovieAsset{{Type: "image", URL: "https://media.example.test/only.jpg"}}
+	want := []sdkmedia.Asset{{Type: "image", URL: "https://media.example.test/only.jpg"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("assets mismatch:\n got  = %+v\n want = %+v", got, want)
 	}
 }
 
-func TestMovieAssetsFromDetailSkipsPreviewWithoutAnyURL(t *testing.T) {
+func TestAssetsFromMovieSkipsPreviewWithoutAnyURL(t *testing.T) {
 	// Skip a preview with neither large_url nor thumb_url instead of emitting an empty URL.
 	got := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: map[string]any{
 		"thumb_url": "https://media.example.test/thumb.jpg",
@@ -83,7 +83,7 @@ func TestMovieAssetsFromDetailSkipsPreviewWithoutAnyURL(t *testing.T) {
 			map[string]any{"large_url": "https://media.example.test/p2.jpg"},
 		},
 	}})
-	want := []sdkmedia.MovieAsset{
+	want := []sdkmedia.Asset{
 		{Type: "image", URL: "https://media.example.test/thumb.jpg"},
 		{Type: "image", URL: "https://media.example.test/p2.jpg"},
 	}
@@ -92,7 +92,7 @@ func TestMovieAssetsFromDetailSkipsPreviewWithoutAnyURL(t *testing.T) {
 	}
 }
 
-func TestMovieAssetsFromDetailToleratesMalformedPreviewImages(t *testing.T) {
+func TestAssetsFromMovieToleratesMalformedPreviewImages(t *testing.T) {
 	// Skip non-array preview_images, non-object entries and empty arrays.
 	for name, detail := range map[string]map[string]any{
 		"not an array":   {"preview_images": "oops"},
@@ -112,7 +112,7 @@ func TestMovieAssetsFromDetailToleratesMalformedPreviewImages(t *testing.T) {
 	}
 }
 
-func TestMovieAssetsFromDetailEmptyDetailReturnsEmptySlice(t *testing.T) {
+func TestAssetsFromMovieEmptyDetailReturnsEmptySlice(t *testing.T) {
 	got := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: map[string]any{}})
 	if got == nil {
 		t.Fatal("expected non-nil empty slice for stable JSON output")
@@ -124,7 +124,7 @@ func TestMovieAssetsFromDetailEmptyDetailReturnsEmptySlice(t *testing.T) {
 
 // Descriptions follow asset order for TTY rendering; skipped entries consume no preview number.
 
-func TestMovieAssetDescriptionsMatchAssetOrder(t *testing.T) {
+func TestAssetDescriptionsMatchAssetOrder(t *testing.T) {
 	movie := map[string]any{
 		"thumb_url":         "https://media.example.test/thumb.jpg",
 		"cover_url":         "https://media.example.test/cover.jpg",
@@ -136,7 +136,7 @@ func TestMovieAssetDescriptionsMatchAssetOrder(t *testing.T) {
 		},
 	}
 	assets := sdkmedia.AssetsFromMovie(sdkmovie.Movie{Fields: movie})
-	descs := sdkmedia.Descriptions(sdkmovie.Movie{Fields: movie})
+	descs := sdkmedia.AssetDescriptions(sdkmovie.Movie{Fields: movie})
 	wantDescs := []string{"thumbnail", "cover", "preview 1", "preview 2", "preview 3", "preview"}
 	if !reflect.DeepEqual(descs, wantDescs) {
 		t.Fatalf("descriptions mismatch:\n got  = %q\n want = %q", descs, wantDescs)
@@ -146,7 +146,7 @@ func TestMovieAssetDescriptionsMatchAssetOrder(t *testing.T) {
 	}
 }
 
-func TestMovieAssetDescriptionsSkipMissingItems(t *testing.T) {
+func TestAssetDescriptionsSkipMissingItems(t *testing.T) {
 	movie := map[string]any{
 		"thumb_url": "https://media.example.test/thumb.jpg",
 		"preview_images": []any{
@@ -154,14 +154,14 @@ func TestMovieAssetDescriptionsSkipMissingItems(t *testing.T) {
 			map[string]any{"large_url": "https://media.example.test/p2.jpg"},
 		},
 	}
-	descs := sdkmedia.Descriptions(sdkmovie.Movie{Fields: movie})
+	descs := sdkmedia.AssetDescriptions(sdkmovie.Movie{Fields: movie})
 	want := []string{"thumbnail", "preview 1"}
 	if !reflect.DeepEqual(descs, want) {
 		t.Fatalf("descriptions mismatch:\n got  = %q\n want = %q", descs, want)
 	}
 }
 
-func TestClientMovieAssetsReadsDetail(t *testing.T) {
+func TestMediaListReadsDetail(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/api/v4/movies/abc123" {
 			http.NotFound(writer, request)
@@ -178,9 +178,9 @@ func TestClientMovieAssetsReadsDetail(t *testing.T) {
 	}
 	assets, err := client.Media().List(context.Background(), "abc123")
 	if err != nil {
-		t.Fatalf("MovieAssets() error = %v", err)
+		t.Fatalf("Media().List() error = %v", err)
 	}
-	want := []sdkmedia.MovieAsset{
+	want := []sdkmedia.Asset{
 		{Type: "image", URL: "https://m.example.test/t.jpg"},
 		{Type: "video", URL: "https://m.example.test/p.m3u8"},
 	}
@@ -189,7 +189,7 @@ func TestClientMovieAssetsReadsDetail(t *testing.T) {
 	}
 }
 
-func TestClientMovieAssetsPropagatesDetailError(t *testing.T) {
+func TestMediaListPropagatesDetailError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		http.Error(writer, "boom", http.StatusInternalServerError)
 	}))
@@ -204,12 +204,12 @@ func TestClientMovieAssetsPropagatesDetailError(t *testing.T) {
 	}
 }
 
-// DownloadMovieAsset validates images before publication and selects video format by extension.
+// Media downloads validate images before publication and select video format by extension.
 // The .ts target preserves MPEG-TS; unsupported extensions fail before remux publication.
 
 var testJPEGPayload = []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01}
 
-func TestClientDownloadMovieAssetImageWritesValidatedFile(t *testing.T) {
+func TestMediaDownloadImageWritesValidatedFile(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		_, _ = writer.Write(testJPEGPayload)
 	}))
@@ -220,9 +220,9 @@ func TestClientDownloadMovieAssetImageWritesValidatedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := t.TempDir() + "/out.jpg"
-	written, err := client.Media().Download(context.Background(), sdkmedia.MovieAsset{Type: "image", URL: server.URL + "/img.bin"}, target)
+	written, err := client.Media().Download(context.Background(), sdkmedia.Asset{Type: "image", URL: server.URL + "/img.bin"}, target)
 	if err != nil {
-		t.Fatalf("DownloadMovieAsset() error = %v", err)
+		t.Fatalf("Media().Download() error = %v", err)
 	}
 	if written != int64(len(testJPEGPayload)) {
 		t.Fatalf("written = %d, want %d", written, len(testJPEGPayload))
@@ -236,7 +236,7 @@ func TestClientDownloadMovieAssetImageWritesValidatedFile(t *testing.T) {
 	}
 }
 
-func TestClientDownloadMovieAssetVideoTSDownloadsHLS(t *testing.T) {
+func TestMediaDownloadVideoTSDownloadsHLS(t *testing.T) {
 	segment := validTSSegmentFixture()
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
@@ -255,9 +255,9 @@ func TestClientDownloadMovieAssetVideoTSDownloadsHLS(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := t.TempDir() + "/out.ts"
-	written, err := client.Media().Download(context.Background(), sdkmedia.MovieAsset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
+	written, err := client.Media().Download(context.Background(), sdkmedia.Asset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
 	if err != nil {
-		t.Fatalf("DownloadMovieAsset() error = %v", err)
+		t.Fatalf("Media().Download() error = %v", err)
 	}
 	if written != int64(len(segment)) {
 		t.Fatalf("written = %d, want %d", written, len(segment))
@@ -271,7 +271,7 @@ func TestClientDownloadMovieAssetVideoTSDownloadsHLS(t *testing.T) {
 	}
 }
 
-func TestClientDownloadMovieAssetVideoRejectsUnsupportedFormats(t *testing.T) {
+func TestMediaDownloadVideoRejectsUnsupportedFormats(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		t.Fatal("no media request expected for unsupported format")
 	}))
@@ -283,7 +283,7 @@ func TestClientDownloadMovieAssetVideoRejectsUnsupportedFormats(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for _, target := range []string{dir + "/preview.mkv", dir + "/novalue"} {
-		_, err := client.Media().Download(context.Background(), sdkmedia.MovieAsset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
+		_, err := client.Media().Download(context.Background(), sdkmedia.Asset{Type: "video", URL: server.URL + "/video.m3u8"}, target)
 		if err == nil {
 			t.Fatalf("target %q: expected unsupported format error", target)
 		}
@@ -297,12 +297,12 @@ func TestClientDownloadMovieAssetVideoRejectsUnsupportedFormats(t *testing.T) {
 	}
 }
 
-func TestClientDownloadMovieAssetRejectsUnknownAssetType(t *testing.T) {
+func TestMediaDownloadRejectsUnknownAssetType(t *testing.T) {
 	client, err := New(WithHost("https://unused.example.test"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.Media().Download(context.Background(), sdkmedia.MovieAsset{Type: "audio", URL: "https://x.example.test/a"}, t.TempDir()+"/a.bin")
+	_, err = client.Media().Download(context.Background(), sdkmedia.Asset{Type: "audio", URL: "https://x.example.test/a"}, t.TempDir()+"/a.bin")
 	if err == nil || !strings.Contains(err.Error(), `unsupported asset type "audio"`) {
 		t.Fatalf("error = %v, want unsupported asset type", err)
 	}
@@ -316,7 +316,7 @@ func TestImageAssetFormatReadsLocalFile(t *testing.T) {
 	if err := os.WriteFile(jpg, testJPEGPayload, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	format, ok := sdkmedia.ImageFormat(jpg)
+	format, ok := sdkmedia.DetectImageFormat(jpg)
 	if !ok || format != "jpg" {
 		t.Fatalf("format = (%q, %v), want jpg", format, ok)
 	}
@@ -324,10 +324,10 @@ func TestImageAssetFormatReadsLocalFile(t *testing.T) {
 	if err := os.WriteFile(notImage, []byte("<html>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := sdkmedia.ImageFormat(notImage); ok {
+	if _, ok := sdkmedia.DetectImageFormat(notImage); ok {
 		t.Fatal("html file must not be detected as image")
 	}
-	if _, ok := sdkmedia.ImageFormat(filepath.Join(dir, "missing.bin")); ok {
+	if _, ok := sdkmedia.DetectImageFormat(filepath.Join(dir, "missing.bin")); ok {
 		t.Fatal("missing file must not be detected as image")
 	}
 }

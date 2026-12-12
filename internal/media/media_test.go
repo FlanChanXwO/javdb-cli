@@ -6,7 +6,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"fmt"
-	contractmodel "github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
+	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -43,7 +43,7 @@ func TestFetchMediaRejectsNon2xxResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	apiClient, err := client.New(contractmodel.Options{})
+	apiClient, err := client.New(model.Options{})
 	if err != nil {
 		t.Fatalf("new app API client: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestFetchMediaNeverSendsAuthHeaders(t *testing.T) {
 	}))
 	defer server.Close()
 
-	apiClient, err := client.New(contractmodel.Options{Host: server.URL})
+	apiClient, err := client.New(model.Options{Host: server.URL})
 	if err != nil {
 		t.Fatalf("new app API client: %v", err)
 	}

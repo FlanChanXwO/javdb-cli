@@ -30,8 +30,8 @@ func BuildSearchParams(opt native.SearchQuery) map[string]string {
 	if opt.FilterBy != "" {
 		p["movie_filter_by"] = opt.FilterBy
 	}
-	if opt.Type != "" {
-		p["type"] = opt.Type
+	if opt.Dimension != "" {
+		p["type"] = opt.Dimension
 	}
 	if opt.Limit > 0 {
 		p["limit"] = strconv.Itoa(opt.Limit)

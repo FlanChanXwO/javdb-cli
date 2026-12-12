@@ -37,7 +37,7 @@ type options struct{ source source.Options }
 //
 // client, err := javdb.New(javdb.WithHost(javdb.HostMirror))
 func New(opts ...Option) (*Client, error) {
-	cfg := options{source: source.Options{Host: HostMirror, Lang: "en"}}
+	cfg := options{source: source.Options{Host: HostMirror, Language: "en"}}
 	for _, option := range opts {
 		option(&cfg)
 	}
@@ -52,7 +52,7 @@ func New(opts ...Option) (*Client, error) {
 func (c *Client) Movies() movie.Service { return c.source.Movies() }
 
 // Entities returns the entity capability sharing this client's state.
-func (c *Client) Entities() native.Entities { return c.source.Entities() }
+func (c *Client) Entities() native.EntityService { return c.source.Entities() }
 
 // Lists returns the list capability sharing this client's state.
 func (c *Client) Lists() list.Service { return c.source.Lists() }
@@ -76,7 +76,7 @@ func (c *Client) Media() media.Service { return c.source.Media() }
 func (c *Client) ImageSearch() imagesearch.Service { return c.source.ImageSearch() }
 
 // Routing returns the routing capability sharing this client's state.
-func (c *Client) Routing() routing.Service { return c.source.Routing() }
+func (c *Client) Routing() routing.Selector { return c.source.Routing() }
 
 // JavDB returns the javdb capability sharing this client's state.
 func (c *Client) JavDB() native.Client { return c.source }
@@ -93,13 +93,13 @@ func WithProxy(value string) Option { return func(o *options) { o.source.Proxy =
 // WithDeviceUUID sets DeviceUUID before constructing the source.
 func WithDeviceUUID(value string) Option { return func(o *options) { o.source.DeviceUUID = value } }
 
-// WithLang sets Lang before constructing the source.
-func WithLang(value string) Option { return func(o *options) { o.source.Lang = value } }
+// WithLanguage sets the API response language.
+func WithLanguage(value string) Option { return func(o *options) { o.source.Language = value } }
 
 // WithTimeout sets Timeout before constructing the source.
 func WithTimeout(value time.Duration) Option { return func(o *options) { o.source.Timeout = value } }
 
-// WithReverseSearch sets ReverseSearch before constructing the source.
-func WithReverseSearch(value imagesearch.ReverseSearchOptions) Option {
-	return func(o *options) { o.source.ReverseSearch = value }
+// WithImageSearch configures image-search uploads and caching.
+func WithImageSearch(value imagesearch.Options) Option {
+	return func(o *options) { o.source.ImageSearch = value }
 }

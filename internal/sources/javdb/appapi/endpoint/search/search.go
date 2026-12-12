@@ -20,9 +20,9 @@ func NewSearch(c *client.Client) *SearchEndpoint {
 }
 
 // SearchContext calls GET /api/v2/search with an explicit context.
-func (e *SearchEndpoint) SearchContext(ctx context.Context, opt native.SearchQuery) (model.SearchResult, error) {
+func (e *SearchEndpoint) SearchContext(ctx context.Context, opt native.SearchQuery) (model.PagePayload, error) {
 	params := BuildSearchParams(opt)
 	var data map[string]json.RawMessage
 	err := e.c.GetJSONContext(ctx, "/api/v2/search", params, &data)
-	return model.SearchResult(data), err
+	return model.PagePayload(data), err
 }

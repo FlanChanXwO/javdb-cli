@@ -11,8 +11,8 @@ import (
 const (
 	// StatusWatched records a movie as watched.
 	StatusWatched = "watched"
-	// StatusWantWatch records a movie as wanted.
-	StatusWantWatch = "want_watch"
+	// StatusWantToWatch records a movie as wanted.
+	StatusWantToWatch = "want_watch"
 )
 
 // UpdateRequest submits watch status and review together in one remote operation.
@@ -32,7 +32,7 @@ type EntryWriter interface {
 type Service interface {
 	EntryWriter
 	AllWatched(context.Context) ([]movie.Movie, error)
-	AllWanted(context.Context) ([]movie.Movie, error)
-	AllRecent(context.Context) ([]movie.Movie, error)
-	AllCollected(context.Context, string) ([]entity.Entity, error)
+	AllWantToWatch(context.Context) ([]movie.Movie, error)
+	ListRecent(context.Context) ([]movie.Movie, error)
+	AllCollected(ctx context.Context, kind string) ([]entity.Entity, error)
 }

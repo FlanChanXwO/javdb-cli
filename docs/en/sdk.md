@@ -29,7 +29,7 @@ for _, item := range page.Items {
 
 `New` performs no network requests. Its defaults remain mirror host, English and
 a 20-second request timeout. Options are `WithHost`, `WithToken`, `WithProxy`,
-`WithDeviceUUID`, `WithTimeout`, `WithLang` and `WithReverseSearch`. A host can be
+`WithDeviceUUID`, `WithTimeout`, `WithLanguage` and `WithImageSearch`. A host can be
 `mirror`, `main` or an explicit base URL. Pass a stable application-owned device
 UUID when login challenges must survive across processes. The application owns
 credential, device, route and taxonomy persistence.
@@ -40,10 +40,10 @@ credential, device, route and taxonomy persistence.
 | --- | --- |
 | `Movies()` | `Get`, `ResolveNumber`, `ResolveNumberExact`, `Search`, `ListMagnets`, `ListReviews` |
 | `Entities()` | `Search`, `Resolve`, `Get`, `ListMovies`, `AllMovies` for actor, series, maker, director, code and list |
-| `Lists()` | `Mine`, `Related`, `Get`, `ListMemberships`, `AddMovie`, `RemoveMovie` |
-| `Library()` | `UpdateEntry`, `RemoveEntry`, `AllWatched`, `AllWanted`, `AllRecent`, `AllCollected` |
+| `Lists()` | `ListMine`, `ListRelated`, `Get`, `ListMemberships`, `AddMovie`, `RemoveMovie` |
+| `Library()` | `UpdateEntry`, `RemoveEntry`, `AllWatched`, `AllWantToWatch`, `ListRecent`, `AllCollected` |
 | `Tags()` | `Fetch` retrieves a bilingual taxonomy without writing files |
-| `Rankings()` | `Movies`, `Actors`, `Playback`, `Top250` |
+| `Rankings()` | `ListMovies`, `ListActors`, `ListPlaybackMovies`, `Top250` |
 | `Auth()` | `FetchCaptcha`, `LoginWithCaptcha`, `Login`, `Check`, `ResolveUserID`, `Token`, `SetToken`, `DeviceUUID` |
 | `Media()` | `List`, `Download`, `Probe` |
 | `ImageSearch()` | `Search`, `SearchAndLink` |
@@ -68,14 +68,14 @@ errors. Image linking always uses exact matching.
 Search, browse, entity/list pages and `ListReviews` each fetch one page.
 `Movies().Search` accepts keyword and page. For a zone, sort, result dimension
 or server limit, import `sdk/javdb` as `native` and call
-`client.JavDB().Search(ctx, native.SearchQuery{Keyword: "ABC-123", Zone: "censored", Type: "movie", Limit: 5})`.
+`client.JavDB().Search(ctx, native.SearchQuery{Keyword: "ABC-123", Zone: native.ZoneCensored, Dimension: native.DimensionMovie, Limit: 5})`.
 Use `native.BrowseQuery` for tags and date filters and `native.EntityMoviesQuery`
 for entity filmographies. `Movies().ListReviews` uses `movie.ReviewsRequest{Page: 1}`
 with the source's default of 20 reviews. Set an explicit page size with
 `JavDB().ListMovieReviews(ctx, movieID, native.ReviewQuery{Page: 1, Limit: 10})`.
 Explicit `AllMovies`, `AllWatched`,
-`AllWanted` and `AllCollected` aggregate the existing source pages and retain
-partial results with errors. `AllRecent` returns the existing unpaged endpoint.
+`AllWantToWatch` and `AllCollected` aggregate the existing source pages and retain
+partial results with errors. `ListRecent` returns the existing unpaged endpoint.
 JavDB query settings retain their endpoint-specific defaults. Rankings accept
 zone names and numeric zone strings; periods accept `day|week|month` or
 `daily|weekly|monthly`.
@@ -140,7 +140,7 @@ if err != nil { return err }
 err = client.Lists().AddMovie(ctx, listID, movieID)
 // RemoveMovie uses the same list/movie identity pair.
 review, err := client.Library().UpdateEntry(ctx, movieID, library.UpdateRequest{
-    Status: "watched", Score: 5, Content: "Review text",
+    Status: library.StatusWatched, Score: 5, Content: "Review text",
 })
 ```
 
@@ -151,23 +151,23 @@ mutations explicitly in the embedding application.
 
 ## Routes and tags
 
-`client.Routing().Select(ctx, routing.AutoHostOptions{PreferredHost: cachedHost,
-Proxy: proxy, DeviceUUID: deviceUUID, Lang: "en"})` verifies the preferred host
-first. Successful reuse sets `ReusedPreferred`; otherwise it discovers and
+`client.Routing().Select(ctx, routing.SelectOptions{PreferredHost: cachedHost,
+Proxy: proxy, DeviceUUID: deviceUUID, Language: "en"})` verifies the preferred host
+first. Successful reuse sets `PreferredHostSelected`; otherwise it discovers and
 probes candidates and returns the fastest successful URL. `Timeout` applies per
 probe, zero retains the transport default, and probes use zero retries. Construct
 a new client with the returned concrete host. `New(WithHost("auto"))` stays offline.
 
 `client.Tags().Fetch(ctx, "censored")` fetches English and Traditional Chinese
-names into `tag.Doc`. The caller decides whether and where to cache it. CLI tag
+names into `tag.Taxonomy`. The caller decides whether and where to cache it. CLI tag
 resolution retains the existing on-disk taxonomy format and refresh policy.
 
 ## Media
 
-`Media().List` returns `media.MovieAsset{Type, URL}` in thumbnail, optional cover,
+`Media().List` returns `media.Asset{Type, URL}` in thumbnail, optional cover,
 preview image, then preview video order. `media.AssetsFromMovie(detail)` extracts
-the same assets from an already-fetched `movie.Movie`; `media.Descriptions(detail)`
-returns matching TTY labels. `media.ImageFormat(path)` identifies a local image.
+the same assets from an already-fetched `movie.Movie`; `media.AssetDescriptions(detail)`
+returns matching TTY labels. `media.DetectImageFormat(path)` identifies a local image.
 
 `Media().Download(ctx, asset, target)` returns written bytes. Images undergo XOR
 restoration where needed and validation before atomic no-replace publication.
@@ -177,24 +177,25 @@ one AAC PID per segment, one raw data block per ADTS frame, and mono/stereo AAC.
 Timed ID3 is ignored for MP4. TS retains its existing codec validation rules.
 Cancellation cleans private temporary files and existing destinations remain intact.
 
-`Media().Probe(ctx, assets, media.MovieAssetProbeOptions{Concurrency: 4})` streams
+`Media().Probe(ctx, assets, media.ProbeOptions{Concurrency: 4})` streams
 metadata with bounded workers, preserving order and deduplicating Type+URL.
 Zero concurrency uses four workers. Per-asset failures leave metadata unknown;
-parent cancellation fails the operation. Duration is rounded integer seconds.
+parent cancellation fails the operation. Each `media.AssetWithMetadata` retains the asset and
+its metadata; `Metadata.DurationSeconds` is rounded integer seconds.
 
 ## Reverse image search
 
-`ImageSearch().Search(ctx, imagesearch.ReverseSearchRequest{Image: bytes,
+`ImageSearch().Search(ctx, imagesearch.Request{Image: bytes,
 Filename: "frame.jpg"})` uploads JPEG/PNG/WEBP bytes up to 8 MiB to the selected
 provider; the default is AVScan. `SearchAndLink` additionally resolves every
 candidate through strict movie-number matching, preserving provider order and
-per-candidate errors. `ImageSearchOptions{SkipMovieDetail: true}` resolves IDs only.
+per-candidate errors. `imagesearch.LinkOptions{SkipMovieDetail: true}` resolves IDs only.
 
 `imagesearch.LinkCandidates(ctx, resolver, response, options)` links already-fetched
 candidates through the narrow `MovieResolver` interface. CLI session attaches
 its authentication policy through `auth.WithRequestRecovery`. After re-login,
 it retries the rejected JavDB request and keeps the provider upload single.
-Inject a cache and the existing provider retry settings with `WithReverseSearch`.
+Inject a cache and the existing provider retry settings with `WithImageSearch`.
 Cache keys retain source isolation; `BypassCache` skips reads and writes. The
 client proxy also applies to provider requests. Authorize uploads and enforce
 application egress policy when accepting image URLs from users.

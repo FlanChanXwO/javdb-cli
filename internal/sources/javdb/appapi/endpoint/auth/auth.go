@@ -11,8 +11,8 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/codec"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
-	contractapierror "github.com/FlanChanXwO/javdb-cli/sdk/apierror"
-	contractauth "github.com/FlanChanXwO/javdb-cli/sdk/auth"
+	"github.com/FlanChanXwO/javdb-cli/sdk/apierror"
+	sdkauth "github.com/FlanChanXwO/javdb-cli/sdk/auth"
 )
 
 // AuthEndpoint 提供登录、启动信息和用户身份解析 capability。
@@ -38,7 +38,7 @@ func (e *AuthEndpoint) LoginContext(ctx context.Context, username, password stri
 }
 
 // FetchLoginCaptcha 获取 App 登录图形验证码，复用当前线路及设备。
-func (e *AuthEndpoint) FetchLoginCaptcha(ctx context.Context) (contractauth.LoginCaptcha, error) {
+func (e *AuthEndpoint) FetchLoginCaptcha(ctx context.Context) (sdkauth.LoginCaptcha, error) {
 	var data struct {
 		Type      string `json:"captcha_type"`
 		Key       string `json:"captcha_key"`
@@ -46,16 +46,16 @@ func (e *AuthEndpoint) FetchLoginCaptcha(ctx context.Context) (contractauth.Logi
 		ExpiresIn int64  `json:"expires_in"`
 	}
 	if err := e.c.PostFormJSONContext(ctx, "/api/v1/auth/captcha", nil, &data); err != nil {
-		return contractauth.LoginCaptcha{}, err
+		return sdkauth.LoginCaptcha{}, err
 	}
 	if data.Type != "image" || data.Key == "" || data.Image == "" {
-		return contractauth.LoginCaptcha{}, fmt.Errorf("invalid login captcha response (type=%q)", data.Type)
+		return sdkauth.LoginCaptcha{}, fmt.Errorf("invalid login captcha response (type=%q)", data.Type)
 	}
 	image, err := base64.StdEncoding.DecodeString(data.Image)
 	if err != nil {
-		return contractauth.LoginCaptcha{}, fmt.Errorf("decode login captcha image: %w", err)
+		return sdkauth.LoginCaptcha{}, fmt.Errorf("decode login captcha image: %w", err)
 	}
-	return contractauth.LoginCaptcha{Type: data.Type, Key: data.Key, Image: image, ExpiresIn: time.Duration(data.ExpiresIn) * time.Second}, nil
+	return sdkauth.LoginCaptcha{Type: data.Type, Key: data.Key, Image: image, ExpiresIn: time.Duration(data.ExpiresIn) * time.Second}, nil
 }
 
 // LoginWithCaptcha 使用同次挑战的 key 和用户输入验证码完成 App 登录。
@@ -79,7 +79,7 @@ func (e *AuthEndpoint) saveLoginToken(data map[string]json.RawMessage) (string, 
 		token = codec.RawString(data, "access_token")
 	}
 	if token == "" {
-		return "", &contractapierror.Error{Action: "NoToken", Message: "login response had no token"}
+		return "", &apierror.Error{Action: "NoToken", Message: "login response had no token"}
 	}
 	e.c.SetToken(token)
 	return token, nil
@@ -140,7 +140,7 @@ func ResolveUserIDContext(e *AuthEndpoint, ctx context.Context, token string) (i
 	if ctx != nil && ctx.Err() != nil {
 		return 0, "", ctx.Err()
 	}
-	return 0, "", &contractapierror.Error{Action: "NoUserID", Message: "could not resolve numeric user id from token/users/startup"}
+	return 0, "", &apierror.Error{Action: "NoUserID", Message: "could not resolve numeric user id from token/users/startup"}
 }
 
 // CheckAuthContext verifies the token using the authenticated profile endpoint.

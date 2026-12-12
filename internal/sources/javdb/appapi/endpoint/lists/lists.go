@@ -37,7 +37,7 @@ func NewLists(c *client.Client) *ListsEndpoint {
 }
 
 // MyListsContext 携带取消信号请求 GET /api/v1/lists。
-func MyListsContext(e *ListsEndpoint, ctx context.Context, page, limit int, sortBy string) (model.SearchResult, error) {
+func MyListsContext(e *ListsEndpoint, ctx context.Context, page, limit int, sortBy string) (model.PagePayload, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -45,7 +45,7 @@ func MyListsContext(e *ListsEndpoint, ctx context.Context, page, limit int, sort
 		limit = native.DefaultListLimit
 	}
 	if sortBy == "" {
-		sortBy = native.SortCreated
+		sortBy = native.SortCreationTime
 	}
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/lists", map[string]string{
@@ -55,7 +55,7 @@ func MyListsContext(e *ListsEndpoint, ctx context.Context, page, limit int, sort
 	}, &data); err != nil {
 		return nil, err
 	}
-	return model.SearchResult(data), nil
+	return model.PagePayload(data), nil
 }
 
 // ListInfoContext 携带取消信号请求 GET /api/v1/lists/{id}。
@@ -68,7 +68,7 @@ func ListInfoContext(e *ListsEndpoint, ctx context.Context, listID string) (map[
 }
 
 // RelatedListsContext 携带取消信号请求 GET /api/v1/lists/related?movie_id=。
-func RelatedListsContext(e *ListsEndpoint, ctx context.Context, movieID string, page, limit int) (model.SearchResult, error) {
+func RelatedListsContext(e *ListsEndpoint, ctx context.Context, movieID string, page, limit int) (model.PagePayload, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -83,7 +83,7 @@ func RelatedListsContext(e *ListsEndpoint, ctx context.Context, movieID string, 
 	}, &data); err != nil {
 		return nil, err
 	}
-	return model.SearchResult(data), nil
+	return model.PagePayload(data), nil
 }
 
 // SimpleListsContext 携带取消信号请求 GET /api/v1/lists/simple?movie_id=。

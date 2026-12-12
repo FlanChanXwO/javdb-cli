@@ -10,21 +10,19 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/media"
 )
 
-// media.MovieAssetProbeOptions 控制媒体探测。
-
-type movieAssetProbeKey struct {
+type assetProbeKey struct {
 	Type string
 	URL  string
 }
 
-type movieAssetProbeJob struct {
-	asset   media.MovieAsset
+type assetProbeJob struct {
+	asset   media.Asset
 	indexes []int
 }
 
 // Probe 以固定 worker pool 探测媒体元数据，保持输入顺序并按 Type+URL 去重。
 // 单项媒体错误保留零值并继续；父 context 取消或截止时间会终止整个调用。
-func (d mediaDomain) Probe(ctx context.Context, assets []media.MovieAsset, options media.MovieAssetProbeOptions) ([]media.MovieAssetInfo, error) {
+func (d mediaClient) Probe(ctx context.Context, assets []media.Asset, options media.ProbeOptions) ([]media.AssetWithMetadata, error) {
 	concurrency := options.Concurrency
 	if concurrency < 0 {
 		return nil, fmt.Errorf("asset probe concurrency must be non-negative, got %d", concurrency)
@@ -37,35 +35,35 @@ func (d mediaDomain) Probe(ctx context.Context, assets []media.MovieAsset, optio
 		return nil, err
 	}
 
-	infos := make([]media.MovieAssetInfo, len(assets))
-	jobs := make([]movieAssetProbeJob, 0, len(assets))
-	jobIndexes := make(map[movieAssetProbeKey]int, len(assets))
+	results := make([]media.AssetWithMetadata, len(assets))
+	jobs := make([]assetProbeJob, 0, len(assets))
+	jobIndexes := make(map[assetProbeKey]int, len(assets))
 	for index, asset := range assets {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		infos[index].Asset = asset
+		results[index].Asset = asset
 		if asset.Type != media.TypeImage && asset.Type != media.TypeVideo {
 			continue
 		}
-		key := movieAssetProbeKey{Type: asset.Type, URL: asset.URL}
+		key := assetProbeKey{Type: asset.Type, URL: asset.URL}
 		if jobIndex, ok := jobIndexes[key]; ok {
 			jobs[jobIndex].indexes = append(jobs[jobIndex].indexes, index)
 			continue
 		}
 		jobIndexes[key] = len(jobs)
-		jobs = append(jobs, movieAssetProbeJob{asset: asset, indexes: []int{index}})
+		jobs = append(jobs, assetProbeJob{asset: asset, indexes: []int{index}})
 	}
 	if len(jobs) == 0 {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return infos, nil
+		return results, nil
 	}
 
 	var workers sync.WaitGroup
 	workerCount := min(concurrency, len(jobs))
-	jobQueue := make(chan movieAssetProbeJob, workerCount)
+	jobQueue := make(chan assetProbeJob, workerCount)
 	workers.Add(workerCount)
 	for range workerCount {
 		go func() {
@@ -78,7 +76,7 @@ func (d mediaDomain) Probe(ctx context.Context, assets []media.MovieAsset, optio
 					if !ok {
 						return
 					}
-					metadata, err := d.probeMovieAsset(ctx, job.asset)
+					metadata, err := d.probeAsset(ctx, job.asset)
 					if err != nil {
 						// 单项失败始终 best-effort：媒体 transport 自身超时也会返回
 						// context.DeadlineExceeded，此时父 ctx 仍有效。
@@ -86,7 +84,7 @@ func (d mediaDomain) Probe(ctx context.Context, assets []media.MovieAsset, optio
 						continue
 					}
 					for _, index := range job.indexes {
-						infos[index].Metadata = metadata
+						results[index].Metadata = metadata
 					}
 				}
 			}
@@ -115,7 +113,7 @@ func (d mediaDomain) Probe(ctx context.Context, assets []media.MovieAsset, optio
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return infos, nil
+	return results, nil
 }
 
 // normalizeProbeDuration 把 probe 得到的浮点秒数转换成公开的整数秒。
@@ -138,7 +136,8 @@ func normalizeProbeDuration(seconds float64) int {
 	return duration
 }
 
-func (d mediaDomain) probeMovieAsset(ctx context.Context, asset media.MovieAsset) (media.MovieAssetMetadata, error) {
+// probeAsset 读取单个资源的尺寸与预览视频秒数。
+func (d mediaClient) probeAsset(ctx context.Context, asset media.Asset) (media.Metadata, error) {
 	var (
 		width       int
 		height      int
@@ -146,19 +145,19 @@ func (d mediaDomain) probeMovieAsset(ctx context.Context, asset media.MovieAsset
 	)
 	switch asset.Type {
 	case media.TypeImage:
-		metadata, err := d.c.api.Media.ProbeImageMetadata(ctx, asset.URL)
+		metadata, err := d.client.api.Media.ProbeImageMetadata(ctx, asset.URL)
 		if err != nil {
-			return media.MovieAssetMetadata{}, err
+			return media.Metadata{}, err
 		}
 		width, height = metadata.Width, metadata.Height
 	case media.TypeVideo:
-		metadata, err := d.c.api.Media.ProbeHLSMetadata(ctx, asset.URL)
+		metadata, err := d.client.api.Media.ProbeHLSMetadata(ctx, asset.URL)
 		if err != nil {
-			return media.MovieAssetMetadata{}, err
+			return media.Metadata{}, err
 		}
 		width, height, durationRaw = metadata.Width, metadata.Height, metadata.DurationSeconds
 	default:
-		return media.MovieAssetMetadata{}, nil
+		return media.Metadata{}, nil
 	}
-	return media.MovieAssetMetadata{Width: width, Height: height, Duration: normalizeProbeDuration(durationRaw)}, nil
+	return media.Metadata{Width: width, Height: height, DurationSeconds: normalizeProbeDuration(durationRaw)}, nil
 }

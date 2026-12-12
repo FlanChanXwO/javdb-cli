@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	contracttag "github.com/FlanChanXwO/javdb-cli/sdk/tag"
+	"github.com/FlanChanXwO/javdb-cli/sdk/tag"
 )
 
 func TestAliasMapAndResolve(t *testing.T) {
-	doc := &contracttag.Doc{Zone: "censored", Type: 0, Categories: []contracttag.Category{
-		{ID: "body", NameEN: "Body", Tags: []contracttag.Tag{
+	doc := &tag.Taxonomy{Zone: "censored", ZoneCode: 0, Categories: []tag.Category{
+		{ID: "body", NameEN: "Body", Tags: []tag.Tag{
 			{ID: "17", NameEN: "Big Tits", NameZH: "巨乳"},
 		}},
 	}}
@@ -31,8 +31,8 @@ func TestAliasMapAndResolve(t *testing.T) {
 func TestSaveLoad(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "tags-censored.json")
-	doc := &contracttag.Doc{Zone: "censored", Type: 0, Categories: []contracttag.Category{
-		{ID: "1", NameEN: "A", Tags: []contracttag.Tag{{ID: "17", NameEN: "Big Tits", NameZH: "巨乳"}}},
+	doc := &tag.Taxonomy{Zone: "censored", ZoneCode: 0, Categories: []tag.Category{
+		{ID: "1", NameEN: "A", Tags: []tag.Tag{{ID: "17", NameEN: "Big Tits", NameZH: "巨乳"}}},
 	}}
 	if err := Save(path, doc); err != nil {
 		t.Fatal(err)

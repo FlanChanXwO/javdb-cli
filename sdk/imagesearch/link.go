@@ -6,21 +6,21 @@ import (
 )
 
 // LinkCandidates resolves candidates concurrently and preserves provider order and partial errors.
-func LinkCandidates(ctx context.Context, resolver MovieResolver, response ReverseSearchResponse, opts ImageSearchOptions) (ImageSearchResult, error) {
-	result := ImageSearchResult{ReverseSearch: response}
-	matches := make([]ImageSearchMatch, len(response.Candidates))
+func LinkCandidates(ctx context.Context, resolver MovieResolver, response Response, opts LinkOptions) (LinkResult, error) {
+	result := LinkResult{Response: response}
+	matches := make([]Match, len(response.Candidates))
 	if len(response.Candidates) == 0 {
 		return result, nil
 	}
 	var wait sync.WaitGroup
 	wait.Add(len(response.Candidates))
 	for index, candidate := range response.Candidates {
-		go func(index int, candidate ReverseSearchCandidate) {
+		go func(index int, candidate Candidate) {
 			defer wait.Done()
-			match := ImageSearchMatch{Candidate: candidate}
-			movieID, err := resolver.ResolveNumberExact(ctx, candidate.VideoCode)
+			match := Match{Candidate: candidate}
+			movieID, err := resolver.ResolveNumberExact(ctx, candidate.Number)
 			if err != nil {
-				match.Error = &ImageSearchError{Stage: "link", Code: "resolve", Message: err.Error(), cause: err}
+				match.Error = &LinkError{Stage: "link", Code: "resolve", Message: err.Error(), cause: err}
 				matches[index] = match
 				return
 			}
@@ -32,7 +32,7 @@ func LinkCandidates(ctx context.Context, resolver MovieResolver, response Revers
 			movie, err := resolver.Get(ctx, movieID)
 			match.Movie = movie
 			if err != nil {
-				match.Error = &ImageSearchError{Stage: "link", Code: "detail", Message: err.Error(), cause: err}
+				match.Error = &LinkError{Stage: "link", Code: "detail", Message: err.Error(), cause: err}
 				matches[index] = match
 				return
 			}

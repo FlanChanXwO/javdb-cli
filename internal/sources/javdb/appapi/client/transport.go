@@ -20,7 +20,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/protocol/httpx"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/protocol/signature"
-	contractapierror "github.com/FlanChanXwO/javdb-cli/sdk/apierror"
+	"github.com/FlanChanXwO/javdb-cli/sdk/apierror"
 	"github.com/FlanChanXwO/javdb-cli/sdk/auth"
 	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
@@ -64,8 +64,8 @@ func New(opts model.Options) (*Client, error) {
 		opts.Host = model.HostMirror
 	}
 	opts.Host = strings.TrimRight(opts.Host, "/")
-	if opts.Lang == "" {
-		opts.Lang = "en"
+	if opts.Language == "" {
+		opts.Language = "en"
 	}
 	if opts.AppChannel == "" {
 		opts.AppChannel = "official"
@@ -91,7 +91,7 @@ func New(opts model.Options) (*Client, error) {
 		host:       opts.Host,
 		token:      opts.Token,
 		deviceUUID: opts.DeviceUUID,
-		lang:       opts.Lang,
+		lang:       opts.Language,
 		retries:    retries,
 		public: map[string]string{
 			"app_channel":        opts.AppChannel,
@@ -296,9 +296,9 @@ func decodeRawResponse(resp *http.Response) (json.RawMessage, native.RawResponse
 	}
 	var businessErr error
 	if !successTruthy(env.Success) {
-		ae := contractapierror.Error{Action: env.Action, Message: env.Message}
+		ae := apierror.Error{Action: env.Action, Message: env.Message}
 		if authActions[env.Action] {
-			businessErr = &contractapierror.AuthRequired{API: ae}
+			businessErr = &apierror.AuthRequired{API: ae}
 		} else {
 			businessErr = &ae
 		}

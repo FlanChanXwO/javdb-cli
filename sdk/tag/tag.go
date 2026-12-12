@@ -3,10 +3,10 @@ package tag
 
 import "context"
 
-// Doc contains one zone's bilingual taxonomy.
-type Doc struct {
+// Taxonomy contains one zone's bilingual taxonomy.
+type Taxonomy struct {
 	Zone       string     `json:"zone"`
-	Type       int        `json:"type"`
+	ZoneCode   int        `json:"type"`
 	Categories []Category `json:"categories"`
 }
 
@@ -27,5 +27,5 @@ type Tag struct {
 
 // Reader fetches bilingual taxonomy without local disk access.
 type Reader interface {
-	Fetch(context.Context, string) (*Doc, error)
+	Fetch(ctx context.Context, zone string) (*Taxonomy, error)
 }

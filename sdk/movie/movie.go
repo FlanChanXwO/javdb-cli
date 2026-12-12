@@ -79,7 +79,7 @@ type ReviewReader interface {
 	ListReviews(ctx context.Context, id string, request ReviewsRequest) ([]Review, error)
 }
 
-// Service groups the movie capabilities provided by the JavDB client.
+// Service groups movie lookup, search, magnets, and reviews.
 type Service interface {
 	Reader
 	NumberResolver

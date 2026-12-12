@@ -94,13 +94,13 @@ func WatchedMoviesContext(e *UserEndpoint, ctx context.Context) ([]map[string]an
 // WantMoviesContext 携带取消信号拉取全部想看影片。
 func WantMoviesContext(e *UserEndpoint, ctx context.Context) ([]map[string]any, error) {
 	return AllPages(func(p int) ([]map[string]any, error) {
-		return ReviewMoviesPageContext(e, ctx, sdklibrary.StatusWantWatch, p)
+		return ReviewMoviesPageContext(e, ctx, sdklibrary.StatusWantToWatch, p)
 	}, 0)
 }
 
 // MarkContext 携带取消信号提交 POST /api/v1/movies/{id}/reviews。
 func MarkContext(e *UserEndpoint, ctx context.Context, movieID, status string, score int, content string) (map[string]any, error) {
-	if status != sdklibrary.StatusWatched && status != sdklibrary.StatusWantWatch {
+	if status != sdklibrary.StatusWatched && status != sdklibrary.StatusWantToWatch {
 		return nil, fmt.Errorf("status must be watched or want_watch")
 	}
 	var data map[string]json.RawMessage

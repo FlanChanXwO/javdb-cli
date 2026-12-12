@@ -10,7 +10,7 @@ import (
 
 	transport "github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/endpoint/search"
-	contractmodel "github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
+	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
 )
 
 func TestMovieEndpointResolveMovieIDUsesSafeSearch(t *testing.T) {
@@ -90,7 +90,7 @@ func TestMovieEndpointResolveMovieIDUsesSafeSearch(t *testing.T) {
 
 func newMovieEndpointForTest(t *testing.T, host string) *MovieEndpoint {
 	t.Helper()
-	client, err := transport.New(contractmodel.Options{Host: host})
+	client, err := transport.New(model.Options{Host: host})
 	if err != nil {
 		t.Fatalf("new transport client: %v", err)
 	}

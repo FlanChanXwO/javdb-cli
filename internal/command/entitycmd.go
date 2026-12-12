@@ -80,7 +80,7 @@ func New(kind, use, short string, options *session.Options, streams *environment
 	cmd.Flags().StringVar(&zone, "zone", native.ZoneCensored, "censored|uncensored|western|fc2")
 	cmd.Flags().StringArrayVar(&tagRefs, "tag", nil, i18n.T("flag.tag"))
 	cmd.Flags().StringArrayVar(&main, "main", nil, i18n.T("flag.main"))
-	cmd.Flags().StringVar(&sort, "sort", native.SortRelease, "hit|release|score|update|want_watch_count|watched_count")
+	cmd.Flags().StringVar(&sort, "sort", native.SortReleaseDate, "hit|release|score|update|want_watch_count|watched_count")
 	cmd.Flags().StringVar(&order, "order", native.OrderDescending, "asc|desc")
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
 	cmd.Flags().IntVar(&limit, "limit", native.DefaultEntityMoviesLimit, i18n.T("flag.limit"))

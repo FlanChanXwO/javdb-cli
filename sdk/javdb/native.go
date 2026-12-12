@@ -50,18 +50,18 @@ type EntityResolver interface {
 	Resolve(ctx context.Context, kind, ref, zone string) (string, error)
 }
 
-// Filmography retrieves works for a JavDB entity, using source filters.
-type Filmography interface {
+// FilmographyReader retrieves works for a JavDB entity, using source filters.
+type FilmographyReader interface {
 	ListMovies(ctx context.Context, kind, id string, query EntityMoviesQuery) (movie.Page, error)
 	AllMovies(ctx context.Context, kind, id string, query EntityMoviesQuery, maxPages int) ([]movie.Movie, error)
 }
 
-// Entities groups the entity capabilities provided by the JavDB client.
-type Entities interface {
+// EntityService groups the entity capabilities provided by the JavDB client.
+type EntityService interface {
 	entity.Reader
 	entity.Searcher
 	EntityResolver
-	Filmography
+	FilmographyReader
 }
 
 // Client exposes JavDB-specific operations through the shared source.

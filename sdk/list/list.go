@@ -8,16 +8,16 @@ import (
 
 // Membership reports whether a movie belongs to one of the current user's lists.
 type Membership struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Privacy     string `json:"privacy,omitempty"`
-	IsDefault   bool   `json:"is_default"`
-	MoviesCount int    `json:"movies_count"`
-	HasMovie    bool   `json:"has_movie"`
+	ListID     string `json:"id"`
+	Name       string `json:"name"`
+	Privacy    string `json:"privacy,omitempty"`
+	IsDefault  bool   `json:"is_default"`
+	MovieCount int    `json:"movies_count"`
+	HasMovie   bool   `json:"has_movie"`
 }
 
-// Memberships reads and changes the movie membership of existing lists.
-type Memberships interface {
+// MembershipService reads and changes the movie membership of existing lists.
+type MembershipService interface {
 	ListMemberships(ctx context.Context, movieID string) ([]Membership, error)
 	AddMovie(ctx context.Context, listID, movieID string) error
 	RemoveMovie(ctx context.Context, listID, movieID string) error
@@ -31,9 +31,9 @@ type Reader interface {
 // Service groups list lookups, discovery and membership operations.
 type Service interface {
 	Reader
-	Memberships
-	Mine(ctx context.Context, page, limit int, sortBy string) (Page, error)
-	Related(ctx context.Context, movieID string, page, limit int) (Page, error)
+	MembershipService
+	ListMine(ctx context.Context, page, limit int, sortBy string) (Page, error)
+	ListRelated(ctx context.Context, movieID string, page, limit int) (Page, error)
 }
 
 // List retains source-local identity and the complete list metadata payload.

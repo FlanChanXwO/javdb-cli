@@ -44,7 +44,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 		},
 		RunOne: func(c *session.Client, ctx context.Context, input record.Envelope) (record.Envelope, error) {
 			ref := record.ConsumerRef(input)
-			status := sdklibrary.StatusWantWatch
+			status := sdklibrary.StatusWantToWatch
 			if watched {
 				status = sdklibrary.StatusWatched
 			}
@@ -58,7 +58,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 		},
 		Legacy: func(args []string) error {
 			return session.WithRequiredAuth(options, streams.Err, func(c *session.Client) error {
-				status := sdklibrary.StatusWantWatch
+				status := sdklibrary.StatusWantToWatch
 				message := "mark.want"
 				if watched {
 					status = sdklibrary.StatusWatched

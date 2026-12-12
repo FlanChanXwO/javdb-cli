@@ -79,7 +79,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 	}
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
 	cmd.Flags().IntVar(&limit, "limit", native.DefaultListLimit, i18n.T("flag.limit"))
-	cmd.Flags().StringVar(&sortBy, "sort-by", native.SortCreated, "created|name|movies_count|views_count|updated|default")
+	cmd.Flags().StringVar(&sortBy, "sort-by", native.SortCreationTime, "created|name|movies_count|views_count|updated|default")
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/client"
-	contractmodel "github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
+	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
 )
 
 func TestRankingPeriod(t *testing.T) {
@@ -44,7 +44,7 @@ func TestRankingsMoviesQueryMapping(t *testing.T) {
 	}))
 	defer server.Close()
 
-	apiClient, err := client.New(contractmodel.Options{Host: server.URL})
+	apiClient, err := client.New(model.Options{Host: server.URL})
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestRankingsPlaybackQueryMapping(t *testing.T) {
 	}))
 	defer server.Close()
 
-	apiClient, err := client.New(contractmodel.Options{Host: server.URL})
+	apiClient, err := client.New(model.Options{Host: server.URL})
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}

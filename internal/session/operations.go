@@ -8,7 +8,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/library"
 	sdklist "github.com/FlanChanXwO/javdb-cli/sdk/list"
 	"github.com/FlanChanXwO/javdb-cli/sdk/ranking"
-	contracttag "github.com/FlanChanXwO/javdb-cli/sdk/tag"
+	"github.com/FlanChanXwO/javdb-cli/sdk/tag"
 )
 
 // call 注入单请求认证恢复，并按命令约定提前检查本机账号。
@@ -25,7 +25,7 @@ func call[T any](c *Client, ctx context.Context, required bool, fn func(context.
 // MyLists 读取默认账号的一页片单。
 func (c *Client) MyLists(ctx context.Context, page, limit int, sortBy string) (display.QueryResult, error) {
 	return call(c, ctx, true, func(ctx context.Context) (display.QueryResult, error) {
-		return queryListPage(c.Client.Lists().Mine(ctx, page, limit, sortBy))
+		return listPageData(c.Client.Lists().ListMine(ctx, page, limit, sortBy))
 	})
 }
 
@@ -39,7 +39,7 @@ func (c *Client) ListInfo(ctx context.Context, listID string) (map[string]any, e
 // RelatedLists 读取和指定影片相关的一页片单。
 func (c *Client) RelatedLists(ctx context.Context, movieID string, page, limit int) (display.QueryResult, error) {
 	return call(c, ctx, false, func(ctx context.Context) (display.QueryResult, error) {
-		return queryListPage(c.Client.Lists().Related(ctx, movieID, page, limit))
+		return listPageData(c.Client.Lists().ListRelated(ctx, movieID, page, limit))
 	})
 }
 
@@ -76,7 +76,7 @@ func (c *Client) WatchedMovies(ctx context.Context) ([]map[string]any, error) {
 // WantMovies 聚合默认账号想看的影片。
 func (c *Client) WantMovies(ctx context.Context) ([]map[string]any, error) {
 	return call(c, ctx, true, func(ctx context.Context) ([]map[string]any, error) {
-		return movieMaps(c.Client.Library().AllWanted(ctx))
+		return movieMaps(c.Client.Library().AllWantToWatch(ctx))
 	})
 }
 
@@ -102,12 +102,12 @@ func (c *Client) Collected(ctx context.Context, kind string) ([]map[string]any, 
 // RecentViewed 读取默认账号的近期浏览记录。
 func (c *Client) RecentViewed(ctx context.Context) ([]map[string]any, error) {
 	return call(c, ctx, true, func(ctx context.Context) ([]map[string]any, error) {
-		return movieMaps(c.Client.Library().AllRecent(ctx))
+		return movieMaps(c.Client.Library().ListRecent(ctx))
 	})
 }
 
 // LoadOrRefreshTaxonomy 读取本地目录或显式刷新。
-func (c *Client) LoadOrRefreshTaxonomy(ctx context.Context, zone string, force bool) (*contracttag.Doc, string, error) {
+func (c *Client) LoadOrRefreshTaxonomy(ctx context.Context, zone string, force bool) (*tag.Taxonomy, string, error) {
 	return c.loadTaxonomy(c.requestContext(ctx), zone, force)
 }
 
@@ -119,7 +119,7 @@ func (c *Client) ResolveTags(ctx context.Context, refs []string, zone string) ([
 // Browse 执行一页带来源筛选条件的浏览查询。
 func (c *Client) Browse(ctx context.Context, query native.BrowseQuery) (display.QueryResult, error) {
 	return call(c, ctx, false, func(ctx context.Context) (display.QueryResult, error) {
-		return queryPage(c.Client.JavDB().Browse(ctx, query))
+		return moviePageData(c.Client.JavDB().Browse(ctx, query))
 	})
 }
 
@@ -129,37 +129,37 @@ func (c *Client) ResolveMovieIDExact(ctx context.Context, number string) (string
 }
 
 // RankingsMovies 读取指定分区和周期的影片排行。
-func (c *Client) RankingsMovies(ctx context.Context, type_, period string) (display.QueryResult, error) {
+func (c *Client) RankingsMovies(ctx context.Context, zone, period string) (display.QueryResult, error) {
 	return call(c, ctx, false, func(ctx context.Context) (display.QueryResult, error) {
-		return queryPage(c.Client.Rankings().Movies(ctx, type_, period))
+		return moviePageData(c.Client.Rankings().ListMovies(ctx, zone, period))
 	})
 }
 
 // RankingsActors 读取指定周期的演员排行。
 func (c *Client) RankingsActors(ctx context.Context, period string) (display.QueryResult, error) {
 	return call(c, ctx, false, func(ctx context.Context) (display.QueryResult, error) {
-		return queryEntityPage(c.Client.Rankings().Actors(ctx, period))
+		return entityPageData(c.Client.Rankings().ListActors(ctx, period))
 	})
 }
 
 // RankingsPlayback 读取指定分区和周期的播放排行。
-func (c *Client) RankingsPlayback(ctx context.Context, filterBy, period string) (display.QueryResult, error) {
+func (c *Client) RankingsPlayback(ctx context.Context, zone, period string) (display.QueryResult, error) {
 	return call(c, ctx, false, func(ctx context.Context) (display.QueryResult, error) {
-		return queryPage(c.Client.Rankings().Playback(ctx, filterBy, period))
+		return moviePageData(c.Client.Rankings().ListPlaybackMovies(ctx, zone, period))
 	})
 }
 
 // Top250 按来源筛选条件读取一页 TOP250。
 func (c *Client) Top250(ctx context.Context, zone, year string, startRank, page, limit int, ignoreWatched bool) (display.QueryResult, error) {
 	return call(c, ctx, true, func(ctx context.Context) (display.QueryResult, error) {
-		return queryPage(c.Client.Rankings().Top250(ctx, ranking.TopRequest{Zone: zone, Year: year, StartRank: startRank, Page: page, Limit: limit, IgnoreWatched: ignoreWatched}))
+		return moviePageData(c.Client.Rankings().Top250(ctx, ranking.Top250Request{Zone: zone, Year: year, StartRank: startRank, Page: page, Limit: limit, IgnoreWatched: ignoreWatched}))
 	})
 }
 
 // Search 执行一页 JavDB 搜索并保留原始响应维度。
 func (c *Client) Search(ctx context.Context, query native.SearchQuery) (display.QueryResult, error) {
 	return call(c, ctx, false, func(ctx context.Context) (display.QueryResult, error) {
-		return queryPage(c.Client.JavDB().Search(ctx, query))
+		return moviePageData(c.Client.JavDB().Search(ctx, query))
 	})
 }
 

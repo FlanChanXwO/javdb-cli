@@ -14,7 +14,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/endpoint/browse"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/endpoint/search"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
-	contractapierror "github.com/FlanChanXwO/javdb-cli/sdk/apierror"
+	"github.com/FlanChanXwO/javdb-cli/sdk/apierror"
 	sdkentity "github.com/FlanChanXwO/javdb-cli/sdk/entity"
 	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
@@ -34,7 +34,7 @@ func NewEntity(c *client.Client, search *search.SearchEndpoint) *EntityEndpoint 
 }
 
 // EntityMoviesContext 携带取消信号通过 GET /api/v1/movies/tags 列出实体关联影片。
-func EntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID string, opt native.EntityMoviesQuery) (model.SearchResult, error) {
+func EntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID string, opt native.EntityMoviesQuery) (model.PagePayload, error) {
 	if opt.Zone == "" {
 		opt.Zone = native.ZoneCensored
 	}
@@ -45,18 +45,18 @@ func EntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID 
 		opt.Limit = native.DefaultEntityMoviesLimit
 	}
 	if opt.Sort == "" {
-		opt.Sort = native.SortRelease
+		opt.Sort = native.SortReleaseDate
 	}
 	if opt.Order == "" {
 		opt.Order = native.OrderDescending
 	}
-	mask, err := browse.BuildEntityFilter(kind, entityID, opt.Zone, opt.Main)
+	mask, err := browse.BuildEntityFilter(kind, entityID, opt.Zone, opt.MainFlags)
 	if err != nil {
 		return nil, err
 	}
 	params := map[string]string{
 		"filter_by":      mask,
-		"filter_by_tags": strings.Join(opt.Tags, ","),
+		"filter_by_tags": strings.Join(opt.TagIDs, ","),
 		"sort_by":        opt.Sort,
 		"order_by":       opt.Order,
 		"page":           strconv.Itoa(opt.Page),
@@ -64,7 +64,7 @@ func EntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID 
 	}
 	var data map[string]json.RawMessage
 	err = e.c.GetJSONContext(ctx, "/api/v1/movies/tags", params, &data)
-	return model.SearchResult(data), err
+	return model.PagePayload(data), err
 }
 
 // EntityDetailContext 携带取消信号拉取 GET /api/v1/{kind}s/{id}（合集为 lists/{id}）。
@@ -120,7 +120,7 @@ func ResolveEntityContext(e *EntityEndpoint, ctx context.Context, kind, ref, zon
 		// some payloads only nest without id field on success of path
 		return ref, nil
 	}
-	var rejected *contractapierror.AuthRequired
+	var rejected *apierror.AuthRequired
 	if errors.As(detailErr, &rejected) {
 		return "", detailErr
 	}
@@ -128,11 +128,11 @@ func ResolveEntityContext(e *EntityEndpoint, ctx context.Context, kind, ref, zon
 		return "", ctx.Err()
 	}
 	// 2) search by name
-	res, err := e.search.SearchContext(ctx, native.SearchQuery{Keyword: ref, Type: kind, Zone: zone, Page: 1})
+	res, err := e.search.SearchContext(ctx, native.SearchQuery{Keyword: ref, Dimension: kind, Zone: zone, Page: 1})
 	if err != nil {
 		return "", err
 	}
-	key := SearchTypeListKey(kind)
+	key := SearchDimensionKey(kind)
 	items := res.Named(key)
 	refCF := strings.ToLower(strings.TrimSpace(ref))
 	for _, it := range items {
@@ -147,11 +147,11 @@ func ResolveEntityContext(e *EntityEndpoint, ctx context.Context, kind, ref, zon
 	if len(items) > 0 {
 		return scalar.String(items[0]["id"]), nil
 	}
-	return "", &contractapierror.Error{Action: "NotFound", Message: fmt.Sprintf("no %s matching %q", kind, ref)}
+	return "", &apierror.Error{Action: "NotFound", Message: fmt.Sprintf("no %s matching %q", kind, ref)}
 }
 
-// SearchTypeListKey maps entity kind to search response list key.
-func SearchTypeListKey(kind string) string {
+// SearchDimensionKey 将实体类别映射到搜索响应的对象数组键。
+func SearchDimensionKey(kind string) string {
 	switch kind {
 	case sdkentity.KindActor:
 		return "actors"

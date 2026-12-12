@@ -133,7 +133,7 @@ func resolveUserListID(ctx context.Context, c *session.Client, ref string) (stri
 	var matchedByName string
 	seen := make(map[string]struct{})
 	for page := 1; ; page++ {
-		res, err := c.MyLists(ctx, page, 100, native.SortCreated)
+		res, err := c.MyLists(ctx, page, 100, native.SortCreationTime)
 		if err != nil {
 			return "", err
 		}

@@ -19,7 +19,7 @@ import (
 )
 
 type assetDownloader interface {
-	Download(context.Context, sdkmedia.MovieAsset, string) (int64, error)
+	Download(context.Context, sdkmedia.Asset, string) (int64, error)
 }
 
 // stdinLineLimit 是 stdin 单行记录的明确上限：64 KiB。
@@ -101,7 +101,7 @@ func downloadAssetsStream(ctx context.Context, c assetDownloader, streams *envir
 		if firstRecord == nil {
 			return i18n.Errorf("assets.input_required")
 		}
-		written, err := c.Download(ctx, sdkmedia.MovieAsset{Type: firstRecord.Type, URL: firstRecord.URL}, out)
+		written, err := c.Download(ctx, sdkmedia.Asset{Type: firstRecord.Type, URL: firstRecord.URL}, out)
 		if err != nil {
 			return err
 		}
@@ -143,7 +143,7 @@ func downloadAutoNamed(ctx context.Context, c assetDownloader, record assetRecor
 	switch record.Type {
 	case sdkmedia.TypeVideo:
 		target := filepath.Join(dir, fmt.Sprintf("video-%03d.mp4", pos))
-		if _, err := c.Download(ctx, sdkmedia.MovieAsset{Type: record.Type, URL: record.URL}, target); err != nil {
+		if _, err := c.Download(ctx, sdkmedia.Asset{Type: record.Type, URL: record.URL}, target); err != nil {
 			return "", err
 		}
 		return target, nil
@@ -162,10 +162,10 @@ func downloadAutoNamed(ctx context.Context, c assetDownloader, record assetRecor
 			return cleanupErr
 		}
 		tmp := filepath.Join(tmpDir, "image.raw")
-		if _, err := c.Download(ctx, sdkmedia.MovieAsset{Type: record.Type, URL: record.URL}, tmp); err != nil {
+		if _, err := c.Download(ctx, sdkmedia.Asset{Type: record.Type, URL: record.URL}, tmp); err != nil {
 			return "", cleanupDir(err)
 		}
-		format, ok := sdkmedia.ImageFormat(tmp)
+		format, ok := sdkmedia.DetectImageFormat(tmp)
 		if !ok {
 			return "", cleanupDir(i18n.Errorf("assets.unrecognized_image"))
 		}

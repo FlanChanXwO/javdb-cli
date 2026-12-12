@@ -21,21 +21,21 @@ type Client struct {
 	// proxy 是 WithProxy 的原始值，用于惰性装配反搜 HTTP client。
 	proxy string
 
-	reverseSearch imagesearch.ReverseSearchOptions
-	reverseHTTP   *http.Client
-	reverseOnce   sync.Once
-	reverseErr    error
+	imageSearch      imagesearch.Options
+	imageSearchHTTP  *http.Client
+	imageSearchOnce  sync.Once
+	imageSearchError error
 }
 
 // Options 配置同进程 JavDB 源及其反搜传输。
 type Options struct {
-	Host          string
-	Token         string
-	Proxy         string
-	DeviceUUID    string
-	Timeout       time.Duration
-	Lang          string
-	ReverseSearch imagesearch.ReverseSearchOptions
+	Host        string
+	Token       string
+	Proxy       string
+	DeviceUUID  string
+	Timeout     time.Duration
+	Language    string
+	ImageSearch imagesearch.Options
 }
 
 // New 构造共享 transport，不发起网络请求。
@@ -44,34 +44,34 @@ func New(o Options) (*Client, error) {
 	if u, ok := settings.HostURLs[o.Host]; ok {
 		base = u
 	}
-	api, err := appapi.New(model.Options{Host: base, Token: o.Token, DeviceUUID: o.DeviceUUID, Proxy: o.Proxy, Timeout: o.Timeout, Lang: o.Lang})
+	api, err := appapi.New(model.Options{Host: base, Token: o.Token, DeviceUUID: o.DeviceUUID, Proxy: o.Proxy, Timeout: o.Timeout, Language: o.Language})
 	if err != nil {
 		return nil, err
 	}
-	return &Client{api: api, proxy: o.Proxy, reverseSearch: o.ReverseSearch}, nil
+	return &Client{api: api, proxy: o.Proxy, imageSearch: o.ImageSearch}, nil
 }
 
-// reverseHTTPClient 装配反搜 HTTP client；WithProxy 的最终代理同时用于图片
+// imageSearchHTTPClient 装配反搜 HTTP client；WithProxy 的最终代理同时用于图片
 // URL、provider 与 JavDB 请求。构建是惰性的，New 保持无网络。
 // transport 使用 httpx（tls-client），与 JavDB transport 一样支持 CLI 接受的
 // http/https/socks4/socks4a/socks5/socks5h 全部代理 scheme；该 client 只供
 // SDK 内部使用，不通过公开方法暴露。
-func (c *Client) reverseHTTPClient() (*http.Client, error) {
-	c.reverseOnce.Do(func() {
+func (c *Client) imageSearchHTTPClient() (*http.Client, error) {
+	c.imageSearchOnce.Do(func() {
 		if c.proxy == "" {
-			c.reverseHTTP = http.DefaultClient
+			c.imageSearchHTTP = http.DefaultClient
 			return
 		}
 		transport, err := proxyutil.Transport(c.proxy)
 		if err != nil {
-			c.reverseErr = err
+			c.imageSearchError = err
 			return
 		}
 		if transport == nil {
-			c.reverseHTTP = http.DefaultClient
+			c.imageSearchHTTP = http.DefaultClient
 			return
 		}
-		c.reverseHTTP = &http.Client{Transport: transport}
+		c.imageSearchHTTP = &http.Client{Transport: transport}
 	})
-	return c.reverseHTTP, c.reverseErr
+	return c.imageSearchHTTP, c.imageSearchError
 }

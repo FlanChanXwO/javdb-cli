@@ -4,11 +4,11 @@ import (
 	"context"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/storage/tags"
-	contracttag "github.com/FlanChanXwO/javdb-cli/sdk/tag"
+	"github.com/FlanChanXwO/javdb-cli/sdk/tag"
 )
 
 // fetchAndSaveTaxonomy 获取远程目录后由 session 持久化。
-func (c *Client) fetchAndSaveTaxonomy(ctx context.Context, zone string) (*contracttag.Doc, error) {
+func (c *Client) fetchAndSaveTaxonomy(ctx context.Context, zone string) (*tag.Taxonomy, error) {
 	doc, err := c.Client.Tags().Fetch(ctx, zone)
 	if err != nil {
 		return doc, err
@@ -21,7 +21,7 @@ func (c *Client) fetchAndSaveTaxonomy(ctx context.Context, zone string) (*contra
 }
 
 // loadTaxonomy 沿用缺失或显式刷新时获取的缓存策略。
-func (c *Client) loadTaxonomy(ctx context.Context, zone string, force bool) (*contracttag.Doc, string, error) {
+func (c *Client) loadTaxonomy(ctx context.Context, zone string, force bool) (*tag.Taxonomy, string, error) {
 	path, err := tags.Path(zone)
 	if err != nil {
 		return nil, "", err

@@ -56,15 +56,15 @@ func javdbServer(t *testing.T, movies []map[string]any, details map[string]map[s
 
 type memoryCache struct {
 	mu      sync.Mutex
-	entries map[string]sdkimagesearch.ReverseSearchResponse
+	entries map[string]sdkimagesearch.Response
 	calls   int
 }
 
 func newMemoryCache() *memoryCache {
-	return &memoryCache{entries: map[string]sdkimagesearch.ReverseSearchResponse{}}
+	return &memoryCache{entries: map[string]sdkimagesearch.Response{}}
 }
 
-func (c *memoryCache) Get(_ context.Context, key string) (sdkimagesearch.ReverseSearchResponse, bool, error) {
+func (c *memoryCache) Get(_ context.Context, key string) (sdkimagesearch.Response, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.calls++
@@ -72,7 +72,7 @@ func (c *memoryCache) Get(_ context.Context, key string) (sdkimagesearch.Reverse
 	return response, ok, nil
 }
 
-func (c *memoryCache) Put(_ context.Context, key string, response sdkimagesearch.ReverseSearchResponse) error {
+func (c *memoryCache) Put(_ context.Context, key string, response sdkimagesearch.Response) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.calls++
@@ -80,24 +80,24 @@ func (c *memoryCache) Put(_ context.Context, key string, response sdkimagesearch
 	return nil
 }
 
-func TestReverseSearchExternalSource(t *testing.T) {
+func TestImageSearchExternalSource(t *testing.T) {
 	server := providerServer(t, `{"results":[{"video_code":"SSIS-589","best_similarity":95.2,"frames":[
 		{"image_name":"SSIS-589_01-04-53.jpg","similarity":95.2}]}]}`)
 	defer server.Close()
 
-	client, err := javdb.New(javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{Retries: 1}))
+	client, err := javdb.New(javdb.WithImageSearch(sdkimagesearch.Options{Retries: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	response, err := client.ImageSearch().Search(context.Background(), sdkimagesearch.ReverseSearchRequest{
+	response, err := client.ImageSearch().Search(context.Background(), sdkimagesearch.Request{
 		Image:    testJPEG,
 		Filename: "frame.jpg",
-		Source:   sdkimagesearch.ReverseSearchSource{Name: "test", URL: server.URL},
+		Source:   sdkimagesearch.Source{Name: "test", URL: server.URL},
 	})
 	if err != nil {
 		t.Fatalf("ReverseSearch: %v", err)
 	}
-	if len(response.Candidates) != 1 || response.Candidates[0].VideoCode != "SSIS-589" {
+	if len(response.Candidates) != 1 || response.Candidates[0].Number != "SSIS-589" {
 		t.Fatalf("candidates = %+v", response.Candidates)
 	}
 	if response.Candidates[0].Frames[0].Timestamp != "" {
@@ -105,26 +105,26 @@ func TestReverseSearchExternalSource(t *testing.T) {
 	}
 }
 
-func TestReverseSearchCacheHitSkipsProvider(t *testing.T) {
+func TestImageSearchCacheHitSkipsProvider(t *testing.T) {
 	cache := newMemoryCache()
 	server := providerServer(t, "never reached")
 	defer server.Close()
 
-	client, err := javdb.New(javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{
+	client, err := javdb.New(javdb.WithImageSearch(sdkimagesearch.Options{
 		Cache:   cache,
 		Retries: 1,
 	}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	request := sdkimagesearch.ReverseSearchRequest{
+	request := sdkimagesearch.Request{
 		Image:    testJPEG,
 		Filename: "frame.jpg",
-		Source:   sdkimagesearch.ReverseSearchSource{Name: "test", URL: server.URL},
+		Source:   sdkimagesearch.Source{Name: "test", URL: server.URL},
 	}
 	// Prefill a cache key containing the source prefix and the existing image digest.
-	expected := sdkimagesearch.ReverseSearchResponse{Source: "test", Candidates: []sdkimagesearch.ReverseSearchCandidate{
-		{VideoCode: "SSIS-589"},
+	expected := sdkimagesearch.Response{Source: "test", Candidates: []sdkimagesearch.Candidate{
+		{Number: "SSIS-589"},
 	}}
 	_ = cache.Put(context.Background(), "test:"+sha256Hex(t, testJPEG), expected)
 
@@ -132,7 +132,7 @@ func TestReverseSearchCacheHitSkipsProvider(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReverseSearch: %v", err)
 	}
-	if response.Candidates[0].VideoCode != "SSIS-589" {
+	if response.Candidates[0].Number != "SSIS-589" {
 		t.Fatalf("cached response not returned: %+v", response.Candidates)
 	}
 
@@ -144,7 +144,7 @@ func TestReverseSearchCacheHitSkipsProvider(t *testing.T) {
 	}
 }
 
-func TestSearchByImageLinksCandidatesInOrder(t *testing.T) {
+func TestSearchAndLinkLinksCandidatesInOrder(t *testing.T) {
 	provider := providerServer(t, `{"results":[
 		{"video_code":"SSIS-589","best_similarity":95.2,"frames":[]},
 		{"video_code":"HZGD-246","best_similarity":90.0,"frames":[]},
@@ -165,15 +165,15 @@ func TestSearchByImageLinksCandidatesInOrder(t *testing.T) {
 	)
 	defer javdbServer.Close()
 
-	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{Retries: 1}))
+	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithImageSearch(sdkimagesearch.Options{Retries: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	result, err := client.ImageSearch().SearchAndLink(context.Background(), sdkimagesearch.ReverseSearchRequest{
+	result, err := client.ImageSearch().SearchAndLink(context.Background(), sdkimagesearch.Request{
 		Image:    testJPEG,
 		Filename: "frame.jpg",
-		Source:   sdkimagesearch.ReverseSearchSource{Name: "test", URL: provider.URL},
-	}, sdkimagesearch.ImageSearchOptions{})
+		Source:   sdkimagesearch.Source{Name: "test", URL: provider.URL},
+	}, sdkimagesearch.LinkOptions{})
 	if err != nil {
 		t.Fatalf("SearchByImage: %v", err)
 	}
@@ -186,8 +186,8 @@ func TestSearchByImageLinksCandidatesInOrder(t *testing.T) {
 		if match.Error != nil {
 			t.Errorf("match %d has error: %v", index, match.Error)
 		}
-		if match.Candidate.VideoCode != want[index] {
-			t.Errorf("match %d order = %s, want %s", index, match.Candidate.VideoCode, want[index])
+		if match.Candidate.Number != want[index] {
+			t.Errorf("match %d order = %s, want %s", index, match.Candidate.Number, want[index])
 		}
 		if match.MovieID != map[string]string{"SSIS-589": "id-a", "HZGD-246": "id-b", "MIDV-854": "id-c"}[want[index]] {
 			t.Errorf("match %d movie id = %q", index, match.MovieID)
@@ -198,7 +198,7 @@ func TestSearchByImageLinksCandidatesInOrder(t *testing.T) {
 	}
 }
 
-func TestSearchByImagePartialFailureKeepsOrder(t *testing.T) {
+func TestSearchAndLinkPartialFailureKeepsOrder(t *testing.T) {
 	provider := providerServer(t, `{"results":[
 		{"video_code":"SSIS-589","best_similarity":95.2,"frames":[]},
 		{"video_code":"GHOST-999","best_similarity":10.0,"frames":[]}]}`)
@@ -210,15 +210,15 @@ func TestSearchByImagePartialFailureKeepsOrder(t *testing.T) {
 	)
 	defer javdbServer.Close()
 
-	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{Retries: 1}))
+	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithImageSearch(sdkimagesearch.Options{Retries: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	result, err := client.ImageSearch().SearchAndLink(context.Background(), sdkimagesearch.ReverseSearchRequest{
+	result, err := client.ImageSearch().SearchAndLink(context.Background(), sdkimagesearch.Request{
 		Image:    testJPEG,
 		Filename: "frame.jpg",
-		Source:   sdkimagesearch.ReverseSearchSource{Name: "test", URL: provider.URL},
-	}, sdkimagesearch.ImageSearchOptions{})
+		Source:   sdkimagesearch.Source{Name: "test", URL: provider.URL},
+	}, sdkimagesearch.LinkOptions{})
 	if err != nil {
 		t.Fatalf("SearchByImage: %v", err)
 	}
@@ -234,9 +234,9 @@ func TestSearchByImagePartialFailureKeepsOrder(t *testing.T) {
 	}
 }
 
-// TestSearchByImageSkipMovieDetail resolves only movie IDs when SkipMovieDetail is true.
+// TestSearchAndLinkSkipMovieDetail resolves only movie IDs when SkipMovieDetail is true.
 // It skips details, populates Match.MovieID, and leaves Match.Movie nil.
-func TestSearchByImageSkipMovieDetail(t *testing.T) {
+func TestSearchAndLinkSkipMovieDetail(t *testing.T) {
 	provider := providerServer(t, `{"results":[
 		{"video_code":"SSIS-589","best_similarity":95.2,"frames":[]}]}`)
 	defer provider.Close()
@@ -247,15 +247,15 @@ func TestSearchByImageSkipMovieDetail(t *testing.T) {
 	)
 	defer javdbServer.Close()
 
-	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{Retries: 1}))
+	client, err := javdb.New(javdb.WithHost(javdbServer.URL), javdb.WithImageSearch(sdkimagesearch.Options{Retries: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	result, err := client.ImageSearch().SearchAndLink(context.Background(), sdkimagesearch.ReverseSearchRequest{
+	result, err := client.ImageSearch().SearchAndLink(context.Background(), sdkimagesearch.Request{
 		Image:    testJPEG,
 		Filename: "frame.jpg",
-		Source:   sdkimagesearch.ReverseSearchSource{Name: "test", URL: provider.URL},
-	}, sdkimagesearch.ImageSearchOptions{SkipMovieDetail: true})
+		Source:   sdkimagesearch.Source{Name: "test", URL: provider.URL},
+	}, sdkimagesearch.LinkOptions{SkipMovieDetail: true})
 	if err != nil {
 		t.Fatalf("SearchByImage: %v", err)
 	}
@@ -274,7 +274,7 @@ func TestSearchByImageSkipMovieDetail(t *testing.T) {
 	}
 }
 
-func TestResolveMovieIDExactCaseInsensitive(t *testing.T) {
+func TestResolveNumberExactCaseInsensitive(t *testing.T) {
 	javdbServer := javdbServer(t,
 		[]map[string]any{{"number": "midv-854", "id": "id-c"}},
 		nil,
@@ -293,7 +293,7 @@ func TestResolveMovieIDExactCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestResolveMovieIDExactRejectsZeroAndMultiple(t *testing.T) {
+func TestResolveNumberExactRejectsZeroAndMultiple(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		movies []map[string]any
@@ -319,12 +319,12 @@ func TestResolveMovieIDExactRejectsZeroAndMultiple(t *testing.T) {
 	}
 }
 
-func TestReverseSearchRejectsEmptyImage(t *testing.T) {
+func TestImageSearchRejectsEmptyImage(t *testing.T) {
 	client, err := javdb.New()
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if _, err := client.ImageSearch().Search(context.Background(), sdkimagesearch.ReverseSearchRequest{}); err == nil {
+	if _, err := client.ImageSearch().Search(context.Background(), sdkimagesearch.Request{}); err == nil {
 		t.Fatal("ReverseSearch accepted empty image bytes")
 	}
 }
@@ -335,34 +335,34 @@ func sha256Hex(t *testing.T, raw []byte) string {
 	return fmt.Sprintf("%x", sum)
 }
 
-// TestReverseSearchCacheIsolatedBySource switches providers on one Client and cache.
+// TestImageSearchCacheIsolatedBySource switches providers on one Client and cache.
 // The second provider must use its own isolated entry.
-func TestReverseSearchCacheIsolatedBySource(t *testing.T) {
+func TestImageSearchCacheIsolatedBySource(t *testing.T) {
 	cache := newMemoryCache()
 	first := providerServer(t, `{"results":[{"video_code":"SSIS-589","best_similarity":95.2,"frames":[]}]}`)
 	defer first.Close()
 	second := providerServer(t, `{"results":[{"video_code":"HZGD-246","best_similarity":90.0,"frames":[]}]}`)
 	defer second.Close()
 
-	client, err := javdb.New(javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{
+	client, err := javdb.New(javdb.WithImageSearch(sdkimagesearch.Options{
 		Cache:   cache,
 		Retries: 1,
 	}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	request := func(sourceURL, name string) sdkimagesearch.ReverseSearchRequest {
-		return sdkimagesearch.ReverseSearchRequest{
+	request := func(sourceURL, name string) sdkimagesearch.Request {
+		return sdkimagesearch.Request{
 			Image:    testJPEG,
 			Filename: "frame.jpg",
-			Source:   sdkimagesearch.ReverseSearchSource{Name: name, URL: sourceURL},
+			Source:   sdkimagesearch.Source{Name: name, URL: sourceURL},
 		}
 	}
 	firstResult, err := client.ImageSearch().Search(context.Background(), request(first.URL, "src-a"))
 	if err != nil {
 		t.Fatalf("first ReverseSearch: %v", err)
 	}
-	if firstResult.Candidates[0].VideoCode != "SSIS-589" {
+	if firstResult.Candidates[0].Number != "SSIS-589" {
 		t.Fatalf("first source result = %+v", firstResult.Candidates)
 	}
 	// The same image with a different source must reach the second provider.
@@ -370,7 +370,7 @@ func TestReverseSearchCacheIsolatedBySource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second ReverseSearch: %v", err)
 	}
-	if secondResult.Candidates[0].VideoCode != "HZGD-246" {
+	if secondResult.Candidates[0].Number != "HZGD-246" {
 		t.Fatalf("second source leaked the first source cache: %+v", secondResult.Candidates)
 	}
 	// Repeating the same source hits cache without adding entries or calling Put.
@@ -387,10 +387,10 @@ func TestReverseSearchCacheIsolatedBySource(t *testing.T) {
 	}
 }
 
-// TestReverseSearchRejectsInvalidImages rejects empty, unknown-format and oversized images
+// TestImageSearchRejectsInvalidImages rejects empty, unknown-format and oversized images
 // using the CLI contract, before cache access or upload.
-func TestReverseSearchRejectsInvalidImages(t *testing.T) {
-	client, err := javdb.New(javdb.WithReverseSearch(sdkimagesearch.ReverseSearchOptions{Retries: 1}))
+func TestImageSearchRejectsInvalidImages(t *testing.T) {
+	client, err := javdb.New(javdb.WithImageSearch(sdkimagesearch.Options{Retries: 1}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -405,7 +405,7 @@ func TestReverseSearchRejectsInvalidImages(t *testing.T) {
 		{name: "oversize", raw: oversize},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := client.ImageSearch().Search(context.Background(), sdkimagesearch.ReverseSearchRequest{Image: tc.raw}); err == nil {
+			if _, err := client.ImageSearch().Search(context.Background(), sdkimagesearch.Request{Image: tc.raw}); err == nil {
 				t.Fatal("ReverseSearch accepted invalid image bytes")
 			}
 		})

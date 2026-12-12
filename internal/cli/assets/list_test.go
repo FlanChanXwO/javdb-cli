@@ -354,7 +354,7 @@ func TestListHumanOutputPropagatesWriterError(t *testing.T) {
 	err := renderAssetList(
 		listErrorWriter{},
 		record.OutputHuman,
-		[]sdkmedia.MovieAssetInfo{{Asset: sdkmedia.MovieAsset{Type: "image", URL: "https://media.example.test/image.jpg"}}},
+		[]sdkmedia.AssetWithMetadata{{Asset: sdkmedia.Asset{Type: "image", URL: "https://media.example.test/image.jpg"}}},
 		[]string{"thumbnail"},
 	)
 	if !errors.Is(err, errListWriter) {

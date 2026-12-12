@@ -23,7 +23,7 @@ func NewSearch(options *session.Options, streams *environment.Streams) *cobra.Co
 	runOne := func(c *session.Client, ctx context.Context, keyword string) ([]map[string]any, error) {
 		res, err := c.Search(ctx, native.SearchQuery{
 			Keyword: keyword,
-			Page:    page, Limit: limit, Zone: zone, Type: sdkentity.KindList,
+			Page:    page, Limit: limit, Zone: zone, Dimension: sdkentity.KindList,
 		})
 		if err != nil {
 			return nil, err

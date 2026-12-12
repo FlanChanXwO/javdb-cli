@@ -12,7 +12,6 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/endpoint/route"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
 	"github.com/FlanChanXwO/javdb-cli/sdk/apierror"
-	contractapierror "github.com/FlanChanXwO/javdb-cli/sdk/apierror"
 )
 
 // TestSelectAutoHostWithInjectedProbe 验证 appapi 组合层用注入 probe 完成自动选线，
@@ -82,7 +81,7 @@ func TestCapabilitiesShareTransportState(t *testing.T) {
 }
 
 func TestErrorAndAuthRequiredMatch(t *testing.T) {
-	base := &contractapierror.Error{Action: "search", Message: "boom"}
+	base := &apierror.Error{Action: "search", Message: "boom"}
 	var apiErr *apierror.Error
 	if !errors.As(base, &apiErr) {
 		t.Fatal("errors.As(*apierror.Error) failed")
@@ -95,7 +94,7 @@ func TestErrorAndAuthRequiredMatch(t *testing.T) {
 }
 
 func TestSearchResultAccessorsStable(t *testing.T) {
-	result := model.SearchResult{"movies": json.RawMessage(`[{"id":"movie-1"}]`)}
+	result := model.PagePayload{"movies": json.RawMessage(`[{"id":"movie-1"}]`)}
 	movies := result.Movies()
 	if len(movies) != 1 || movies[0]["id"] != "movie-1" {
 		t.Fatalf("SearchResult.Movies() = %#v", movies)

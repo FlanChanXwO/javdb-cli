@@ -33,7 +33,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 			}
 		}
 		res, err := c.Browse(ctx, native.BrowseQuery{
-			Zone: zone, Main: mainFlags, TagIDs: tagIDs,
+			Zone: zone, MainFlags: mainFlags, TagIDs: tagIDs,
 			Year: year, Month: month, Sort: sort, Order: order,
 			Page: page, Limit: limit,
 		})
@@ -70,7 +70,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 	cmd.Flags().StringArrayVar(&mainFlags, "main", nil, i18n.T("flag.main"))
 	cmd.Flags().StringVar(&year, "year", "", i18n.T("flag.year"))
 	cmd.Flags().StringVar(&month, "month", "", i18n.T("flag.month"))
-	cmd.Flags().StringVar(&sort, "sort", native.SortHit, "hit|release|score|update|want_watch_count|watched_count")
+	cmd.Flags().StringVar(&sort, "sort", native.SortPopularity, "hit|release|score|update|want_watch_count|watched_count")
 	cmd.Flags().StringVar(&order, "order", native.OrderDescending, "asc|desc")
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
 	cmd.Flags().IntVar(&limit, "limit", native.DefaultBrowseLimit, i18n.T("flag.limit"))

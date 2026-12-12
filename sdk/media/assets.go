@@ -17,19 +17,19 @@ const (
 )
 
 // AssetsFromMovie extracts thumbnail, cover, preview images and video in display order. Missing assets are skipped.
-func AssetsFromMovie(detail movie.Movie) []MovieAsset {
+func AssetsFromMovie(detail movie.Movie) []Asset {
 	assets, _ := movieAssetsWithDescriptions(detail.Fields)
 	return assets
 }
 
-// Descriptions returns TTY-only labels in the same order as AssetsFromMovie.
-func Descriptions(detail movie.Movie) []string {
+// AssetDescriptions returns TTY-only labels in the same order as AssetsFromMovie.
+func AssetDescriptions(detail movie.Movie) []string {
 	_, descs := movieAssetsWithDescriptions(detail.Fields)
 	return descs
 }
 
-// ImageFormat identifies a local validated image as jpg, png, gif, webp, avif or heic.
-func ImageFormat(path string) (string, bool) {
+// DetectImageFormat identifies a local validated image as jpg, png, gif, webp, avif or heic.
+func DetectImageFormat(path string) (string, bool) {
 	file, err := os.Open(path)
 	if err != nil {
 		return "", false
@@ -47,11 +47,11 @@ func ImageFormat(path string) (string, bool) {
 }
 
 // movieAssetsWithDescriptions extracts assets and labels in one traversal.
-func movieAssetsWithDescriptions(movie map[string]any) ([]MovieAsset, []string) {
-	assets := make([]MovieAsset, 0)
+func movieAssetsWithDescriptions(movie map[string]any) ([]Asset, []string) {
+	assets := make([]Asset, 0)
 	descs := make([]string, 0)
 	add := func(assetType, url, desc string) {
-		assets = append(assets, MovieAsset{Type: assetType, URL: url})
+		assets = append(assets, Asset{Type: assetType, URL: url})
 		descs = append(descs, desc)
 	}
 	if url := movieString(movie["thumb_url"]); url != "" {

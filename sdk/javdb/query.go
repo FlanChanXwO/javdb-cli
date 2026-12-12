@@ -11,22 +11,22 @@ const (
 	ZoneFC2 = "fc2"
 	// ZoneAll leaves search unrestricted by zone.
 	ZoneAll = "all"
-	// SearchTypeMovie selects the movie search dimension.
-	SearchTypeMovie = "movie"
-	// SortHit orders movies by popularity.
-	SortHit = "hit"
-	// SortRelease orders movies by release date.
-	SortRelease = "release"
-	// SortCreated orders personal lists by creation time.
-	SortCreated = "created"
+	// DimensionMovie selects the movie search dimension.
+	DimensionMovie = "movie"
+	// SortPopularity orders movies by popularity.
+	SortPopularity = "hit"
+	// SortReleaseDate orders movies by release date.
+	SortReleaseDate = "release"
+	// SortCreationTime orders personal lists by creation time.
+	SortCreationTime = "created"
 	// OrderDescending requests descending order.
 	OrderDescending = "desc"
-	// PeriodDay selects daily rankings.
-	PeriodDay = "day"
-	// PeriodWeek selects weekly rankings.
-	PeriodWeek = "week"
-	// PeriodMonth selects monthly rankings.
-	PeriodMonth = "month"
+	// RankingPeriodDaily selects daily rankings.
+	RankingPeriodDaily = "day"
+	// RankingPeriodWeekly selects weekly rankings.
+	RankingPeriodWeekly = "week"
+	// RankingPeriodMonthly selects monthly rankings.
+	RankingPeriodMonthly = "month"
 	// DefaultBrowseLimit is the browse page size when Limit is non-positive.
 	DefaultBrowseLimit = 20
 	// DefaultEntityMoviesLimit is the entity filmography page size when Limit is non-positive.
@@ -35,33 +35,33 @@ const (
 	DefaultReviewLimit = 20
 	// DefaultListLimit is the personal or related list page size when limit is non-positive.
 	DefaultListLimit = 20
-	// DefaultTopLimit is the TOP250 page size when limit is non-positive.
-	DefaultTopLimit = 20
+	// DefaultTop250Limit is the TOP250 page size when limit is non-positive.
+	DefaultTop250Limit = 20
 )
 
 // SearchQuery selects a result dimension and filters a single JavDB search page.
-// An empty Type uses the server default. A non-positive Limit omits the limit.
+// An empty Dimension uses the server default. A non-positive Limit omits the limit.
 type SearchQuery struct {
-	Keyword  string
-	Page     int
-	Limit    int
-	Zone     string
-	Sort     string
-	FilterBy string
-	Type     string
+	Keyword   string
+	Page      int
+	Limit     int
+	Zone      string
+	Sort      string
+	FilterBy  string
+	Dimension string
 }
 
 // BrowseQuery selects a single JavDB browse page with optional tags and sorting.
 type BrowseQuery struct {
-	Zone   string
-	Main   []string
-	TagIDs []string
-	Year   string
-	Month  string
-	Sort   string
-	Order  string
-	Page   int
-	Limit  int
+	Zone      string
+	MainFlags []string
+	TagIDs    []string
+	Year      string
+	Month     string
+	Sort      string
+	Order     string
+	Page      int
+	Limit     int
 }
 
 // ReviewQuery configures JavDB review pagination. Non-positive Page and Limit
@@ -73,11 +73,11 @@ type ReviewQuery struct {
 
 // EntityMoviesQuery selects a page of works and applies JavDB filters.
 type EntityMoviesQuery struct {
-	Zone  string
-	Page  int
-	Limit int
-	Sort  string
-	Order string
-	Main  []string
-	Tags  []string
+	Zone      string
+	Page      int
+	Limit     int
+	Sort      string
+	Order     string
+	MainFlags []string
+	TagIDs    []string
 }

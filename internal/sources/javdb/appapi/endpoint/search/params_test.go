@@ -20,7 +20,7 @@ func TestBuildSearchParamsZoneAndFilters(t *testing.T) {
 	p := BuildSearchParams(native.SearchQuery{
 		Keyword: "SSIS",
 		Page:    2, Limit: 5, Zone: "censored", Sort: "release",
-		FilterBy: "magnets", Type: "movie",
+		FilterBy: "magnets", Dimension: "movie",
 	})
 	want := map[string]string{
 		"q": "SSIS", "page": "2", "limit": "5",
