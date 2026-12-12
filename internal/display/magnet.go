@@ -29,11 +29,11 @@ func (r MagnetRow) HashLine() string {
 
 // ProjectMagnet 将磁力记录投影为 MagnetRow，保持名称降级、日期截断与 hash 语义。
 func ProjectMagnet(item map[string]any) MagnetRow {
-	name := display(item["name"])
+	name := Value(item["name"])
 	if name == "" {
-		name = display(item["title"])
+		name = Value(item["title"])
 	}
-	date := display(item["created_at"])
+	date := Value(item["created_at"])
 	if len(date) > 10 {
 		date = date[:10]
 	}
@@ -42,7 +42,7 @@ func ProjectMagnet(item map[string]any) MagnetRow {
 		Size:      formatSize(item["size"]),
 		Flags:     flags(item),
 		CreatedAt: date,
-		Hash:      display(item["hash"]),
+		Hash:      Value(item["hash"]),
 	}
 }
 
@@ -69,7 +69,7 @@ func flags(item map[string]any) []string {
 
 // formatSize 格式化磁力大小（MiB 整数），保持 GB/MB 与降级语义。
 func formatSize(size any) string {
-	n := intValue(size)
+	n := IntValue(size)
 	if n <= 0 && size != nil {
 		if f, ok := size.(float64); ok {
 			n = int(f)
@@ -81,7 +81,7 @@ func formatSize(size any) string {
 	if n > 0 {
 		return fmt.Sprintf("%dMB", n)
 	}
-	return display(size)
+	return Value(size)
 }
 
 func joinComma(ss []string) string {

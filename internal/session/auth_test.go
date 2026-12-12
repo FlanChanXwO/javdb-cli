@@ -12,7 +12,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/config/settings"
 	"github.com/FlanChanXwO/javdb-cli/internal/session/authstore"
 	"github.com/FlanChanXwO/javdb-cli/internal/storage/auth"
-	"github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkapierror "github.com/FlanChanXwO/javdb-cli/sdk/apierror"
 )
 
 func isolateHomeForAuth(t *testing.T) string {
@@ -62,13 +62,15 @@ func TestWithOptionalAuthRejectsInvalidTokenWithoutAnonymousRetry(t *testing.T) 
 	seedAuth(t, auth.Account{UserID: 1, Token: "saved-token"})
 	calls := 0
 	err := WithOptionalAuth(&Options{Host: settings.HostMirror}, nil, func(c *Client) error {
-		calls++
-		if c.Token() != "saved-token" {
-			t.Fatal("token changed to anonymous")
-		}
-		return &javdb.AuthRequired{API: javdb.APIError{Action: "JWTVerificationError", Message: "bad"}}
+		return c.execute(t.Context(), func() error {
+			calls++
+			if c.Token() != "saved-token" {
+				t.Fatal("token changed to anonymous")
+			}
+			return &sdkapierror.AuthRequired{API: sdkapierror.Error{Action: "JWTVerificationError", Message: "bad"}}
+		})
 	})
-	var rejected *javdb.AuthRequired
+	var rejected *sdkapierror.AuthRequired
 	if err == nil || calls != 1 || !strings.Contains(err.Error(), "javdb auth login") || !errors.As(err, &rejected) {
 		t.Fatalf("calls=%d err=%v", calls, err)
 	}
@@ -82,7 +84,7 @@ func TestWithOptionalAuthNonAuthErrorNoFallback(t *testing.T) {
 	calls := 0
 	err := WithOptionalAuth(&Options{Host: settings.HostMirror}, &errb, func(c *Client) error {
 		calls++
-		return &javdb.APIError{Action: "NetworkError", Message: "boom"}
+		return &sdkapierror.Error{Action: "NetworkError", Message: "boom"}
 	})
 	if err == nil {
 		t.Fatal("expected non-auth error to be returned")
@@ -116,9 +118,11 @@ func TestWithRequiredAuthAuthRequiredWithoutAutoRelogin(t *testing.T) {
 	seedAuth(t, auth.Account{UserID: 1, Username: "u", Token: "expired"})
 	var errb bytes.Buffer
 	calls := 0
-	err := WithRequiredAuth(&Options{Host: settings.HostMirror}, &errb, func(*Client) error {
-		calls++
-		return &javdb.AuthRequired{API: javdb.APIError{Action: "JWTVerificationError", Message: "bad"}}
+	err := WithRequiredAuth(&Options{Host: settings.HostMirror}, &errb, func(c *Client) error {
+		return c.execute(t.Context(), func() error {
+			calls++
+			return &sdkapierror.AuthRequired{API: sdkapierror.Error{Action: "JWTVerificationError", Message: "bad"}}
+		})
 	})
 	if err == nil || !strings.Contains(err.Error(), "Your sign-in is no longer valid") {
 		t.Fatalf("error = %v, want auto-relogin disabled message", err)
@@ -133,8 +137,10 @@ func TestWithRequiredAuthNoSavedPassword(t *testing.T) {
 	t.Setenv("JAVDB_AUTO_RELOGIN", "true")
 	seedAuth(t, auth.Account{UserID: 1, Username: "u", Token: "expired"})
 	var errb bytes.Buffer
-	err := WithRequiredAuth(&Options{Host: settings.HostMirror}, &errb, func(*Client) error {
-		return &javdb.AuthRequired{API: javdb.APIError{Action: "JWTVerificationError", Message: "bad"}}
+	err := WithRequiredAuth(&Options{Host: settings.HostMirror}, &errb, func(c *Client) error {
+		return c.execute(t.Context(), func() error {
+			return &sdkapierror.AuthRequired{API: sdkapierror.Error{Action: "JWTVerificationError", Message: "bad"}}
+		})
 	})
 	if err == nil || !strings.Contains(err.Error(), "no password is saved") {
 		t.Fatalf("error = %v, want no-saved-password", err)
@@ -160,20 +166,22 @@ func TestWithRequiredAuthAutoReloginPersistsToken(t *testing.T) {
 	var errb bytes.Buffer
 	calls := 0
 	err := WithRequiredAuth(&Options{Host: server.URL}, &errb, func(c *Client) error {
-		calls++
-		switch calls {
-		case 1:
-			if tok := c.Token(); tok != "expired" {
-				t.Fatalf("first call token = %q, want expired", tok)
-			}
-			return &javdb.AuthRequired{API: javdb.APIError{Action: "JWTVerificationError", Message: "bad"}}
-		case 2:
-			if tok := c.Token(); tok != "new-token" {
-				t.Fatalf("relogin call token = %q, want new-token", tok)
+		return c.execute(t.Context(), func() error {
+			calls++
+			switch calls {
+			case 1:
+				if tok := c.Token(); tok != "expired" {
+					t.Fatalf("first call token = %q, want expired", tok)
+				}
+				return &sdkapierror.AuthRequired{API: sdkapierror.Error{Action: "JWTVerificationError", Message: "bad"}}
+			case 2:
+				if tok := c.Token(); tok != "new-token" {
+					t.Fatalf("relogin call token = %q, want new-token", tok)
+				}
+				return nil
 			}
 			return nil
-		}
-		return nil
+		})
 	})
 	if err != nil {
 		t.Fatalf("WithRequiredAuth error = %v", err)

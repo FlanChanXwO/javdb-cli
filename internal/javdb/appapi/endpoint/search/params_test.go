@@ -1,9 +1,13 @@
 package search
 
+import (
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+)
+
 import "testing"
 
 func TestBuildSearchParamsDefaults(t *testing.T) {
-	p := BuildSearchParams("SSIS", SearchOptions{})
+	p := buildSearchParams(javdbapi.SearchQuery{Keyword: "SSIS"})
 	if p["q"] != "SSIS" || p["page"] != "1" {
 		t.Fatalf("%v", p)
 	}
@@ -13,9 +17,10 @@ func TestBuildSearchParamsDefaults(t *testing.T) {
 }
 
 func TestBuildSearchParamsZoneAndFilters(t *testing.T) {
-	p := BuildSearchParams("SSIS", SearchOptions{
-		Page: 2, Limit: 5, Zone: "censored", Sort: "release",
-		FilterBy: "magnets", Type: "movie",
+	p := buildSearchParams(javdbapi.SearchQuery{
+		Keyword: "SSIS",
+		Page:    2, Limit: 5, Zone: "censored", Sort: "release",
+		FilterBy: "magnets", Dimension: "movie",
 	})
 	want := map[string]string{
 		"q": "SSIS", "page": "2", "limit": "5",
@@ -30,14 +35,14 @@ func TestBuildSearchParamsZoneAndFilters(t *testing.T) {
 }
 
 func TestBuildSearchParamsZoneAllOmitsMovieType(t *testing.T) {
-	p := BuildSearchParams("x", SearchOptions{Zone: "all", Page: 1})
+	p := buildSearchParams(javdbapi.SearchQuery{Keyword: "x", Zone: "all", Page: 1})
 	if _, ok := p["movie_type"]; ok {
 		t.Fatalf("all must omit movie_type: %v", p)
 	}
 }
 
 func TestBuildSearchParamsUncensored(t *testing.T) {
-	p := BuildSearchParams("heyzo", SearchOptions{Zone: "uncensored"})
+	p := buildSearchParams(javdbapi.SearchQuery{Keyword: "heyzo", Zone: "uncensored"})
 	if p["movie_type"] != "1" {
 		t.Fatalf("%v", p)
 	}

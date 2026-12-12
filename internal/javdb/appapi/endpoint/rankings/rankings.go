@@ -8,36 +8,31 @@ import (
 
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
-// RankingsEndpoint 提供排行与 TOP250 capability。
-type RankingsEndpoint struct {
+// Endpoint 提供排行与 TOP250端点。
+type Endpoint struct {
 	c *client.Client
 }
 
-// NewRankings 用共享 transport 构造 rankings capability。
-func NewRankings(c *client.Client) *RankingsEndpoint {
-	return &RankingsEndpoint{c: c}
+// New 用共享 transport 构造 rankings端点。
+func New(c *client.Client) *Endpoint {
+	return &Endpoint{c: c}
 }
 
 // RankingPeriod maps CLI day/week/month → API daily/weekly/monthly for rankings.
 func RankingPeriod(period string) string {
 	switch period {
-	case "day":
+	case javdbapi.RankingPeriodDaily:
 		return "daily"
-	case "week":
+	case javdbapi.RankingPeriodWeekly:
 		return "weekly"
-	case "month":
+	case javdbapi.RankingPeriodMonthly:
 		return "monthly"
 	default:
 		return period
 	}
-}
-
-// ActorPeriod maps CLI day/week/month → API daily/weekly/monthly for actor rankings.
-// Deprecated: Use RankingPeriod instead.
-func ActorPeriod(period string) string {
-	return RankingPeriod(period)
 }
 
 func normalizeZone(zone string) string {
@@ -57,7 +52,7 @@ func BuildTop250Params(zone, year string, startRank, page, limit int, ignoreWatc
 		page = 1
 	}
 	if limit <= 0 {
-		limit = 20
+		limit = javdbapi.DefaultTop250Limit
 	}
 	var t, tv string
 	switch {
@@ -86,68 +81,40 @@ func BuildTop250Params(zone, year string, startRank, page, limit int, ignoreWatc
 	}, nil
 }
 
-// RankingsMovies GET /api/v1/rankings
-func (e *RankingsEndpoint) RankingsMovies(type_, period string) (model.SearchResult, error) {
-	return RankingsMoviesContext(e, context.Background(), type_, period)
-}
-
-// RankingsMoviesContext 携带取消信号请求 GET /api/v1/rankings。
-func RankingsMoviesContext(e *RankingsEndpoint, ctx context.Context, type_, period string) (model.SearchResult, error) {
+// Movies 携带取消信号请求 GET /api/v1/rankings。
+func (e *Endpoint) Movies(ctx context.Context, zone, period string) (model.PagePayload, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings", map[string]string{
-		"type": normalizeZone(type_), "period": RankingPeriod(period),
-	}, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	err := e.c.GetJSONContext(ctx, "/api/v1/rankings", map[string]string{
+		"type": normalizeZone(zone), "period": RankingPeriod(period),
+	}, &data)
+	return model.PagePayload(data), err
 }
 
-// RankingsActors GET /api/v1/rankings/actors — period accepts day|week|month or daily|weekly|monthly.
-func (e *RankingsEndpoint) RankingsActors(period string) (model.SearchResult, error) {
-	return RankingsActorsContext(e, context.Background(), period)
-}
-
-// RankingsActorsContext 携带取消信号请求 GET /api/v1/rankings/actors。
-func RankingsActorsContext(e *RankingsEndpoint, ctx context.Context, period string) (model.SearchResult, error) {
+// Actors 携带取消信号请求 GET /api/v1/rankings/actors。
+func (e *Endpoint) Actors(ctx context.Context, period string) (model.PagePayload, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings/actors", map[string]string{
+	err := e.c.GetJSONContext(ctx, "/api/v1/rankings/actors", map[string]string{
 		"type": RankingPeriod(period),
-	}, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	}, &data)
+	return model.PagePayload(data), err
 }
 
-// RankingsPlayback GET /api/v1/rankings/playback
-func (e *RankingsEndpoint) RankingsPlayback(filterBy, period string) (model.SearchResult, error) {
-	return RankingsPlaybackContext(e, context.Background(), filterBy, period)
-}
-
-// RankingsPlaybackContext 携带取消信号请求 GET /api/v1/rankings/playback。
-func RankingsPlaybackContext(e *RankingsEndpoint, ctx context.Context, filterBy, period string) (model.SearchResult, error) {
+// Playback 携带取消信号请求 GET /api/v1/rankings/playback。
+func (e *Endpoint) Playback(ctx context.Context, zone, period string) (model.PagePayload, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/rankings/playback", map[string]string{
-		"filter_by": normalizeZone(filterBy), "period": RankingPeriod(period),
-	}, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	err := e.c.GetJSONContext(ctx, "/api/v1/rankings/playback", map[string]string{
+		"filter_by": normalizeZone(zone), "period": RankingPeriod(period),
+	}, &data)
+	return model.PagePayload(data), err
 }
 
-// Top250 GET /api/v1/movies/top (auth required).
-func (e *RankingsEndpoint) Top250(zone, year string, startRank, page, limit int, ignoreWatched bool) (model.SearchResult, error) {
-	return Top250Context(e, context.Background(), zone, year, startRank, page, limit, ignoreWatched)
-}
-
-// Top250Context 携带取消信号请求 GET /api/v1/movies/top（需登录）。
-func Top250Context(e *RankingsEndpoint, ctx context.Context, zone, year string, startRank, page, limit int, ignoreWatched bool) (model.SearchResult, error) {
+// Top250 携带取消信号请求 GET /api/v1/movies/top（需登录）。
+func (e *Endpoint) Top250(ctx context.Context, zone, year string, startRank, page, limit int, ignoreWatched bool) (model.PagePayload, error) {
 	params, err := BuildTop250Params(zone, year, startRank, page, limit, ignoreWatched)
 	if err != nil {
 		return nil, err
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/movies/top", params, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	err = e.c.GetJSONContext(ctx, "/api/v1/movies/top", params, &data)
+	return model.PagePayload(data), err
 }

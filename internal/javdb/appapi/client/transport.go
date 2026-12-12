@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	stdhttp "net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -19,18 +20,13 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/protocol/httpx"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/protocol/signature"
+	"github.com/FlanChanXwO/javdb-cli/sdk/apierror"
+	"github.com/FlanChanXwO/javdb-cli/sdk/auth"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
-const (
-	AppVersion       = model.AppVersion
-	AppVersionNumber = model.AppVersionNumber
-	UserAgent        = model.UserAgent
-	HostMirror       = model.HostMirror
-	HostMain         = model.HostMain
-
-	// defaultRetries 是普通业务请求的默认重试次数。
-	defaultRetries = 2
-)
+// defaultRetries 是普通业务请求的默认重试次数。
+const defaultRetries = 2
 
 // Auth actions that mean the bearer token is missing/invalid.
 var authActions = map[string]bool{
@@ -40,10 +36,6 @@ var authActions = map[string]bool{
 	"TokenInvalid":         true,
 	"TokenExpired":         true,
 }
-
-// Error 和 AuthRequired 通过 alias 保持与 model 及公开 SDK 的类型身份一致。
-type Error = model.Error
-type AuthRequired = model.AuthRequired
 
 // Client talks to /api/v1..v4 with jdsignature.
 type Client struct {
@@ -57,11 +49,8 @@ type Client struct {
 	retries    int
 }
 
-// Options 是 model.Options 的兼容 alias。
-type Options = model.Options
-
 // New constructs a signed API client.
-func New(opts Options) (*Client, error) {
+func New(opts model.Options) (*Client, error) {
 	// nil 表示默认重试 2 次；显式 0 表示零重试（测速/探测场景）。负值会让请求循环
 	// 跳过所有尝试，必须在分配 HTTP transport 前拒绝。
 	retries := defaultRetries
@@ -72,11 +61,11 @@ func New(opts Options) (*Client, error) {
 		retries = *opts.Retries
 	}
 	if opts.Host == "" {
-		opts.Host = HostMirror
+		opts.Host = model.HostMirror
 	}
 	opts.Host = strings.TrimRight(opts.Host, "/")
-	if opts.Lang == "" {
-		opts.Lang = "en"
+	if opts.Language == "" {
+		opts.Language = "en"
 	}
 	if opts.AppChannel == "" {
 		opts.AppChannel = "official"
@@ -102,12 +91,12 @@ func New(opts Options) (*Client, error) {
 		host:       opts.Host,
 		token:      opts.Token,
 		deviceUUID: opts.DeviceUUID,
-		lang:       opts.Lang,
+		lang:       opts.Language,
 		retries:    retries,
 		public: map[string]string{
 			"app_channel":        opts.AppChannel,
-			"app_version":        AppVersion,
-			"app_version_number": AppVersionNumber,
+			"app_version":        model.AppVersion,
+			"app_version_number": model.AppVersionNumber,
 			"platform":           "android",
 			"system_version":     opts.SystemVersion,
 			"device_model":       opts.DeviceModel,
@@ -129,9 +118,6 @@ func (c *Client) DeviceUUID() string { return c.deviceUUID }
 // Language returns the language used by request headers.
 func (c *Client) Language() string { return c.lang }
 
-// SetLanguage temporarily changes the language used by request headers.
-func (c *Client) SetLanguage(lang string) { c.lang = lang }
-
 // CloseIdleConnections 释放短生命周期 client 的空闲连接。
 func (c *Client) CloseIdleConnections() { c.http.CloseIdleConnections() }
 
@@ -146,7 +132,7 @@ func (c *Client) FetchMedia(ctx context.Context, rawURL string) (io.ReadCloser, 
 	if u.Scheme != "https" && u.Scheme != "http" {
 		return nil, fmt.Errorf("unsupported media URL scheme %q", u.Scheme)
 	}
-	resp, err := c.http.GetWithContext(ctx, rawURL, map[string]string{"user-agent": UserAgent})
+	resp, err := c.http.GetWithContext(ctx, rawURL, map[string]string{"user-agent": model.UserAgent})
 	if err != nil {
 		return nil, fmt.Errorf("request media: %w", err)
 	}
@@ -163,9 +149,9 @@ func (c *Client) FetchMedia(ctx context.Context, rawURL string) (io.ReadCloser, 
 func (c *Client) headers(ts int64) http.Header {
 	h := http.Header{}
 	h.Set("jdsignature", signature.Sign(ts))
-	h.Set("accept-language", c.lang)
+	h.Set("accept-language", c.Language())
 	h.Set("connection", "keep-alive")
-	h.Set("user-agent", UserAgent)
+	h.Set("user-agent", model.UserAgent)
 	if token := c.Token(); token != "" {
 		h.Set("authorization", "Bearer "+token)
 	}
@@ -213,9 +199,27 @@ func successTruthy(v any) bool {
 // doContext 发送一次签名请求。retries 为 0 时单次尝试即返回，不会因退避睡眠污染测速样本；
 // 退避期间观察 ctx 取消，避免重试在取消后继续空等。
 func (c *Client) doContext(ctx context.Context, method, path string, extra map[string]string, retries int) (json.RawMessage, error) {
+	data, _, err := c.doRawContext(ctx, method, path, extra, retries)
+	return objectData(data), err
+}
+
+// doRawContext 在现有重试策略内保留本次响应及部分数据。
+func (c *Client) doRawContext(ctx context.Context, method, path string, extra map[string]string, retries int) (json.RawMessage, javdbapi.RawResponse, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	var data json.RawMessage
+	var raw javdbapi.RawResponse
+	err := auth.RecoverRequest(ctx, func() error {
+		var err error
+		data, raw, err = c.request(ctx, method, path, extra, retries)
+		return err
+	})
+	return data, raw, err
+}
+
+// request 执行签名请求及既有传输重试，认证恢复由外层按请求处理。
+func (c *Client) request(ctx context.Context, method, path string, extra map[string]string, retries int) (json.RawMessage, javdbapi.RawResponse, error) {
 	var last error
 	for attempt := 0; attempt <= retries; attempt++ {
 		ts := time.Now().Unix()
@@ -224,6 +228,9 @@ func (c *Client) doContext(ctx context.Context, method, path string, extra map[s
 		var resp *http.Response
 		var err error
 		hdrs := c.headers(ts)
+		if lang, ok := ctx.Value(requestLanguageKey{}).(string); ok && lang != "" {
+			hdrs.Set("accept-language", lang)
+		}
 		// Convert header to map for httpx helpers when needed
 		hm := map[string]string{}
 		for k, vs := range hdrs {
@@ -251,42 +258,88 @@ func (c *Client) doContext(ctx context.Context, method, path string, extra map[s
 			if attempt < retries {
 				select {
 				case <-ctx.Done():
-					return nil, ctx.Err()
+					return nil, javdbapi.RawResponse{}, ctx.Err()
 				case <-time.After(time.Duration(attempt+1) * 500 * time.Millisecond):
 				}
 				continue
 			}
-			return nil, err
+			return nil, javdbapi.RawResponse{}, err
 		}
-		return decodeResponse(resp)
+		return decodeRawResponse(resp)
 	}
-	return nil, last
+	return nil, javdbapi.RawResponse{}, last
 }
 
 // decodeResponse 读取响应信封并保留上游认证错误与原有解码语义。
 func decodeResponse(resp *http.Response) (json.RawMessage, error) {
-	body, err := httpx.ReadAll(resp)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("http %d: %s", resp.StatusCode, truncate(string(body), 200))
-	}
+	data, _, err := decodeRawResponse(resp)
+	return objectData(data), err
+}
+
+// decodeRawResponse 在业务信封解码前保存响应字节和完整 header。
+func decodeRawResponse(resp *http.Response) (json.RawMessage, javdbapi.RawResponse, error) {
+	raw := javdbapi.RawResponse{StatusCode: resp.StatusCode, Header: stdhttp.Header(resp.Header).Clone()}
+	body, readErr := io.ReadAll(resp.Body)
+	raw.Body = body
+	closeErr := resp.Body.Close()
 	var env envelope
-	if err := json.Unmarshal(body, &env); err != nil {
-		return nil, fmt.Errorf("decode: %w; body=%s", err, truncate(string(body), 200))
+	decodeErr := json.Unmarshal(body, &env)
+	var statusErr error
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		statusErr = fmt.Errorf("http %d", resp.StatusCode)
 	}
-	if !successTruthy(env.Success) {
-		ae := Error{Action: env.Action, Message: env.Message}
-		if authActions[env.Action] {
-			return nil, &AuthRequired{API: ae}
+	if decodeErr != nil {
+		if len(env.Data) == 0 {
+			env.Data = receivedEnvelopeData(body)
 		}
-		return nil, &ae
+		return env.Data, raw, errors.Join(statusErr, readErr, closeErr, fmt.Errorf("decode: %w", decodeErr))
 	}
-	if len(env.Data) == 0 || string(env.Data) == "null" {
-		return json.RawMessage("{}"), nil
+	var businessErr error
+	if !successTruthy(env.Success) {
+		ae := apierror.Error{Action: env.Action, Message: env.Message}
+		if authActions[env.Action] {
+			businessErr = &apierror.AuthRequired{API: ae}
+		} else {
+			businessErr = &ae
+		}
 	}
-	return env.Data, nil
+	return env.Data, raw, errors.Join(statusErr, readErr, closeErr, businessErr)
+}
+
+// receivedEnvelopeData 提取非法或截断位置前已完整解析的 data 字段。
+func receivedEnvelopeData(body []byte) json.RawMessage {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	if start, err := decoder.Token(); err != nil || start != json.Delim('{') {
+		return nil
+	}
+	var data json.RawMessage
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil {
+			break
+		}
+		var field json.RawMessage
+		if err := decoder.Decode(&field); err != nil {
+			break
+		}
+		if strings.EqualFold(key.(string), "data") {
+			data = field
+		}
+	}
+	return data
+}
+
+// objectData 维持普通端点对缺失或 null 信封数据的空对象解码约定。
+func objectData(data json.RawMessage) json.RawMessage {
+	if len(data) == 0 || string(data) == "null" {
+		return json.RawMessage("{}")
+	}
+	return data
+}
+
+// GetRawContext 返回签名请求的原始 HTTP 响应与信封 data，沿用现有重试策略。
+func (c *Client) GetRawContext(ctx context.Context, path string, params map[string]string) (json.RawMessage, javdbapi.RawResponse, error) {
+	return c.doRawContext(ctx, http.MethodGet, path, params, c.retries)
 }
 
 // PostMultipartJSONContext 提交签名 multipart 请求，复用公共参数和响应错误解析。
@@ -332,33 +385,19 @@ func (c *Client) PostMultipartJSONContext(ctx context.Context, path string, form
 	return json.Unmarshal(raw, dest)
 }
 
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "…"
-}
-
-// GetJSON performs a signed GET and unmarshals data into dest (optional).
-func (c *Client) GetJSON(path string, params map[string]string, dest any) error {
-	return c.GetJSONContext(context.Background(), path, params, dest)
-}
-
-// GetJSONContext performs a signed GET with an explicit context.
+// GetJSONContext 执行签名 GET，解码已收到的数据并保留请求或响应错误。
 func (c *Client) GetJSONContext(ctx context.Context, path string, params map[string]string, dest any) error {
-	raw, err := c.doContext(ctx, http.MethodGet, path, params, c.retries)
-	if err != nil {
+	raw, _, err := c.GetRawContext(ctx, path, params)
+	if dest == nil || (err != nil && len(raw) == 0) {
 		return err
 	}
-	if dest == nil {
-		return nil
+	if err == nil {
+		raw = objectData(raw)
 	}
-	return json.Unmarshal(raw, dest)
-}
-
-// PostFormJSON performs a signed POST form and unmarshals data.
-func (c *Client) PostFormJSON(path string, form map[string]string, dest any) error {
-	return c.PostFormJSONContext(context.Background(), path, form, dest)
+	if decodeErr := json.Unmarshal(raw, dest); decodeErr != nil {
+		return errors.Join(err, decodeErr)
+	}
+	return err
 }
 
 // PostFormJSONContext performs a signed POST form with an explicit context.
@@ -385,19 +424,19 @@ func (c *Client) PostFormJSONOnceContext(ctx context.Context, path string, form 
 	return json.Unmarshal(raw, dest)
 }
 
-// DeleteJSON performs a signed DELETE.
-func (c *Client) DeleteJSON(path string, params map[string]string, dest any) error {
-	return c.DeleteJSONContext(context.Background(), path, params, dest)
+// DeleteOnceContext 发送签名 DELETE，传输失败时不重发。
+func (c *Client) DeleteOnceContext(ctx context.Context, path string) error {
+	_, err := c.doContext(ctx, http.MethodDelete, path, nil, 0)
+	return err
 }
 
-// DeleteJSONContext performs a signed DELETE with an explicit context.
-func (c *Client) DeleteJSONContext(ctx context.Context, path string, params map[string]string, dest any) error {
-	raw, err := c.doContext(ctx, http.MethodDelete, path, params, c.retries)
-	if err != nil {
-		return err
+// requestLanguageKey 把单次目录请求语言隔离于共享客户端状态。
+type requestLanguageKey struct{}
+
+// GetJSONLanguageContext 仅为本次请求选择语言，避免并发请求互相覆盖。
+func GetJSONLanguageContext(c *Client, ctx context.Context, path string, params map[string]string, lang string, dest any) error {
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	if dest == nil {
-		return nil
-	}
-	return json.Unmarshal(raw, dest)
+	return c.GetJSONContext(context.WithValue(ctx, requestLanguageKey{}, lang), path, params, dest)
 }

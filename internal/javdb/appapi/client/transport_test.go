@@ -9,12 +9,15 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
+	"github.com/FlanChanXwO/javdb-cli/sdk/apierror"
 )
 
 // TestNewRejectsNegativeRetries 验证负重试次数在构造期直接失败，不能进入请求循环。
 func TestNewRejectsNegativeRetries(t *testing.T) {
 	negative := -1
-	if _, err := New(Options{Retries: &negative}); err == nil || !strings.Contains(err.Error(), "non-negative") {
+	if _, err := New(model.Options{Retries: &negative}); err == nil || !strings.Contains(err.Error(), "non-negative") {
 		t.Fatalf("New() error = %v, want non-negative retries error", err)
 	}
 }
@@ -51,17 +54,17 @@ func TestGetJSONMapsEnvelopeErrors(t *testing.T) {
 			}))
 			defer server.Close()
 
-			c, err := New(Options{Host: server.URL})
+			c, err := New(model.Options{Host: server.URL})
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = c.GetJSON("/api/test", nil, nil)
+			err = c.GetJSONContext(context.Background(), "/api/test", nil, nil)
 			if err == nil || !strings.Contains(err.Error(), tt.wantAction) {
 				t.Fatalf("GetJSON error = %v, want action %q", err, tt.wantAction)
 			}
-			var authErr *AuthRequired
+			var authErr *apierror.AuthRequired
 			if errors.As(err, &authErr) != tt.wantAuth {
-				t.Fatalf("AuthRequired match = %t, want %t", errors.As(err, &authErr), tt.wantAuth)
+				t.Fatalf("apierror.AuthRequired match = %t, want %t", errors.As(err, &authErr), tt.wantAuth)
 			}
 		})
 	}
@@ -74,12 +77,12 @@ func TestGetJSONDecodesEnvelopeData(t *testing.T) {
 	}))
 	defer server.Close()
 
-	c, err := New(Options{Host: server.URL})
+	c, err := New(model.Options{Host: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]string
-	if err := c.GetJSON("/api/test", nil, &got); err != nil {
+	if err := c.GetJSONContext(context.Background(), "/api/test", nil, &got); err != nil {
 		t.Fatalf("GetJSON: %v", err)
 	}
 	if got["value"] != "ok" {
@@ -99,7 +102,7 @@ func TestGetJSONContextCancellation(t *testing.T) {
 	defer server.Close()
 	defer close(release) // 无论断言结果如何都让 handler 退出，避免测试内 goroutine 悬挂
 
-	c, err := New(Options{Host: server.URL})
+	c, err := New(model.Options{Host: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +135,7 @@ func TestGetJSONContextCancelTearsDownServerRequest(t *testing.T) {
 	}))
 	defer server.Close()
 
-	c, err := New(Options{Host: server.URL})
+	c, err := New(model.Options{Host: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +169,7 @@ func TestGetJSONContextZeroRetriesSingleRequest(t *testing.T) {
 	server := newClosingServer(&count)
 	defer server.Close()
 
-	c, err := New(Options{Host: server.URL, Retries: &zero})
+	c, err := New(model.Options{Host: server.URL, Retries: &zero})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +188,7 @@ func TestGetJSONDefaultRetriesUnchanged(t *testing.T) {
 	server := newClosingServer(&count)
 	defer server.Close()
 
-	c, err := New(Options{Host: server.URL})
+	c, err := New(model.Options{Host: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +209,7 @@ func TestGetJSONContextPropagatesEnvelopeError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	c, err := New(Options{Host: server.URL})
+	c, err := New(model.Options{Host: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

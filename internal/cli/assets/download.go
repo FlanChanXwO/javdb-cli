@@ -15,11 +15,11 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 )
 
 type assetDownloader interface {
-	DownloadMovieAsset(context.Context, javdb.MovieAsset, string) (int64, error)
+	DownloadAsset(context.Context, sdkmedia.Asset, string) (int64, error)
 }
 
 // stdinLineLimit 是 stdin 单行记录的明确上限：64 KiB。
@@ -101,7 +101,7 @@ func downloadAssetsStream(ctx context.Context, c assetDownloader, streams *envir
 		if firstRecord == nil {
 			return i18n.Errorf("assets.input_required")
 		}
-		written, err := c.DownloadMovieAsset(ctx, javdb.MovieAsset{Type: firstRecord.Type, URL: firstRecord.URL}, out)
+		written, err := c.DownloadAsset(ctx, sdkmedia.Asset{Type: firstRecord.Type, URL: firstRecord.URL}, out)
 		if err != nil {
 			return err
 		}
@@ -141,13 +141,13 @@ func parseAssetRecord(line string, lineNo int) (assetRecord, error) {
 // downloadAutoNamed 处理自动命名:图片下载后按 magic 定扩展名,视频默认 .mp4。
 func downloadAutoNamed(ctx context.Context, c assetDownloader, record assetRecord, dir string, pos int) (string, error) {
 	switch record.Type {
-	case "video":
+	case sdkmedia.TypeVideo:
 		target := filepath.Join(dir, fmt.Sprintf("video-%03d.mp4", pos))
-		if _, err := c.DownloadMovieAsset(ctx, javdb.MovieAsset{Type: record.Type, URL: record.URL}, target); err != nil {
+		if _, err := c.DownloadAsset(ctx, sdkmedia.Asset{Type: record.Type, URL: record.URL}, target); err != nil {
 			return "", err
 		}
 		return target, nil
-	case "image":
+	case sdkmedia.TypeImage:
 		// os.MkdirTemp 生成一次性目录以保证临时文件名唯一，
 		// 下载产物发布到目录内唯一路径,无并发/残留冲突。
 		tmpDir, err := os.MkdirTemp(dir, ".assets-download-")
@@ -162,10 +162,10 @@ func downloadAutoNamed(ctx context.Context, c assetDownloader, record assetRecor
 			return cleanupErr
 		}
 		tmp := filepath.Join(tmpDir, "image.raw")
-		if _, err := c.DownloadMovieAsset(ctx, javdb.MovieAsset{Type: record.Type, URL: record.URL}, tmp); err != nil {
+		if _, err := c.DownloadAsset(ctx, sdkmedia.Asset{Type: record.Type, URL: record.URL}, tmp); err != nil {
 			return "", cleanupDir(err)
 		}
-		format, ok := javdb.ImageAssetFormat(tmp)
+		format, ok := sdkmedia.DetectImageFormat(tmp)
 		if !ok {
 			return "", cleanupDir(i18n.Errorf("assets.unrecognized_image"))
 		}

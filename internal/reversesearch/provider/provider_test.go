@@ -26,7 +26,7 @@ func testOptions() Options {
 	return Options{
 		HTTPClient:     http.DefaultClient,
 		RequestTimeout: 60 * time.Second,
-		Retries:        3,
+		MaxAttempts:    3,
 		RetryWait:      10 * time.Millisecond,
 	}
 }
@@ -56,7 +56,7 @@ func TestBuiltinPostsRawMultipartAndNoCookies(t *testing.T) {
 
 		Endpoint:       server.URL,
 		RequestTimeout: 60 * time.Second,
-		Retries:        3,
+		MaxAttempts:    3,
 		RetryWait:      10 * time.Millisecond,
 	})
 	response, err := builtin.Search(context.Background(), Request{Image: testImage, Filename: "frame.png"})
@@ -102,7 +102,7 @@ func TestBuiltinDerivesTimestampAndThumbnail(t *testing.T) {
 
 		Endpoint:       server.URL,
 		RequestTimeout: time.Second,
-		Retries:        1,
+		MaxAttempts:    1,
 	})
 	response, err := builtin.Search(context.Background(), Request{Image: testImage, Filename: "frame.png"})
 	if err != nil {
@@ -182,7 +182,7 @@ func TestRetriesOn429ThenSucceeds(t *testing.T) {
 
 		Endpoint:       server.URL,
 		RequestTimeout: time.Second,
-		Retries:        3,
+		MaxAttempts:    3,
 		RetryWait:      10 * time.Millisecond,
 	})
 	if _, err := builtin.Search(context.Background(), Request{Image: testImage, Filename: "frame.jpg"}); err != nil {
@@ -206,7 +206,7 @@ func TestRetriesOnRequestTimeout(t *testing.T) {
 
 		Endpoint:       "http://provider.test/search",
 		RequestTimeout: time.Millisecond,
-		Retries:        3,
+		MaxAttempts:    3,
 		RetryWait:      time.Nanosecond,
 	})
 	_, err := builtin.Search(context.Background(), Request{Image: testImage, Filename: "frame.jpg"})
@@ -231,7 +231,7 @@ func TestNoRetryOnPermanentStatus(t *testing.T) {
 
 		Endpoint:       server.URL,
 		RequestTimeout: time.Second,
-		Retries:        3,
+		MaxAttempts:    3,
 		RetryWait:      10 * time.Millisecond,
 	})
 	if _, err := builtin.Search(context.Background(), Request{Image: testImage, Filename: "frame.jpg"}); err == nil {
@@ -255,7 +255,7 @@ func TestNoRetryOnProtocolError(t *testing.T) {
 
 		Endpoint:       server.URL,
 		RequestTimeout: time.Second,
-		Retries:        3,
+		MaxAttempts:    3,
 		RetryWait:      10 * time.Millisecond,
 	})
 	if _, err := builtin.Search(context.Background(), Request{Image: testImage, Filename: "frame.jpg"}); err == nil {
@@ -282,7 +282,7 @@ func TestNoRetryOnCancellation(t *testing.T) {
 
 		Endpoint:       server.URL,
 		RequestTimeout: time.Second,
-		Retries:        3,
+		MaxAttempts:    3,
 		RetryWait:      10 * time.Millisecond,
 	})
 	if _, err := builtin.Search(ctx, Request{Image: testImage, Filename: "frame.jpg"}); err == nil {
@@ -304,7 +304,7 @@ func TestRejectsEmptyVideoCode(t *testing.T) {
 
 		Endpoint:       server.URL,
 		RequestTimeout: time.Second,
-		Retries:        1,
+		MaxAttempts:    1,
 	})
 	_, err := builtin.Search(context.Background(), Request{Image: testImage, Filename: "frame.jpg"})
 	if err == nil {
@@ -365,7 +365,7 @@ func TestResponsePreservesAllFramesInOrder(t *testing.T) {
 
 		Endpoint:       server.URL,
 		RequestTimeout: time.Second,
-		Retries:        1,
+		MaxAttempts:    1,
 	})
 	response, err := builtin.Search(context.Background(), Request{Image: testImage, Filename: "frame.jpg"})
 	if err != nil {
@@ -390,7 +390,7 @@ func TestResponseCarriesSourceName(t *testing.T) {
 		_, _ = writer.Write(okResponseJSON())
 	}))
 	defer server.Close()
-	builtin := NewBuiltin(Options{HTTPClient: server.Client(), Endpoint: server.URL, Retries: 1})
+	builtin := NewBuiltin(Options{HTTPClient: server.Client(), Endpoint: server.URL, MaxAttempts: 1})
 	response, err := builtin.Search(context.Background(), Request{Image: testImage, Filename: "f.jpg"})
 	if err != nil {
 		t.Fatalf("Search: %v", err)
@@ -399,7 +399,7 @@ func TestResponseCarriesSourceName(t *testing.T) {
 		t.Errorf("builtin response source = %q, want %q", response.Source, BuiltinName)
 	}
 
-	external, err := New(Source{Name: "custom", URL: server.URL}, Options{HTTPClient: server.Client(), Retries: 1})
+	external, err := New(Source{Name: "custom", URL: server.URL}, Options{HTTPClient: server.Client(), MaxAttempts: 1})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

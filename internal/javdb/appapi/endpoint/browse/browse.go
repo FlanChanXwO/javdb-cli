@@ -6,168 +6,98 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/FlanChanXwO/javdb-cli/internal/common/jsonx"
 	"github.com/FlanChanXwO/javdb-cli/internal/common/scalar"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/client"
-	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/codec"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
-	"github.com/FlanChanXwO/javdb-cli/internal/storage/tags"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	"github.com/FlanChanXwO/javdb-cli/sdk/tag"
 )
 
-// BrowseEndpoint 提供 tag 分类浏览、taxonomy 与 tag 解析 capability。
-type BrowseEndpoint struct {
+// Endpoint 提供 tag 分类浏览、taxonomy 与 tag 解析端点。
+type Endpoint struct {
 	c *client.Client
 }
 
-// NewBrowse 用共享 transport 构造 browse capability。
-func NewBrowse(c *client.Client) *BrowseEndpoint {
-	return &BrowseEndpoint{c: c}
+// New 用共享 transport 构造 browse端点。
+func New(c *client.Client) *Endpoint {
+	return &Endpoint{c: c}
 }
 
-// TagsRaw fetches GET /api/v2/tags?type={zone digit} categories list under "tags".
-func (e *BrowseEndpoint) TagsRaw(zone, lang string) ([]map[string]any, error) {
-	return TagsRawContext(e, context.Background(), zone, lang)
-}
-
-// TagsRawContext 携带取消信号拉取 GET /api/v2/tags?type={zone digit} 分类列表。
-func TagsRawContext(e *BrowseEndpoint, ctx context.Context, zone, lang string) ([]map[string]any, error) {
+// TagsRaw 携带取消信号拉取 GET /api/v2/tags?type={zone digit} 分类列表。
+func (e *Endpoint) TagsRaw(ctx context.Context, zone, lang string) ([]map[string]any, error) {
 	z, ok := model.Zones[zone]
 	if !ok {
 		return nil, fmt.Errorf("invalid zone %s", zone)
 	}
-	prev := e.c.Language()
-	if lang != "" {
-		e.c.SetLanguage(lang)
-	}
-	defer func() { e.c.SetLanguage(prev) }()
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v2/tags", map[string]string{"type": strconv.Itoa(z)}, &data); err != nil {
+	if err := client.GetJSONLanguageContext(e.c, ctx, "/api/v2/tags", map[string]string{"type": strconv.Itoa(z)}, lang, &data); err != nil {
 		return nil, err
 	}
-	return codec.ObjectArray(data["tags"]), nil
+	return jsonx.ObjectArray(data["tags"]), nil
 }
 
-// RefreshTagTaxonomy fetches EN+ZH and writes tags-{zone}.json.
-func (e *BrowseEndpoint) RefreshTagTaxonomy(zone string) (*tags.Doc, error) {
-	return RefreshTagTaxonomyContext(e, context.Background(), zone)
-}
-
-// RefreshTagTaxonomyContext 携带取消信号拉取中英文标签目录并写入 tags-{zone}.json。
-func RefreshTagTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string) (*tags.Doc, error) {
+// FetchTaxonomy 获取双语目录，磁盘缓存由调用方管理。
+func (e *Endpoint) FetchTaxonomy(ctx context.Context, zone string) (*tag.Taxonomy, error) {
 	z, ok := model.Zones[zone]
 	if !ok {
 		return nil, fmt.Errorf("invalid zone %s", zone)
 	}
-	enCats, err := TagsRawContext(e, ctx, zone, "en")
+	enCats, err := e.TagsRaw(ctx, zone, "en")
 	if err != nil {
 		return nil, err
 	}
-	zhCats, err := TagsRawContext(e, ctx, zone, "zh-TW")
-	if err != nil {
-		return nil, err
-	}
+	zhCats, err := e.TagsRaw(ctx, zone, "zh-TW")
 	zhByID := map[string]string{}
 	zhCatNames := map[string]string{}
 	for _, cat := range zhCats {
 		cid := scalar.String(cat["category_id"])
 		zhCatNames[cid] = scalar.String(cat["category"])
-		for _, t := range codec.ObjectSlice(cat["tags"]) {
+		for _, t := range jsonx.ObjectSlice(cat["tags"]) {
 			tid := scalar.String(t["id"])
 			if tid != "" {
 				zhByID[tid] = scalar.String(t["name"])
 			}
 		}
 	}
-	doc := &tags.Doc{Zone: zone, Type: z}
+	doc := &tag.Taxonomy{Zone: zone, ZoneCode: z}
 	for _, cat := range enCats {
 		cid := scalar.String(cat["category_id"])
-		var tagsOut []tags.Tag
-		for _, t := range codec.ObjectSlice(cat["tags"]) {
+		var tagsOut []tag.Tag
+		for _, t := range jsonx.ObjectSlice(cat["tags"]) {
 			tid := scalar.String(t["id"])
 			if tid == "" {
 				continue
 			}
-			tagsOut = append(tagsOut, tags.Tag{
+			tagsOut = append(tagsOut, tag.Tag{
 				ID: tid, NameEN: scalar.String(t["name"]), NameZH: zhByID[tid],
 			})
 		}
-		doc.Categories = append(doc.Categories, tags.Category{
+		doc.Categories = append(doc.Categories, tag.Category{
 			ID: cid, NameEN: scalar.String(cat["category"]), NameZH: zhCatNames[cid], Tags: tagsOut,
 		})
 	}
-	path, err := tags.Path(zone)
-	if err != nil {
-		return nil, err
-	}
-	if err := tags.Save(path, doc); err != nil {
-		return nil, err
-	}
-	return doc, nil
+	return doc, err
 }
 
-// LoadOrRefreshTaxonomy returns disk doc or refreshes.
-func (e *BrowseEndpoint) LoadOrRefreshTaxonomy(zone string, force bool) (*tags.Doc, string, error) {
-	return LoadOrRefreshTaxonomyContext(e, context.Background(), zone, force)
-}
-
-// LoadOrRefreshTaxonomyContext 携带取消信号加载本地标签目录或在缺失/强制时刷新。
-func LoadOrRefreshTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string, force bool) (*tags.Doc, string, error) {
-	path, err := tags.Path(zone)
-	if err != nil {
-		return nil, "", err
-	}
-	if !force {
-		doc, err := tags.Load(path)
-		if err != nil {
-			return nil, path, err
-		}
-		if doc != nil {
-			return doc, path, nil
-		}
-	}
-	doc, err := RefreshTagTaxonomyContext(e, ctx, zone)
-	return doc, path, err
-}
-
-// ResolveTags maps free-form refs to ids for a zone.
-func (e *BrowseEndpoint) ResolveTags(refs []string, zone string) ([]string, error) {
-	return ResolveTagsContext(e, context.Background(), refs, zone)
-}
-
-// ResolveTagsContext 携带取消信号将自由格式的标签引用解析为指定分区的标签 ID。
-func ResolveTagsContext(e *BrowseEndpoint, ctx context.Context, refs []string, zone string) ([]string, error) {
-	doc, _, err := LoadOrRefreshTaxonomyContext(e, ctx, zone, false)
-	if err != nil {
-		return nil, err
-	}
-	return tags.ResolveRefs(refs, tags.AliasMap(doc))
-}
-
-// BrowseOptions 是 model.BrowseOptions 的 endpoint alias。
-type BrowseOptions = model.BrowseOptions
-
-// Browse lists movies by tag filter mask.
-func (e *BrowseEndpoint) Browse(opt BrowseOptions) (model.SearchResult, error) {
-	return BrowseContext(e, context.Background(), opt)
-}
-
-// BrowseContext 携带取消信号按标签筛选掩码浏览影片列表。
-func BrowseContext(e *BrowseEndpoint, ctx context.Context, opt BrowseOptions) (model.SearchResult, error) {
+// Browse 携带取消信号按标签筛选掩码浏览影片列表。
+func (e *Endpoint) Browse(ctx context.Context, opt javdbapi.BrowseQuery) (model.PagePayload, error) {
 	if opt.Zone == "" {
-		opt.Zone = "censored"
+		opt.Zone = javdbapi.ZoneCensored
 	}
 	if opt.Page <= 0 {
 		opt.Page = 1
 	}
 	if opt.Limit <= 0 {
-		opt.Limit = 20
+		opt.Limit = javdbapi.DefaultBrowseLimit
 	}
 	if opt.Sort == "" {
-		opt.Sort = "hit"
+		opt.Sort = javdbapi.SortPopularity
 	}
 	if opt.Order == "" {
-		opt.Order = "desc"
+		opt.Order = javdbapi.OrderDescending
 	}
-	mask, err := BuildTagFilter(opt.Zone, opt.Main, opt.TagIDs, opt.Year, opt.Month)
+	mask, err := BuildTagFilter(opt.Zone, opt.MainFlags, opt.TagIDs, opt.Year, opt.Month)
 	if err != nil {
 		return nil, err
 	}
@@ -179,8 +109,6 @@ func BrowseContext(e *BrowseEndpoint, ctx context.Context, opt BrowseOptions) (m
 		"limit":     strconv.Itoa(opt.Limit),
 	}
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/movies/tags", params, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+	err = e.c.GetJSONContext(ctx, "/api/v1/movies/tags", params, &data)
+	return model.PagePayload(data), err
 }

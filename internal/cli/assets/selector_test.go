@@ -1,11 +1,10 @@
 package assets
 
 import (
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 	"reflect"
 	"strings"
 	"testing"
-
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 // selector 契约：支持单个编号、空格/逗号分隔、闭区间，
@@ -73,7 +72,7 @@ func TestParseAssetSelectorRejectsHugeRange(t *testing.T) {
 
 // 结合资产数校验:selectAssets 必须先校验 range 上界。
 func TestSelectAssetsRejectsRangeBeyondAssets(t *testing.T) {
-	assets := []javdb.MovieAsset{
+	assets := []sdkmedia.Asset{
 		{Type: "image", URL: "a"},
 		{Type: "image", URL: "b"},
 	}

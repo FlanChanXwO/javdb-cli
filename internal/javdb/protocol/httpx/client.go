@@ -4,7 +4,6 @@ package httpx
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/url"
 	"strings"
 	"time"
@@ -21,6 +20,9 @@ type Client struct {
 	timeout time.Duration
 }
 
+// defaultTimeout 是未显式指定超时时的单次 HTTP 请求期限。
+const defaultTimeout = 20 * time.Second
+
 // Options configures a new Client.
 type Options struct {
 	Proxy   string
@@ -30,7 +32,7 @@ type Options struct {
 // New builds a Chrome-profile tls-client.
 func New(opts Options) (*Client, error) {
 	if opts.Timeout <= 0 {
-		opts.Timeout = 20 * time.Second
+		opts.Timeout = defaultTimeout
 	}
 	jar := tls_client.NewCookieJar()
 	options := []tls_client.HttpClientOption{
@@ -60,11 +62,6 @@ func (c *Client) CloseIdleConnections() {
 	c.inner.CloseIdleConnections()
 }
 
-// Get is a convenience GET using context.Background().
-func (c *Client) Get(urlStr string, headers map[string]string) (*http.Response, error) {
-	return c.GetWithContext(context.Background(), urlStr, headers)
-}
-
 // GetWithContext issues a context-aware GET.
 func (c *Client) GetWithContext(ctx context.Context, urlStr string, headers map[string]string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlStr, nil)
@@ -75,11 +72,6 @@ func (c *Client) GetWithContext(ctx context.Context, urlStr string, headers map[
 		req.Header.Set(k, v)
 	}
 	return c.Do(req)
-}
-
-// PostForm posts application/x-www-form-urlencoded body using context.Background().
-func (c *Client) PostForm(urlStr string, form url.Values, headers map[string]string) (*http.Response, error) {
-	return c.PostFormWithContext(context.Background(), urlStr, form, headers)
 }
 
 // PostFormWithContext issues a context-aware POST form.
@@ -96,11 +88,6 @@ func (c *Client) PostFormWithContext(ctx context.Context, urlStr string, form ur
 	return c.Do(req)
 }
 
-// Delete issues a DELETE with query params already in urlStr using context.Background().
-func (c *Client) Delete(urlStr string, headers map[string]string) (*http.Response, error) {
-	return c.DeleteWithContext(context.Background(), urlStr, headers)
-}
-
 // DeleteWithContext issues a context-aware DELETE.
 func (c *Client) DeleteWithContext(ctx context.Context, urlStr string, headers map[string]string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, urlStr, nil)
@@ -111,10 +98,4 @@ func (c *Client) DeleteWithContext(ctx context.Context, urlStr string, headers m
 		req.Header.Set(k, v)
 	}
 	return c.Do(req)
-}
-
-// ReadAll reads and closes the response body.
-func ReadAll(resp *http.Response) ([]byte, error) {
-	defer resp.Body.Close()
-	return io.ReadAll(resp.Body)
 }

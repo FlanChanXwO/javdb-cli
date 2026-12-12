@@ -10,25 +10,24 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
-// NewMovies builds the movie rankings command.
+// NewMovies 构造按分区和周期读取影片排行的命令。
 func NewMovies(options *session.Options, streams *environment.Streams) *cobra.Command {
-	var type_, period string
+	var zone, period string
 	var hasMagnets bool
 	var asJSON, asNDJSON bool
-	producer := &record.MovieListProducer{
+	producer := &record.ListProducer{
 		Name: "rankings movies",
 		ClientFactory: func() (*session.Client, error) {
 			return session.NewWithDefaultToken(options)
 		},
 		Fetch: func(ctx context.Context, c *session.Client) ([]map[string]any, error) {
-			res, err := c.RankingsMovies(ctx, type_, period)
+			res, err := c.RankingsMovies(ctx, zone, period)
 			if err != nil {
 				return nil, err
 			}
-			movies := res.Movies()
+			movies := display.MovieFields(res.Items)
 			if hasMagnets {
 				movies = display.FilterMoviesWithMagnets(movies)
 			}
@@ -48,12 +47,10 @@ func NewMovies(options *session.Options, streams *environment.Streams) *cobra.Co
 			return producer.Execute(streams, asNDJSON, asJSON)
 		},
 	}
-	cmd.Flags().StringVar(&type_, "type", "censored", "censored|uncensored|western|fc2")
+	cmd.Flags().StringVar(&zone, "type", "censored", "censored|uncensored|western|fc2")
 	cmd.Flags().StringVar(&period, "period", "day", "day|week|month")
 	cmd.Flags().BoolVar(&hasMagnets, "has-magnets", false, i18n.T("flag.has_magnets"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd
 }
-
-var _ = javdb.HostMain

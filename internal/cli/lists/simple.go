@@ -3,6 +3,7 @@ package lists
 import (
 	"context"
 	"fmt"
+	sdklist "github.com/FlanChanXwO/javdb-cli/sdk/list"
 	"io"
 	"log/slog"
 
@@ -12,14 +13,13 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 // NewSimple 构造 lists simple 子命令。
 func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Command {
 	var isID bool
 	var asJSON, asNDJSON bool
-	runOne := func(c *session.Client, ctx context.Context, ref string, useID bool) (string, []javdb.SimpleList, error) {
+	runOne := func(c *session.Client, ctx context.Context, ref string, useID bool) (string, []sdklist.Membership, error) {
 		mid := ref
 		var err error
 		if !useID {
@@ -55,14 +55,14 @@ func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Co
 			}
 			envelopes := make([]record.Envelope, 0, len(items))
 			for _, item := range items {
-				if item.ID == "" {
+				if item.ListID == "" {
 					return nil, fmt.Errorf("list has no id")
 				}
 				label := item.Name
 				if label == "" {
-					label = item.ID
+					label = item.ListID
 				}
-				envelopes = append(envelopes, record.New(record.KindList, label, item.ID).WithData(map[string]any{
+				envelopes = append(envelopes, record.New(record.KindList, label, item.ListID).WithData(map[string]any{
 					"movie_id":  mid,
 					"list":      item,
 					"has_movie": item.HasMovie,
@@ -86,7 +86,7 @@ func NewSimple(options *session.Options, streams *environment.Streams) *cobra.Co
 				}
 				for _, item := range items {
 					if _, err := fmt.Fprintf(streams.Out, "%s\t%s\t%t\t%d\t%s\n",
-						item.ID, item.Name, item.HasMovie, item.MoviesCount, item.Privacy); err != nil {
+						item.ListID, item.Name, item.HasMovie, item.MovieCount, item.Privacy); err != nil {
 						return err
 					}
 				}

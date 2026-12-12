@@ -11,8 +11,10 @@ import (
 
 	"github.com/FlanChanXwO/javdb-cli/internal/config/paths"
 	"github.com/FlanChanXwO/javdb-cli/internal/config/settings"
+	"github.com/FlanChanXwO/javdb-cli/internal/storage/device"
 	storageroute "github.com/FlanChanXwO/javdb-cli/internal/storage/route"
 	"github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkrouting "github.com/FlanChanXwO/javdb-cli/sdk/routing"
 )
 
 // autoHost 是自动选线的可注入依赖集合，便于测试注入 fake cache/selector；不引入可变的
@@ -20,14 +22,14 @@ import (
 type autoHost struct {
 	loadCache  func(path string) (storageroute.Document, bool, error)
 	saveCache  func(path string, doc storageroute.Document) error
-	selectHost func(ctx context.Context, options javdb.AutoHostOptions) (javdb.AutoHostResult, error)
+	selectHost func(ctx context.Context, options sdkrouting.SelectOptions) (sdkrouting.Selection, error)
 }
 
 // productionAutoHost 是生产依赖：真实 route cache 与公开 SDK selector。
 var productionAutoHost = autoHost{
 	loadCache:  storageroute.Load,
 	saveCache:  storageroute.Save,
-	selectHost: javdb.SelectAutoHost,
+	selectHost: selectAutoHost,
 }
 
 // New 读取配置、校验命令行 host 与 proxy、解析运行时，并在 auto 时先完成线路选择，再构造
@@ -109,7 +111,7 @@ func resolveRuntime(options *Options) (settings.Runtime, error) {
 		if err != nil {
 			return settings.Runtime{}, err
 		}
-		id, err := javdb.LoadOrCreateDeviceUUID(devicePath)
+		id, err := device.LoadOrCreate(devicePath)
 		if err != nil {
 			return settings.Runtime{}, err
 		}
@@ -173,16 +175,16 @@ func resolveBaseURL(rt settings.Runtime, ah autoHost) (string, error) {
 	} else if ok {
 		preferred = cached.Host
 	}
-	result, err := ah.selectHost(context.Background(), javdb.AutoHostOptions{
+	result, err := ah.selectHost(context.Background(), sdkrouting.SelectOptions{
 		PreferredHost: preferred,
 		Proxy:         rt.Proxy,
 		DeviceUUID:    rt.DeviceUUID,
-		Lang:          rt.Lang,
+		Language:      rt.Lang,
 	})
 	if err != nil {
 		return "", fmt.Errorf("auto select host: %w", err)
 	}
-	if !result.ReusedPreferred {
+	if !result.PreferredHostReused {
 		if err := ah.saveCache(path, storageroute.Document{Host: result.Host}); err != nil {
 			return "", fmt.Errorf("save route cache: %w", err)
 		}
@@ -197,10 +199,19 @@ func buildClient(rt settings.Runtime, baseURL, token string) (*Client, error) {
 		javdb.WithProxy(rt.Proxy),
 		javdb.WithToken(token),
 		javdb.WithDeviceUUID(rt.DeviceUUID),
-		javdb.WithLang(rt.Lang),
+		javdb.WithLanguage(rt.Lang),
 	)
 	if err != nil {
 		return nil, err
 	}
 	return &Client{Client: sdkClient}, nil
+}
+
+// selectAutoHost 通过显式线路领域执行选线，结果由 session 缓存。
+func selectAutoHost(ctx context.Context, o sdkrouting.SelectOptions) (sdkrouting.Selection, error) {
+	c, err := javdb.New()
+	if err != nil {
+		return sdkrouting.Selection{}, err
+	}
+	return c.SelectHost(ctx, o)
 }

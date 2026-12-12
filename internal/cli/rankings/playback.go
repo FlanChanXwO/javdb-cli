@@ -13,9 +13,9 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 )
 
-// NewPlayback builds the playback rankings command.
+// NewPlayback 构造按分区和周期读取播放排行的命令。
 func NewPlayback(options *session.Options, streams *environment.Streams) *cobra.Command {
-	var filterBy, period string
+	var zone, period string
 	var hasMagnets bool
 	var asJSON, asNDJSON bool
 	producer := &record.ListProducer{
@@ -24,11 +24,11 @@ func NewPlayback(options *session.Options, streams *environment.Streams) *cobra.
 			return session.NewWithDefaultToken(options)
 		},
 		Fetch: func(ctx context.Context, c *session.Client) ([]map[string]any, error) {
-			res, err := c.RankingsPlayback(ctx, filterBy, period)
+			res, err := c.RankingsPlayback(ctx, zone, period)
 			if err != nil {
 				return nil, err
 			}
-			movies := res.Movies()
+			movies := display.MovieFields(res.Items)
 			if hasMagnets {
 				movies = display.FilterMoviesWithMagnets(movies)
 			}
@@ -48,7 +48,7 @@ func NewPlayback(options *session.Options, streams *environment.Streams) *cobra.
 			return producer.Execute(streams, asNDJSON, asJSON)
 		},
 	}
-	cmd.Flags().StringVar(&filterBy, "filter-by", "censored", "censored|uncensored|western|fc2")
+	cmd.Flags().StringVar(&zone, "filter-by", "censored", "censored|uncensored|western|fc2")
 	cmd.Flags().StringVar(&period, "period", "day", "day|week|month")
 	cmd.Flags().BoolVar(&hasMagnets, "has-magnets", false, i18n.T("flag.has_magnets"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))

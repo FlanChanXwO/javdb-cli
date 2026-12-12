@@ -61,6 +61,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: go.mod
+          # base-ref dispatch 执行 PR 源码，关闭缓存以免向 base scope 保存不可信内容。
           cache: false
 
       - name: Require the requested source

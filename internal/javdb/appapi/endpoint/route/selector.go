@@ -29,7 +29,7 @@ type SelectorOptions struct {
 	Proxy         string
 	DeviceUUID    string
 	Timeout       time.Duration
-	Lang          string
+	Language      string
 }
 
 // Result 是自动选线结果。Latency 是缓存验证成功或全量测速赢家的单次 /startup 耗时。
@@ -55,7 +55,7 @@ type probeResult struct {
 // NewStartupProbe 构造零重试的 /startup 探测函数。所有 probe 共享同一 effective 网络选项
 // 与稳定 device UUID，不携带 bearer token。
 func NewStartupProbe(opts SelectorOptions) (Probe, error) {
-	return newStartupProbe(opts, func(options client.Options) (startupProbeClient, error) {
+	return newStartupProbe(opts, func(options model.Options) (startupProbeClient, error) {
 		return client.New(options)
 	})
 }
@@ -67,7 +67,7 @@ type startupProbeClient interface {
 }
 
 // probeTransport 构造零重试签名 transport 的可注入依赖，便于测试资源清理与请求耗时。
-type probeTransport func(opts client.Options) (startupProbeClient, error)
+type probeTransport func(opts model.Options) (startupProbeClient, error)
 
 // newStartupProbe 是 NewStartupProbe 的可注入核心。
 func newStartupProbe(opts SelectorOptions, factory probeTransport) (Probe, error) {
@@ -82,11 +82,11 @@ func newStartupProbe(opts SelectorOptions, factory probeTransport) (Probe, error
 	}
 	zero := 0
 	return func(ctx context.Context, host string, onRequestStart func()) (time.Duration, map[string]any, error) {
-		t, err := factory(client.Options{
+		t, err := factory(model.Options{
 			Host:       host,
 			Proxy:      opts.Proxy,
 			Timeout:    opts.Timeout,
-			Lang:       opts.Lang,
+			Language:   opts.Language,
 			DeviceUUID: deviceUUID,
 			Retries:    &zero,
 		})
@@ -100,7 +100,7 @@ func newStartupProbe(opts SelectorOptions, factory probeTransport) (Probe, error
 		// Latency 只统计单次 /startup 请求耗时，不含 transport 构造（TLS/cookie jar/proxy）。
 		start := time.Now()
 		var data map[string]any
-		if err := t.GetJSONContext(ctx, "/api/v1/startup", nil, &data); err != nil {
+		if err := t.GetJSONContext(ctx, model.StartupPath, nil, &data); err != nil {
 			return 0, nil, err
 		}
 		return time.Since(start), data, nil

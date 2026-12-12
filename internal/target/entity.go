@@ -8,7 +8,9 @@ import (
 	"context"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/display"
-	"github.com/FlanChanXwO/javdb-cli/sdk"
+	"github.com/FlanChanXwO/javdb-cli/sdk/entity"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
 // Options 是实体查询的 flag 投影。
@@ -31,51 +33,51 @@ type Result struct {
 	Movies   []map[string]any
 }
 
-// Client is the public SDK capability used by entity queries.
-type Client interface {
+// entityQueries 提供实体命令使用的元数据、解析与作品查询。
+type entityQueries interface {
+	GetEntity(context.Context, string, string) (entity.Entity, error)
 	ResolveEntity(context.Context, string, string, string) (string, error)
-	ResolveTags(context.Context, []string, string) ([]string, error)
-	AllEntityMovies(context.Context, string, string, javdb.EntityMoviesOptions, int) ([]map[string]any, error)
-	EntityMovies(context.Context, string, string, javdb.EntityMoviesOptions) (javdb.SearchResult, error)
-	EntityDetail(context.Context, string, string) (map[string]any, error)
+	ListEntityMovies(context.Context, string, string, javdbapi.EntityMoviesQuery) (movie.Page, error)
+	AllEntityMovies(context.Context, string, string, javdbapi.EntityMoviesQuery, int) ([]movie.Movie, error)
 }
 
 // Execute 执行一个实体命令的查询用例。kind 是 actor/series/maker/director/code/list。
-func Execute(ctx context.Context, client Client, kind, ref string, options Options) (Result, error) {
-	eid, err := client.ResolveEntity(ctx, kind, ref, options.Zone)
+func Execute(ctx context.Context, entities entityQueries, resolveTags func(context.Context, []string, string) ([]string, error), kind, ref string, options Options) (Result, error) {
+	eid, err := entities.ResolveEntity(ctx, kind, ref, options.Zone)
 	if err != nil {
 		return Result{}, err
 	}
 	var tagIDs []string
 	if len(options.TagRefs) > 0 {
-		tagIDs, err = client.ResolveTags(ctx, options.TagRefs, options.Zone)
+		tagIDs, err = resolveTags(ctx, options.TagRefs, options.Zone)
 		if err != nil {
 			return Result{}, err
 		}
 	}
-	opt := javdb.EntityMoviesOptions{
+	opt := javdbapi.EntityMoviesQuery{
 		Zone: options.Zone, Page: options.Page, Limit: options.Limit,
-		Sort: options.Sort, Order: options.Order, Main: options.Main, Tags: tagIDs,
+		Sort: options.Sort, Order: options.Order, MainFlags: options.Main, TagIDs: tagIDs,
 	}
 	var movies []map[string]any
 	if options.AllPages {
-		movies, err = client.AllEntityMovies(ctx, kind, eid, opt, 50)
-		if err != nil {
-			return Result{}, err
+		items, fetchErr := entities.AllEntityMovies(ctx, kind, eid, opt, 0)
+		if fetchErr != nil {
+			return Result{}, fetchErr
 		}
+		movies = display.MovieFields(items)
 	} else {
-		res, err := client.EntityMovies(ctx, kind, eid, opt)
+		res, err := entities.ListEntityMovies(ctx, kind, eid, opt)
 		if err != nil {
 			return Result{}, err
 		}
-		movies = res.Movies()
+		movies = display.MovieFields(res.Items)
 	}
 	if options.HasMagnets {
 		movies = display.FilterMoviesWithMagnets(movies)
 	}
 	var meta map[string]any
-	if m, err := client.EntityDetail(ctx, kind, eid); err == nil {
-		meta = m
+	if m, err := entities.GetEntity(ctx, kind, eid); err == nil {
+		meta = m.Fields
 	} else {
 		meta = map[string]any{"id": eid}
 	}

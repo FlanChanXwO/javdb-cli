@@ -26,6 +26,9 @@ jobs:
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       version: ${{ steps.release.outputs.version }}
+      commit: ${{ steps.release.outputs.commit }}
+      release: ${{ steps.release_platforms.outputs.matrix }}
+      container: ${{ steps.container.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -61,6 +64,19 @@ jobs:
       - name: Check release workflow policy
         shell: bash
         run: sh scripts/test-workflows.sh
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ env.RELEASE_TAG }}
+      - name: Resolve release platforms
+        id: release_platforms
+        shell: bash
+        run: go run ./tools/platformmatrix --capability release --github-output "$GITHUB_OUTPUT"
+      - name: Resolve container platforms
+        id: container
+        shell: bash
+        run: go run ./tools/platformmatrix --capability container --github-output "$GITHUB_OUTPUT"
 
   release_notes_audit:
     name: Audit release notes
@@ -108,36 +124,9 @@ jobs:
           args+=(--audit "$RUNNER_TEMP/release-notes-audit.json")
           go run ./scripts/releasenotes "${args[@]}"
 
-  resolve_platforms:
-    name: Resolve release platform matrices
-    needs: validate
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    outputs:
-      release: ${{ steps.release.outputs.matrix }}
-      container: ${{ steps.container.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Resolve release platforms
-        id: release
-        shell: bash
-        run: go run ./tools/platformmatrix --capability release --github-output "$GITHUB_OUTPUT"
-      - name: Resolve container platforms
-        id: container
-        shell: bash
-        run: go run ./tools/platformmatrix --capability container --github-output "$GITHUB_OUTPUT"
-
   build:
     name: Verify ${{ matrix.goos }}/${{ matrix.goarch }}
-    needs: [validate, resolve_platforms]
+    needs: validate
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -149,7 +138,7 @@ jobs:
       GIT_CONFIG_VALUE_0: 'false'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.resolve_platforms.outputs.release) }}
+      matrix: ${{ fromJSON(needs.validate.outputs.release) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -160,7 +149,8 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: go.mod
-          cache: false
+          cache: true
+          cache-dependency-path: go.sum
 
       - name: Require the immutable native source
         shell: bash
@@ -194,7 +184,7 @@ jobs:
   # 在全新 runner 上从同一不可变 tag 重建。测试 job 的临时状态不会进入发布产物。
   build_production:
     name: Build production ${{ matrix.goos }}/${{ matrix.goarch }}
-    needs: [validate, resolve_platforms, build]
+    needs: validate
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -205,7 +195,7 @@ jobs:
       GIT_CONFIG_VALUE_0: 'false'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.resolve_platforms.outputs.release) }}
+      matrix: ${{ fromJSON(needs.validate.outputs.release) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -261,52 +251,34 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  verify_release_source:
-    name: Verify release source trust
-    needs: build_production
+  prepare_release:
+    name: Prepare release materials
+    needs: [validate, build, build_production, release_notes_audit, build_container]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    outputs:
-      commit: ${{ steps.trust.outputs.commit }}
-      version: ${{ steps.trust.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ env.RELEASE_TAG }}
-
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: go.mod
           cache: false
-
       - name: Require the tag commit on the default release branch
         id: trust
         shell: bash
         env:
+          EXPECTED_COMMIT: ${{ needs.validate.outputs.commit }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
           go run ./tools/release verify-source --tag "$RELEASE_TAG" --default-branch "$DEFAULT_BRANCH" --github-output "$GITHUB_OUTPUT"
 
-  prepare_release:
-    name: Prepare release materials
-    needs: [validate, verify_release_source, release_notes_audit, build_container]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
-        with:
-          go-version-file: go.mod
-          cache: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: verified-release-*
@@ -334,7 +306,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.validate.outputs.version }}
-          TAG_COMMIT: ${{ needs.verify_release_source.outputs.commit }}
+          TAG_COMMIT: ${{ steps.trust.outputs.commit }}
           REPOSITORY: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -506,24 +478,19 @@ jobs:
 
   build_container:
     name: Build container ${{ matrix.goos }}/${{ matrix.goarch }}
-    needs: [validate, resolve_platforms, build]
+    needs: [validate, build_production]
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.resolve_platforms.outputs.container) }}
+      matrix: ${{ fromJSON(needs.validate.outputs.container) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ env.RELEASE_TAG }}
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
-        with:
-          go-version-file: go.mod
-          cache: false
 
       - name: Require the immutable container source
         shell: bash
@@ -532,20 +499,22 @@ jobs:
           test "$(git rev-parse HEAD)" = "$(git rev-parse "$RELEASE_TAG^{commit}")"
           test -z "$(git status --porcelain=v1 --untracked-files=all)"
 
-      - name: Rebuild the versioned Linux binary
+      # 不指定 run-id/token：download-artifact 只读取本次运行的匹配生产归档。
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verified-release-${{ matrix.artifact }}
+          path: ${{ runner.temp }}/production-archive
+
+      - name: Extract the exact production Linux binary
         shell: bash
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          release_date=$(sed -n '1p' "changelog/v${VERSION}/en.md" | grep -oE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' | head -1)
-          test -n "$release_date"
-          sh scripts/build-release.sh \
-            --version "$VERSION" \
-            --release-date "$release_date" \
-            --target 'linux/${{ matrix.goarch }}' \
-            --output dist/javdb
+          archive="$RUNNER_TEMP/production-archive/javdb-cli_${VERSION}_linux_${{ matrix.goarch }}.tar.gz"
+          tar -xzf "$archive" -C dist javdb
+          test -f dist/javdb
 
       - name: Build the verified container image
         shell: bash

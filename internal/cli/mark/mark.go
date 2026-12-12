@@ -4,15 +4,15 @@ package mark
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/spf13/cobra"
 
-	"github.com/FlanChanXwO/javdb-cli/internal/common/scalar"
+	"github.com/FlanChanXwO/javdb-cli/internal/display"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	sdklibrary "github.com/FlanChanXwO/javdb-cli/sdk/library"
 )
 
 // New builds the mark command (watched or want).
@@ -44,9 +44,9 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 		},
 		RunOne: func(c *session.Client, ctx context.Context, input record.Envelope) (record.Envelope, error) {
 			ref := record.ConsumerRef(input)
-			status := "want_watch"
+			status := sdklibrary.StatusWantToWatch
 			if watched {
-				status = "watched"
+				status = sdklibrary.StatusWatched
 			}
 			// 管道信封的内部 ID 是权威目标；无 ID 时再由 --id 决定 raw ref 是否直用。
 			mid, rev, err := fetch(c, ctx, ref, input.ID != "" || isID, status)
@@ -54,21 +54,21 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 				return record.Envelope{}, err
 			}
 			return record.New(record.KindMovie, input.Ref, mid).
-				WithData(map[string]any{"movie_id": mid, "status": status, "review_id": display(rev["id"])}), nil
+				WithData(map[string]any{"movie_id": mid, "status": status, "review_id": display.Value(rev["id"])}), nil
 		},
 		Legacy: func(args []string) error {
 			return session.WithRequiredAuth(options, streams.Err, func(c *session.Client) error {
-				status := "want_watch"
+				status := sdklibrary.StatusWantToWatch
 				message := "mark.want"
 				if watched {
-					status = "watched"
+					status = sdklibrary.StatusWatched
 					message = "mark.watched"
 				}
 				mid, rev, err := fetch(c, context.Background(), args[0], isID, status)
 				if err != nil {
 					return err
 				}
-				_, err = fmt.Fprintf(streams.Out, i18n.T(message), args[0], mid, display(rev["id"]))
+				_, err = fmt.Fprintf(streams.Out, i18n.T(message), args[0], mid, display.Value(rev["id"]))
 				return err
 			})
 		},
@@ -92,18 +92,4 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd
-}
-
-func display(v any) string {
-	if v == nil {
-		return ""
-	}
-	switch t := v.(type) {
-	case string:
-		return t
-	case float64:
-		return strconv.FormatInt(int64(t), 10)
-	default:
-		return scalar.String(t)
-	}
 }

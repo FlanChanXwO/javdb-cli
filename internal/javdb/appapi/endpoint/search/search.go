@@ -2,33 +2,26 @@ package search
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
-// SearchEndpoint 提供 /api/v2/search capability。
-type SearchEndpoint struct {
-	c *client.Client
+// Endpoint 提供影片与实体搜索。
+type Endpoint struct {
+	client *client.Client
 }
 
-// NewSearch 用共享 transport 构造 search capability。
-func NewSearch(c *client.Client) *SearchEndpoint {
-	return &SearchEndpoint{c: c}
+// New 使用共享客户端创建搜索端点。
+func New(c *client.Client) *Endpoint {
+	return &Endpoint{client: c}
 }
 
-// Search calls GET /api/v2/search.
-func (e *SearchEndpoint) Search(keyword string, opt SearchOptions) (model.SearchResult, error) {
-	return e.SearchContext(context.Background(), keyword, opt)
-}
-
-// SearchContext calls GET /api/v2/search with an explicit context.
-func (e *SearchEndpoint) SearchContext(ctx context.Context, keyword string, opt SearchOptions) (model.SearchResult, error) {
-	params := BuildSearchParams(keyword, opt)
-	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v2/search", params, &data); err != nil {
-		return nil, err
-	}
-	return model.SearchResult(data), nil
+// Search 查询一页搜索结果，保留全部响应维度。
+func (e *Endpoint) Search(ctx context.Context, query javdbapi.SearchQuery) (model.PagePayload, error) {
+	params := buildSearchParams(query)
+	var data model.PagePayload
+	err := e.client.GetJSONContext(ctx, "/api/v2/search", params, &data)
+	return data, err
 }

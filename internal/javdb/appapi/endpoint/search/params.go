@@ -4,39 +4,32 @@ import (
 	"strconv"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
-// Zones 保留 endpoint 内部对共享 zone map 的便捷引用。
-var Zones = model.Zones
-
-// SearchOptions 是 model.SearchOptions 的 endpoint alias。
-type SearchOptions = model.SearchOptions
-
-// BuildSearchParams returns query params for /api/v2/search (public params merged by client).
-func BuildSearchParams(keyword string, opt SearchOptions) map[string]string {
-	if opt.Page <= 0 {
-		opt.Page = 1
+// buildSearchParams 将搜索条件转换为 App API 查询参数。
+func buildSearchParams(query javdbapi.SearchQuery) map[string]string {
+	if query.Page <= 0 {
+		query.Page = 1
 	}
-	p := map[string]string{
-		"q":    keyword,
-		"page": strconv.Itoa(opt.Page),
+	params := map[string]string{
+		"q":    query.Keyword,
+		"page": strconv.Itoa(query.Page),
 	}
-	if opt.Zone != "" && opt.Zone != "all" {
-		if z, ok := Zones[opt.Zone]; ok {
-			p["movie_type"] = strconv.Itoa(z)
-		}
+	if zone, ok := model.Zones[query.Zone]; ok {
+		params["movie_type"] = strconv.Itoa(zone)
 	}
-	if opt.Sort != "" {
-		p["movie_sort_by"] = opt.Sort
+	if query.Sort != "" {
+		params["movie_sort_by"] = query.Sort
 	}
-	if opt.FilterBy != "" {
-		p["movie_filter_by"] = opt.FilterBy
+	if query.FilterBy != "" {
+		params["movie_filter_by"] = query.FilterBy
 	}
-	if opt.Type != "" {
-		p["type"] = opt.Type
+	if query.Dimension != "" {
+		params["type"] = query.Dimension
 	}
-	if opt.Limit > 0 {
-		p["limit"] = strconv.Itoa(opt.Limit)
+	if query.Limit > 0 {
+		params["limit"] = strconv.Itoa(query.Limit)
 	}
-	return p
+	return params
 }

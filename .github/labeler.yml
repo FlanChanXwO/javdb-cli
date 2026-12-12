@@ -24,6 +24,7 @@
   - changed-files:
       - any-glob-to-any-file:
           - "internal/javdb/**"
+          - "internal/media/**"
 
 "area: tests":
   - changed-files:

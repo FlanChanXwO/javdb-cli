@@ -1,19 +1,21 @@
 package rankings
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/client"
+	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
 )
 
 func TestRankingPeriod(t *testing.T) {
 	if RankingPeriod("day") != "daily" || RankingPeriod("week") != "weekly" || RankingPeriod("month") != "monthly" {
 		t.Fatal("RankingPeriod mapping")
 	}
-	if ActorPeriod("day") != "daily" || ActorPeriod("week") != "weekly" || ActorPeriod("month") != "monthly" {
-		t.Fatal("ActorPeriod mapping")
+	if RankingPeriod("daily") != "daily" || RankingPeriod("weekly") != "weekly" || RankingPeriod("monthly") != "monthly" {
+		t.Fatal("canonical period changed")
 	}
 }
 
@@ -42,11 +44,11 @@ func TestRankingsMoviesQueryMapping(t *testing.T) {
 	}))
 	defer server.Close()
 
-	apiClient, err := client.New(client.Options{Host: server.URL})
+	apiClient, err := client.New(model.Options{Host: server.URL})
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
-	ep := NewRankings(apiClient)
+	ep := New(apiClient)
 
 	tests := []struct {
 		input      string
@@ -62,7 +64,7 @@ func TestRankingsMoviesQueryMapping(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		_, err := ep.RankingsMovies(tt.input, tt.period)
+		_, err := ep.Movies(context.Background(), tt.input, tt.period)
 		if err != nil {
 			t.Fatalf("RankingsMovies(%q, %q) error: %v", tt.input, tt.period, err)
 		}
@@ -83,11 +85,11 @@ func TestRankingsPlaybackQueryMapping(t *testing.T) {
 	}))
 	defer server.Close()
 
-	apiClient, err := client.New(client.Options{Host: server.URL})
+	apiClient, err := client.New(model.Options{Host: server.URL})
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
-	ep := NewRankings(apiClient)
+	ep := New(apiClient)
 
 	tests := []struct {
 		input      string
@@ -101,7 +103,7 @@ func TestRankingsPlaybackQueryMapping(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		_, err := ep.RankingsPlayback(tt.input, tt.period)
+		_, err := ep.Playback(context.Background(), tt.input, tt.period)
 		if err != nil {
 			t.Fatalf("RankingsPlayback(%q, %q) error: %v", tt.input, tt.period, err)
 		}

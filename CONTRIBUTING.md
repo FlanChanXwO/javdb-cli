@@ -23,7 +23,7 @@ sh scripts/build.sh
 ./build/javdb --version
 ```
 
-See the [development guide](docs/en/development.md) for local builds and checks. Detailed real API verification, release gates, and platform procedures are in the [maintenance guide (Simplified Chinese)](docs/maintainers/development.md).
+The [maintenance guide (Chinese)](docs/agent/development.md) covers live verification, platform builds, and releases.
 
 ## Architecture guardrails
 
@@ -32,7 +32,7 @@ See the [development guide](docs/en/development.md) for local builds and checks.
 - `internal/config` manages local configuration; `internal/storage/auth` and `internal/storage/tags` manage local state; `internal/update` owns explicit update checks, source identification, and verified replacement.
 - Keep files focused on one responsibility or a few tightly related responsibilities.
 
-Read [the architecture guide (Simplified Chinese)](docs/maintainers/architecture.md) and the repository [AGENTS.md](AGENTS.md) before changing these boundaries.
+Read [the architecture guide (Simplified Chinese)](docs/agent/architecture.md) and the repository [AGENTS.md](AGENTS.md) before changing these boundaries.
 
 ## Develop with tests
 
@@ -57,14 +57,13 @@ Start with [AGENTS.md](AGENTS.md). The checked-in `javdb-cli-*` skills define Go
 
 ## Documentation
 
-Follow the [coding standards](docs/agent/standards/README.md). Comments under `sdk/` use English; other source comments use Simplified Chinese. New files and touched declarations follow the [documentation-comment rules](docs/agent/standards/comments.md).
+Follow Google Go Style and the [project conventions](docs/agent/standards/README.md). Use English for comments under `sdk/` and Simplified Chinese elsewhere.
 
 Update documentation in the same pull request when changing a command, flag, SDK API, configuration key, environment variable, output contract, authentication flow, proxy behavior, or known limitation.
 
-- Keep `README.md` and `README.zh-CN.md` behaviorally aligned.
-- Keep both locale versions under `docs/en/` and `docs/zh-CN/` behaviorally aligned; never use untranslated placeholder content.
-- Update `docs/en/sdk.md` / `docs/zh-CN/sdk.md`, `docs/maintainers/architecture.md`, or `docs/maintainers/development.md` according to their documented responsibility.
-- Release notes are maintained directly in the release-prep PR under `changelog/vX.Y.Z/{en.md,zh-CN.md}`. Keep English and Simplified Chinese entries aligned, include a PR or direct-commit source in every entry, and update both changelog indexes. See the [development guide](docs/maintainers/development.md) for the exact process.
+- Keep installation and quick starts in the root READMEs and common workflows in `docs/usage/`. Keep English and Chinese in sync.
+- Document SDK contracts in Go comments and Examples. Maintain architecture and development procedures in Chinese under `docs/agent/`.
+- Release notes are maintained directly in the release-prep PR under `changelog/vX.Y.Z/{en.md,zh-CN.md}`. Keep English and Simplified Chinese entries aligned, include a PR or direct-commit source in every entry, and update both changelog indexes. See the [development guide](docs/agent/development.md) for the exact process.
 - Check `skills/javdb-cli/` when CLI commands, flags, or safety semantics change.
 
 Keep stable rules in one authoritative document and link to them elsewhere instead of copying large sections.

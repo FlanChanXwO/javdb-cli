@@ -1,0 +1,57 @@
+# Using javdb
+
+[简体中文](README.zh-CN.md)
+
+## Search and inspect a movie
+
+```sh
+javdb search ABC-123 --zone all --limit 5
+javdb detail ABC-123
+javdb comments ABC-123 --page 1 --limit 20 --json
+javdb rankings movies --period week
+```
+
+Search defaults to the `censored` zone. `detail` looks up a movie by number and reports ambiguous matches. For an internal movie ID, use `javdb detail --id ID`. Run `javdb search --help` for filters.
+
+## Process a batch
+
+```sh
+javdb search ABC-123 --type movie --limit 5 --ndjson | javdb detail --ndjson
+```
+
+Use `--json` for an aggregate result or `--ndjson` to pipe one `javdb.pipeline/v1` record per line to the next command. Diagnostics go to stderr. A batch can return successful records alongside errors, so check the exit status too.
+
+## Save thumbnails and previews
+
+```sh
+javdb assets list ABC-123 --type image 1-4 | javdb assets download -d ./images
+javdb assets list ABC-123 --type video | javdb assets download -o ./preview.mp4
+```
+
+The asset pipe emits a type and URL separated by a tab on each line. Downloads print the saved paths and leave existing files intact.
+
+## Sign in and check settings
+
+Try public queries anonymously first. Your library and TOP250 require sign-in.
+
+```sh
+javdb auth login --manual-captcha
+javdb auth check
+javdb config get
+```
+
+Omit `--manual-captcha` to use local OCR. Keep `~/.javdb-cli/auth.json` private: it stores account names, passwords, and tokens. Enabling `auto_relogin` allows one sign-in attempt with the saved password. It defaults to off.
+
+`--host` and `--proxy` apply to one invocation. `config set` changes local settings; `mark` and `unmark` change your remote library.
+
+## Go SDK
+
+Install from your Go module. The package name is `javdb`.
+
+```sh
+go get github.com/FlanChanXwO/javdb-cli/sdk@latest
+```
+
+```go
+import "github.com/FlanChanXwO/javdb-cli/sdk"
+```

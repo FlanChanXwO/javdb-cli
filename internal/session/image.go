@@ -3,15 +3,10 @@ package session
 import (
 	"context"
 
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkimagesearch "github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
 )
 
-// SearchByImage uses the public SDK linker with authenticated lookups, so a rejected
-// JavDB operation is replayed without uploading the image to the provider again.
-func (c *Client) SearchByImage(ctx context.Context, request javdb.ReverseSearchRequest, opts javdb.ImageSearchOptions) (javdb.ImageSearchResult, error) {
-	response, err := c.Client.ReverseSearch(ctx, request)
-	if err != nil {
-		return javdb.ImageSearchResult{}, err
-	}
-	return javdb.LinkImageCandidates(ctx, c, response, opts)
+// SearchByImage 只为签名的 JavDB 查询注入认证恢复，provider 上传沿用原有路径。
+func (c *Client) SearchByImage(ctx context.Context, request sdkimagesearch.Request, opts sdkimagesearch.LinkOptions) (sdkimagesearch.LinkResult, error) {
+	return c.Client.SearchAndLinkImage(c.requestContext(ctx), request, opts)
 }

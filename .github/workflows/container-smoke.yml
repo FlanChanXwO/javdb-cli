@@ -61,6 +61,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: go.mod
+          # base-ref dispatch 执行 PR 源码，关闭缓存以免向 base scope 保存不可信内容。
           cache: false
 
       - name: Require the requested source
@@ -70,16 +71,17 @@ jobs:
           HEAD_SHA: ${{ inputs.head_sha }}
         run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
 
-      - name: Build the smoke Linux binary
+      - name: Build and extract the smoke Linux production archive
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          sh scripts/build-release.sh \
+          archive=$(sh scripts/build-platform.sh \
             --version '0.0.0-smoke' \
             --release-date '2026-01-01' \
             --target 'linux/${{ matrix.goarch }}' \
-            --output dist/javdb
+            --output-dir "$RUNNER_TEMP/production-archive")
+          tar -xzf "$archive" -C dist javdb
 
       - name: Build the container image
         shell: bash

@@ -4,15 +4,16 @@ package lists
 import (
 	"context"
 	"fmt"
+	"github.com/spf13/cobra"
 	"io"
 
-	"github.com/spf13/cobra"
-
 	"github.com/FlanChanXwO/javdb-cli/internal/common/jsonx"
+	"github.com/FlanChanXwO/javdb-cli/internal/display"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // New builds the personal and public list command tree.
@@ -32,8 +33,8 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 			if err != nil {
 				return nil, err
 			}
-			currentPage = jsonx.RawString(res["current_page"])
-			items := res.Named("lists")
+			currentPage = jsonx.RawString(res.Data["current_page"])
+			items := display.ListFields(res.Items)
 			envelopes := make([]record.Envelope, 0, len(items))
 			for _, item := range items {
 				envelope, err := listEnvelope(item)
@@ -77,7 +78,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 		},
 	}
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
-	cmd.Flags().IntVar(&limit, "limit", 20, i18n.T("flag.limit"))
+	cmd.Flags().IntVar(&limit, "limit", javdbapi.DefaultListLimit, i18n.T("flag.limit"))
 	cmd.Flags().StringVar(&sortBy, "sort-by", "created", "created|name|movies_count|views_count|updated|default")
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
@@ -98,8 +99,8 @@ func writeListRows(w, errW io.Writer, items []map[string]any) error {
 		return err
 	}
 	for _, item := range items {
-		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", display(item["id"]), display(item["name"]), display(item["movies_count"]),
-			display(item["privacy"]), display(item["views_count"])); err != nil {
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", formatField(item["id"]), formatField(item["name"]), formatField(item["movies_count"]),
+			formatField(item["privacy"]), formatField(item["views_count"])); err != nil {
 			return err
 		}
 	}

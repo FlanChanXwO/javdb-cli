@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"fmt"
+	sdkapierror "github.com/FlanChanXwO/javdb-cli/sdk/apierror"
 
 	"github.com/spf13/cobra"
 
@@ -11,7 +12,6 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 	"github.com/FlanChanXwO/javdb-cli/internal/session/authstore"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 // NewCheck verifies the saved token with the server without changing account state.
@@ -42,7 +42,7 @@ func NewCheck(options *session.Options, streams *environment.Streams) *cobra.Com
 				return err
 			}
 			failure = c.CheckAuth(command.Context())
-			var rejected *javdb.AuthRequired
+			var rejected *sdkapierror.AuthRequired
 			if errors.As(failure, &rejected) {
 				failure = &session.LoginError{Key: "auth.invalid", Cause: failure}
 			}

@@ -2,14 +2,15 @@ package lists
 
 import (
 	"context"
+	"github.com/spf13/cobra"
 	"log/slog"
 
-	"github.com/spf13/cobra"
-
+	"github.com/FlanChanXwO/javdb-cli/internal/display"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // NewRelated builds the lists related command.
@@ -30,7 +31,7 @@ func NewRelated(options *session.Options, streams *environment.Streams) *cobra.C
 		if err != nil {
 			return "", nil, err
 		}
-		return mid, res.Named("lists"), nil
+		return mid, display.ListFields(res.Items), nil
 	}
 	runner := &record.BatchRunner{
 		Name:       "lists related",
@@ -81,7 +82,7 @@ func NewRelated(options *session.Options, streams *environment.Streams) *cobra.C
 	}
 	cmd.Flags().BoolVarP(&isID, "id", "i", false, i18n.T("flag.movie_id"))
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
-	cmd.Flags().IntVar(&limit, "limit", 20, i18n.T("flag.limit"))
+	cmd.Flags().IntVar(&limit, "limit", javdbapi.DefaultListLimit, i18n.T("flag.limit"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd

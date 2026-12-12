@@ -7,7 +7,7 @@ import (
 )
 
 func TestSearchTypeListKey(t *testing.T) {
-	if SearchTypeListKey("actor") != "actors" || SearchTypeListKey("list") != "lists" {
+	if SearchDimensionKey("actor") != "actors" || SearchDimensionKey("list") != "lists" {
 		t.Fatal("keys")
 	}
 }

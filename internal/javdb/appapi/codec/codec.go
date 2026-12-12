@@ -6,19 +6,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
-
-	"github.com/FlanChanXwO/javdb-cli/internal/common/jsonx"
 )
-
-// ObjectArray 解码 JSON object 数组，保持 App API 原有的 nil/非法输入语义。
-func ObjectArray(raw json.RawMessage) []map[string]any {
-	return jsonx.ObjectArray(raw)
-}
-
-// ObjectSlice 将 App API 响应中的通用 slice 转成 object slice。
-func ObjectSlice(v any) []map[string]any {
-	return jsonx.ObjectSlice(v)
-}
 
 // RawString 读取 JSON object 中的字符串字段；非字符串值按原始 JSON 文本回退。
 func RawString(m map[string]json.RawMessage, key string) string {

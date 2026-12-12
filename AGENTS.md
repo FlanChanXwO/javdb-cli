@@ -1,12 +1,12 @@
 # javdb-cli 开发约定
 
-本仓库提供 `javdb` CLI 和公共 Go SDK `github.com/FlanChanXwO/javdb-cli/sdk`（`package javdb`）。维护文档入口见 [docs/agent](docs/agent/README.md)。
+本仓库提供 `javdb` CLI 和公共 Go SDK `github.com/FlanChanXwO/javdb-cli/sdk`（`package javdb`）。
 
 ## 项目边界
 
 `cmd/javdb` 委托 `internal/cli`；命令层负责参数、输入与展示，远程操作只经公共 `sdk/`。App API、签名和 HTTP 协议属于内部实现。配置与认证生命周期由 `internal/session` 管理，认证 store 打开归 `internal/session/authstore`；展示、记录与实体查询沿用 `internal/display`、`internal/record` 和 `internal/target`。
 
-保留 `Client.API()` 与 taxonomy 内部类型的现存公开兼容例外，新能力使用公共 SDK 类型。配置优先级为 flags、环境、文件、默认值。CLI 的 `host=auto` 与 SDK 默认 host 各自遵守现有契约。
+SDK 根包的 `*Client` 直接调用 `internal/javdb/appapi`，公共叶包定义请求与模型。SDK 破坏性变更同步全部真实调用方，并在 PR 中说明迁移方式，CLI 输出与本机数据按现有契约维护。配置优先级为 flags、环境、文件、默认值。CLI 的 `host=auto` 与 SDK 默认 host 各自遵守现有契约。
 
 ## 硬规则
 
@@ -19,13 +19,13 @@
 7. 媒体验证完整后再发布，保留已有目标，失败清理私有临时文件；更新器执行候选程序前验证签名、来源、版本、平台及完整性。
 8. 新增测试只提交主路径集成测试和 SDK Example，单元与回归测试留在 `*_local_test.go`，临时脚本放 `tmp/test/`；历史测试保留。细节见[测试提交规则](docs/agent/standards/tests.md)。
 
-完整规则见[编码规范](docs/agent/standards/README.md)；规范调整时同步必要摘要，任务技能通过链接引用。
+Go 代码遵循 Google Go Style Guide 和 Style Decisions，参考 Best Practices。项目特有约定以[编码规范](docs/agent/standards/README.md)为准。
 
 ## 按任务读取
 
 | 任务 | 先读 |
 | --- | --- |
-| 实现、诊断、重构 Go | [开发技能](.agents/skills/javdb-cli-develop/SKILL.md)、[架构](docs/maintainers/architecture.md) |
+| 实现、诊断、重构 Go | [开发技能](.agents/skills/javdb-cli-develop/SKILL.md)、[架构](docs/agent/architecture.md) |
 | 测试选择与验证 | [测试技能](.agents/skills/javdb-cli-test/SKILL.md) |
 | 注释与 API 文档 | [注释技能](.agents/skills/javdb-cli-code-commenting/SKILL.md) |
 | 图片、HLS 与资源发布 | [媒体技能](.agents/skills/javdb-cli-media/SKILL.md) |
@@ -40,7 +40,8 @@
 
 ## 工作约定
 
-- 回复、维护文档、维护技能及元数据、提交和 PR 使用简体中文。公开 README、CLI 与 SDK 指南保持双语；Agent 内容每项单份，`CLAUDE.md` 仅引用本文件。
+- 回复、维护文档、维护技能及元数据、提交和 PR 使用简体中文。根 README 和 `docs/usage/` 保持双语；Agent 内容每项单份，`CLAUDE.md` 仅引用本文件。
+- 依据本仓实现独立编写代码、示例和文档。禁止从其他仓库搬入许可证、版权声明或其他声明；涉及必须随附声明的外部材料时，先暂停引入并与维护者确认。
 - 先读实现、调用方和当前 diff，使用独立 worktree，保护已有改动。新依赖与工具安装先说明必要性和替代方案，取得维护者明确同意。
 - 使用 `go.mod` 的工具链、gofmt 和现有检查。验证与实际影响匹配，观察行为失败后修复，结构调整沿用有效证据；所需工具缺失时说明实际缺口。
 - 真实 API、账号凭据、图片上传和远程写操作按明确授权与目标执行，普通测试保持离线。未运行、跳过、失败和真实通过分别记录。

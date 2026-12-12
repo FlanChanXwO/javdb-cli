@@ -1,6 +1,7 @@
 package movie
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 
 	transport "github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/endpoint/search"
+	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
 )
 
 func TestMovieEndpointResolveMovieIDUsesSafeSearch(t *testing.T) {
@@ -55,7 +57,7 @@ func TestMovieEndpointResolveMovieIDUsesSafeSearch(t *testing.T) {
 			defer server.Close()
 
 			endpoint := newMovieEndpointForTest(t, server.URL)
-			gotID, err := endpoint.ResolveMovieID(tc.input)
+			gotID, err := endpoint.ResolveMovieID(context.Background(), tc.input)
 			if tc.wantID != "" {
 				if err != nil {
 					t.Fatalf("ResolveMovieID: %v", err)
@@ -86,13 +88,13 @@ func TestMovieEndpointResolveMovieIDUsesSafeSearch(t *testing.T) {
 	}
 }
 
-func newMovieEndpointForTest(t *testing.T, host string) *MovieEndpoint {
+func newMovieEndpointForTest(t *testing.T, host string) *Endpoint {
 	t.Helper()
-	client, err := transport.New(transport.Options{Host: host})
+	client, err := transport.New(model.Options{Host: host})
 	if err != nil {
 		t.Fatalf("new transport client: %v", err)
 	}
-	return NewMovie(client, search.NewSearch(client))
+	return New(client, search.New(client))
 }
 
 func TestResolveNumberExact(t *testing.T) {

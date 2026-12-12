@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 	"image"
 	"image/jpeg"
 	"net/http"
@@ -17,7 +18,6 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 // assets list 契约：资产获取 → --type 过滤 → selector → probe → 输出。
@@ -354,7 +354,7 @@ func TestListHumanOutputPropagatesWriterError(t *testing.T) {
 	err := renderAssetList(
 		listErrorWriter{},
 		record.OutputHuman,
-		[]javdb.MovieAssetInfo{{Asset: javdb.MovieAsset{Type: "image", URL: "https://media.example.test/image.jpg"}}},
+		[]sdkmedia.AssetWithMetadata{{Asset: sdkmedia.Asset{Type: "image", URL: "https://media.example.test/image.jpg"}}},
 		[]string{"thumbnail"},
 	)
 	if !errors.Is(err, errListWriter) {

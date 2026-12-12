@@ -25,24 +25,23 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/reversesearch/image"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	"github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkimagesearch "github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // New builds the movie/dimension search command and the image reverse search mode.
 func New(options *session.Options, streams *environment.Streams) *cobra.Command {
 	var (
-		page, limit   int
-		zone, sort    string
-		filterBy, typ string
-		hasMagnets    bool
-		asJSON        bool
-		asNDJSON      bool
-		asImage       bool
-		source        string
-		noCache       bool
-		magnets       int
-		cnsub, hd     bool
-		minSize       string
+		query      javdbapi.SearchQuery
+		hasMagnets bool
+		asJSON     bool
+		asNDJSON   bool
+		asImage    bool
+		source     string
+		noCache    bool
+		magnets    int
+		cnsub, hd  bool
+		minSize    string
 	)
 	cmd := &cobra.Command{
 		Use:   "search KEYWORD|IMAGE",
@@ -53,10 +52,10 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 			if err != nil {
 				return err
 			}
-			if err := validateZone(zone); err != nil {
+			if err := validateZone(query.Zone); err != nil {
 				return err
 			}
-			if err := validateSearchType(typ); err != nil {
+			if err := validateSearchType(query.Dimension); err != nil {
 				return err
 			}
 			if magnets < 0 {
@@ -68,8 +67,8 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 			}
 			// --magnets 仅支持 movie 搜索。
 			if magnets > 0 || cmd.Flags().Changed("magnets") {
-				if typ != "" && typ != "movie" {
-					return fmt.Errorf(i18n.T("search.magnets_require_movie"), typ)
+				if query.Dimension != "" && query.Dimension != "movie" {
+					return fmt.Errorf(i18n.T("search.magnets_require_movie"), query.Dimension)
 				}
 			}
 			minMiB := 0
@@ -99,7 +98,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 				return i18n.Errorf("input.search_required")
 			}
 			if cmd.Flags().Changed("magnets") {
-				return runSearchMagnets(cmd.Context(), options, streams, inputs, mode, page, limit, zone, sort, filterBy, hasMagnets, magnets, cnsub, hd, minMiB)
+				return runSearchMagnets(cmd.Context(), options, streams, inputs, mode, query, hasMagnets, magnets, cnsub, hd, minMiB)
 			}
 			runner := &record.BatchRunner{
 				Name:       "search",
@@ -112,24 +111,24 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 					return session.NewWithDefaultToken(options)
 				},
 				RunOne: func(c *session.Client, ctx context.Context, input record.Envelope) (record.Envelope, error) {
-					return runSearchOne(c, ctx, input, page, limit, zone, sort, filterBy, typ, hasMagnets)
+					return runSearchOne(c, ctx, input, query, hasMagnets)
 				},
 				RunMany: func(c *session.Client, ctx context.Context, input record.Envelope) ([]record.Envelope, error) {
-					return runSearchMany(c, ctx, input, page, limit, zone, sort, filterBy, typ, hasMagnets)
+					return runSearchMany(c, ctx, input, query, hasMagnets)
 				},
 				Legacy: func(args []string) error {
-					return runTextSearch(cmd.Context(), options, streams, args[0], page, limit, zone, sort, filterBy, typ, hasMagnets, asJSON)
+					return runTextSearch(cmd.Context(), options, streams, args[0], query, hasMagnets, asJSON)
 				},
 			}
 			return runner.ExecuteWithInputs(streams, inputs, mode)
 		},
 	}
-	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
-	cmd.Flags().IntVar(&limit, "limit", 0, i18n.T("flag.search_limit"))
-	cmd.Flags().StringVar(&zone, "zone", "censored", "censored|uncensored|western|fc2|all")
-	cmd.Flags().StringVar(&sort, "sort", "", "relevance|release|score|update|hit")
-	cmd.Flags().StringVar(&filterBy, "filter-by", "", "can_play|magnets|subtitle|single")
-	cmd.Flags().StringVar(&typ, "type", "", "movie|code|series|actor|maker|director|list")
+	cmd.Flags().IntVar(&query.Page, "page", 1, i18n.T("flag.page"))
+	cmd.Flags().IntVar(&query.Limit, "limit", 0, i18n.T("flag.search_limit"))
+	cmd.Flags().StringVar(&query.Zone, "zone", "censored", "censored|uncensored|western|fc2|all")
+	cmd.Flags().StringVar(&query.Sort, "sort", "", "relevance|release|score|update|hit")
+	cmd.Flags().StringVar(&query.FilterBy, "filter-by", "", "can_play|magnets|subtitle|single")
+	cmd.Flags().StringVar(&query.Dimension, "type", "", "movie|code|series|actor|maker|director|list")
 	cmd.Flags().BoolVar(&hasMagnets, "has-magnets", false, i18n.T("flag.has_magnets"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
@@ -214,22 +213,14 @@ func isRegularFile(value string) bool {
 
 // runSearchOne 执行单个关键词搜索并返回管道信封：movie 类型 → kind movie，
 // 其他 --type → 对应实体 kind。
-func runSearchOne(c *session.Client, ctx context.Context, input record.Envelope, page, limit int, zone, sort, filterBy, typ string, hasMagnets bool) (record.Envelope, error) {
-	keyword := record.ConsumerRef(input)
-	opt := javdb.SearchOptions{
-		Page:     page,
-		Limit:    limit,
-		Zone:     zone,
-		Sort:     sort,
-		FilterBy: filterBy,
-		Type:     typ,
-	}
-	res, err := c.Search(ctx, keyword, opt)
+func runSearchOne(c *session.Client, ctx context.Context, input record.Envelope, query javdbapi.SearchQuery, hasMagnets bool) (record.Envelope, error) {
+	query.Keyword = record.ConsumerRef(input)
+	res, err := c.Search(ctx, query)
 	if err != nil {
 		return record.Envelope{}, err
 	}
-	if typ == "" || typ == "movie" {
-		movies := res.Movies()
+	if query.Dimension == "" || query.Dimension == "movie" {
+		movies := jsonx.ObjectArray(res.Data["movies"])
 		if hasMagnets {
 			movies = display.FilterMoviesWithMagnets(movies)
 		}
@@ -237,15 +228,15 @@ func runSearchOne(c *session.Client, ctx context.Context, input record.Envelope,
 		if len(movies) > 0 {
 			movieID = fmt.Sprint(movies[0]["id"])
 		}
-		envelope := record.New(record.KindMovie, keyword, movieID)
+		envelope := record.New(record.KindMovie, query.Keyword, movieID)
 		if len(movies) > 0 {
 			envelope = envelope.WithData(map[string]any{"movies": movies})
 		}
 		return envelope, nil
 	}
-	key := searchTypeKey(typ)
-	items := res.Named(key)
-	envelope := record.New(record.Kind(typ), keyword, "")
+	key := searchTypeKey(query.Dimension)
+	items := jsonx.ObjectArray(res.Data[key])
+	envelope := record.New(record.Kind(query.Dimension), query.Keyword, "")
 	if len(items) > 0 {
 		envelope = envelope.WithData(map[string]any{key: items})
 	}
@@ -255,22 +246,14 @@ func runSearchOne(c *session.Client, ctx context.Context, input record.Envelope,
 // runSearchMany 执行单个关键词搜索并返回多个信封（fan-out）：
 //   - movie 类型：每部影片一个 KindMovie 信封，ref 为番号，id 为内部 ID。
 //   - 其他 --type：每个命名实体一个对应 kind 的信封。
-func runSearchMany(c *session.Client, ctx context.Context, input record.Envelope, page, limit int, zone, sort, filterBy, typ string, hasMagnets bool) ([]record.Envelope, error) {
-	keyword := record.ConsumerRef(input)
-	opt := javdb.SearchOptions{
-		Page:     page,
-		Limit:    limit,
-		Zone:     zone,
-		Sort:     sort,
-		FilterBy: filterBy,
-		Type:     typ,
-	}
-	res, err := c.Search(ctx, keyword, opt)
+func runSearchMany(c *session.Client, ctx context.Context, input record.Envelope, query javdbapi.SearchQuery, hasMagnets bool) ([]record.Envelope, error) {
+	query.Keyword = record.ConsumerRef(input)
+	res, err := c.Search(ctx, query)
 	if err != nil {
 		return nil, err
 	}
-	if typ == "" || typ == "movie" {
-		movies := res.Movies()
+	if query.Dimension == "" || query.Dimension == "movie" {
+		movies := jsonx.ObjectArray(res.Data["movies"])
 		if hasMagnets {
 			movies = display.FilterMoviesWithMagnets(movies)
 		}
@@ -283,12 +266,12 @@ func runSearchMany(c *session.Client, ctx context.Context, input record.Envelope
 		}
 		return envelopes, nil
 	}
-	key := searchTypeKey(typ)
-	items := res.Named(key)
+	key := searchTypeKey(query.Dimension)
+	items := jsonx.ObjectArray(res.Data[key])
 	envelopes := make([]record.Envelope, 0, len(items))
 	for _, item := range items {
 		ref, id := namedEntityRef(item)
-		envelope := record.New(record.Kind(typ), ref, id).WithData(map[string]any{typ: item})
+		envelope := record.New(record.Kind(query.Dimension), ref, id).WithData(map[string]any{query.Dimension: item})
 		envelopes = append(envelopes, envelope)
 	}
 	return envelopes, nil
@@ -304,25 +287,20 @@ func namedEntityRef(item map[string]any) (string, string) {
 	}
 	return id, id
 }
-func runTextSearch(ctx context.Context, options *session.Options, streams *environment.Streams, keyword string, page, limit int, zone, sort, filterBy, typ string, hasMagnets, asJSON bool) error {
+
+// runTextSearch 按指定维度输出单次搜索结果。
+func runTextSearch(ctx context.Context, options *session.Options, streams *environment.Streams, keyword string, query javdbapi.SearchQuery, hasMagnets, asJSON bool) error {
 	c, err := session.NewWithDefaultToken(options)
 	if err != nil {
 		return err
 	}
-	opt := javdb.SearchOptions{
-		Page:     page,
-		Limit:    limit,
-		Zone:     zone,
-		Sort:     sort,
-		FilterBy: filterBy,
-		Type:     typ,
-	}
-	res, err := c.Search(ctx, keyword, opt)
+	query.Keyword = keyword
+	res, err := c.Search(ctx, query)
 	if err != nil {
 		return err
 	}
-	if typ == "" || typ == "movie" {
-		movies := res.Movies()
+	if query.Dimension == "" || query.Dimension == "movie" {
+		movies := jsonx.ObjectArray(res.Data["movies"])
 		if hasMagnets {
 			movies = display.FilterMoviesWithMagnets(movies)
 		}
@@ -331,8 +309,8 @@ func runTextSearch(ctx context.Context, options *session.Options, streams *envir
 		}
 		return writeMovieRows(streams.Out, streams.Diagnostics(slog.LevelInfo), movies)
 	}
-	key := searchTypeKey(typ)
-	items := res.Named(key)
+	key := searchTypeKey(query.Dimension)
+	items := jsonx.ObjectArray(res.Data[key])
 	if asJSON {
 		return writeJSON(streams.Out, map[string]any{key: items})
 	}
@@ -351,12 +329,12 @@ func runImageSearch(ctx context.Context, options *session.Options, streams *envi
 	if err != nil {
 		return err
 	}
-	result, err := setup.Client.SearchByImage(ctx, javdb.ReverseSearchRequest{
+	result, err := setup.Client.SearchByImage(ctx, sdkimagesearch.Request{
 		Image:       imageBytes.Bytes,
 		Filename:    imageBytes.Filename,
 		Source:      setup.Source,
 		BypassCache: noCache,
-	}, javdb.ImageSearchOptions{SkipMovieDetail: mode == record.OutputText})
+	}, sdkimagesearch.LinkOptions{SkipMovieDetail: mode == record.OutputText})
 	if err != nil {
 		// provider 顶层失败：不伪造空结果。
 		return fmt.Errorf(i18n.T("image.search_failed"), err)
@@ -364,8 +342,8 @@ func runImageSearch(ctx context.Context, options *session.Options, streams *envi
 	switch mode {
 	case record.OutputJSON:
 		if err := writeJSON(streams.Out, map[string]any{
-			"reverse_search": result.ReverseSearch,
-			"matches":        result.Matches,
+			"reverse_search": result.Response,
+			"matches":        imageMatchesJSON(result.Matches),
 		}); err != nil {
 			return err
 		}
@@ -373,14 +351,14 @@ func runImageSearch(ctx context.Context, options *session.Options, streams *envi
 		writer := record.NewWriter(streams.Out, record.OutputNDJSON)
 		for _, match := range result.Matches {
 			if match.Error != nil {
-				if err := writer.Write(record.ErrorEnvelope(record.New(record.KindMovie, match.Candidate.VideoCode, match.MovieID), "search", "link", match.Error.Code, match.Error.Message)); err != nil {
+				if err := writer.Write(record.ErrorEnvelope(record.New(record.KindMovie, match.Candidate.Number, match.MovieID), "search", "link", match.Error.Code, match.Error.Message)); err != nil {
 					return err
 				}
 				continue
 			}
-			envelope := record.New(record.KindMovie, match.Candidate.VideoCode, match.MovieID).
-				WithData(map[string]any{"movie": match.Movie, "similarity": match.Candidate.Similarity}).
-				WithMeta(map[string]any{"reverse_search": map[string]any{"source": result.ReverseSearch.Source, "candidates": result.ReverseSearch.Candidates}})
+			envelope := record.New(record.KindMovie, match.Candidate.Number, match.MovieID).
+				WithData(map[string]any{"movie": match.Movie.Fields, "similarity": match.Candidate.Similarity}).
+				WithMeta(map[string]any{"reverse_search": map[string]any{"source": result.Response.Source, "candidates": result.Response.Candidates}})
 			if err := writer.Write(envelope); err != nil {
 				return err
 			}
@@ -417,7 +395,7 @@ func readInputImage(ctx context.Context, arg string, reader *bufio.Reader, httpC
 	return image.ReadFile(arg)
 }
 
-func countImageFailures(result javdb.ImageSearchResult) int {
+func countImageFailures(result sdkimagesearch.LinkResult) int {
 	failures := 0
 	for _, match := range result.Matches {
 		if match.Error != nil {
@@ -428,12 +406,12 @@ func countImageFailures(result javdb.ImageSearchResult) int {
 }
 
 // writeImageSearchRecords 输出非 TTY 可消费的成功影片番号，一行一个记录。
-func writeImageSearchRecords(w io.Writer, searchResult javdb.ImageSearchResult) error {
+func writeImageSearchRecords(w io.Writer, searchResult sdkimagesearch.LinkResult) error {
 	for index, match := range searchResult.Matches {
 		if match.Error != nil {
 			continue
 		}
-		ref := match.Candidate.VideoCode
+		ref := match.Candidate.Number
 		if ref == "" {
 			return fmt.Errorf(i18n.T("image.missing_video_code"), index+1)
 		}
@@ -447,16 +425,16 @@ func writeImageSearchRecords(w io.Writer, searchResult javdb.ImageSearchResult) 
 // writeImageSearchText 输出人类诊断：候选行、相似度、帧、严格匹配详情与逐项错误。
 // infoW 用于成功候选的诊断，errW 专用于失败项；调用方可将二者都指向 stderr
 // 以保持非 TTY stdout 的机器记录契约。
-func writeImageSearchText(infoW, errW io.Writer, searchResult javdb.ImageSearchResult) error {
+func writeImageSearchText(infoW, errW io.Writer, searchResult sdkimagesearch.LinkResult) error {
 	for index, match := range searchResult.Matches {
 		candidate := match.Candidate
 		if match.Error != nil {
-			if _, err := fmt.Fprintf(errW, i18n.T("image.candidate_failed"), index+1, candidate.VideoCode, candidate.Similarity, match.Error.Message); err != nil {
+			if _, err := fmt.Fprintf(errW, i18n.T("image.candidate_failed"), index+1, candidate.Number, candidate.Similarity, match.Error.Message); err != nil {
 				return err
 			}
 			continue
 		}
-		if _, err := fmt.Fprintf(infoW, "%d. %s (%.1f%%)\n", index+1, candidate.VideoCode, candidate.Similarity); err != nil {
+		if _, err := fmt.Fprintf(infoW, "%d. %s (%.1f%%)\n", index+1, candidate.Number, candidate.Similarity); err != nil {
 			return err
 		}
 		for _, frame := range candidate.Frames {
@@ -468,8 +446,8 @@ func writeImageSearchText(infoW, errW io.Writer, searchResult javdb.ImageSearchR
 				return err
 			}
 		}
-		if match.Movie != nil {
-			rows := display.ProjectMovies([]map[string]any{match.Movie})
+		if match.Movie.Fields != nil {
+			rows := display.ProjectMovies([]map[string]any{match.Movie.Fields})
 			for _, row := range rows {
 				if _, err := fmt.Fprintf(infoW, "   => %s\n", row.Line()); err != nil {
 					return err
@@ -568,7 +546,7 @@ func movieFromEnvelope(input record.Envelope) map[string]any {
 
 // runSearchMagnets 执行关键词搜索并对每部影片获取磁力：筛选 → 排序 → 截取 N。
 // 结果按搜索结果顺序（影片）和磁力排序顺序输出。
-func runSearchMagnets(ctx context.Context, options *session.Options, streams *environment.Streams, inputs []record.Envelope, mode record.OutputMode, page, limit int, zone, sort, filterBy string, hasMagnets bool, magnetsCount int, cnsub, hd bool, minMiB int) error {
+func runSearchMagnets(ctx context.Context, options *session.Options, streams *environment.Streams, inputs []record.Envelope, mode record.OutputMode, query javdbapi.SearchQuery, hasMagnets bool, magnetsCount int, cnsub, hd bool, minMiB int) error {
 	c, err := session.NewWithDefaultToken(options)
 	if err != nil {
 		return err
@@ -612,11 +590,9 @@ func runSearchMagnets(ctx context.Context, options *session.Options, streams *en
 			})
 			continue
 		}
-		keyword := record.ConsumerRef(input)
-		opt := javdb.SearchOptions{
-			Page: page, Limit: limit, Zone: zone, Sort: sort, FilterBy: filterBy, Type: "movie",
-		}
-		res, err := c.Search(ctx, keyword, opt)
+		query.Keyword = record.ConsumerRef(input)
+		query.Dimension = javdbapi.DimensionMovie
+		res, err := c.Search(ctx, query)
 		if err != nil {
 			itemErr := err
 			results = append(results, magnetResult{
@@ -626,7 +602,7 @@ func runSearchMagnets(ctx context.Context, options *session.Options, streams *en
 			})
 			continue
 		}
-		movies := res.Movies()
+		movies := jsonx.ObjectArray(res.Data["movies"])
 		if hasMagnets {
 			movies = display.FilterMoviesWithMagnets(movies)
 		}
@@ -658,8 +634,8 @@ func runSearchMagnets(ctx context.Context, options *session.Options, streams *en
 					)
 					continue
 				}
-				mags = javdb.FilterMagnets(mags, cnsub, hd, minMiB)
-				results[i].magnets = javdb.RankMagnets(mags, magnetsCount)
+				mags = display.FilterMagnets(mags, cnsub, hd, minMiB)
+				results[i].magnets = display.RankMagnets(mags, magnetsCount)
 			}
 		}()
 	}
@@ -761,7 +737,7 @@ func runSearchMagnets(ctx context.Context, options *session.Options, streams *en
 				continue
 			}
 			for _, m := range r.magnets {
-				uri := javdb.MagnetURI(m)
+				uri := display.MagnetURI(m)
 				if uri != "" {
 					if _, err := fmt.Fprintln(streams.Out, uri); err != nil {
 						return err
@@ -813,19 +789,19 @@ func runImageSearchMagnets(ctx context.Context, options *session.Options, stream
 	if err != nil {
 		return err
 	}
-	result, err := setup.Client.SearchByImage(ctx, javdb.ReverseSearchRequest{
+	result, err := setup.Client.SearchByImage(ctx, sdkimagesearch.Request{
 		Image:       imageBytes.Bytes,
 		Filename:    imageBytes.Filename,
 		Source:      setup.Source,
 		BypassCache: noCache,
-	}, javdb.ImageSearchOptions{SkipMovieDetail: true})
+	}, sdkimagesearch.LinkOptions{SkipMovieDetail: true})
 	if err != nil {
 		return fmt.Errorf(i18n.T("image.search_failed"), err)
 	}
 
 	// 使用有界 worker 池获取每个候选的磁力，并按候选索引保序。
 	type magnetResult struct {
-		match      javdb.ImageSearchMatch
+		match      sdkimagesearch.Match
 		magnets    []map[string]any
 		err        error
 		errorStage string
@@ -859,8 +835,8 @@ func runImageSearchMagnets(ctx context.Context, options *session.Options, stream
 					results[i] = magnetResult{match: match, err: err, errorStage: "magnets", errorCode: "fetch"}
 					continue
 				}
-				mags = javdb.FilterMagnets(mags, cnsub, hd, minMiB)
-				mags = javdb.RankMagnets(mags, magnetsCount)
+				mags = display.FilterMagnets(mags, cnsub, hd, minMiB)
+				mags = display.RankMagnets(mags, magnetsCount)
 				results[i] = magnetResult{match: match, magnets: mags}
 			}
 		}()
@@ -883,7 +859,7 @@ func runImageSearchMagnets(ctx context.Context, options *session.Options, stream
 		matchesOut := make([]map[string]any, 0, len(results))
 		for _, r := range results {
 			entry := map[string]any{
-				"video_code": r.match.Candidate.VideoCode,
+				"video_code": r.match.Candidate.Number,
 				"movie_id":   r.match.MovieID,
 				"magnets":    r.magnets,
 			}
@@ -893,13 +869,13 @@ func runImageSearchMagnets(ctx context.Context, options *session.Options, stream
 			}
 			matchesOut = append(matchesOut, entry)
 		}
-		if err := writeJSON(streams.Out, map[string]any{"reverse_search": result.ReverseSearch, "matches": matchesOut}); err != nil {
+		if err := writeJSON(streams.Out, map[string]any{"reverse_search": result.Response, "matches": matchesOut}); err != nil {
 			return err
 		}
 	case record.OutputNDJSON:
 		writer := record.NewWriter(streams.Out, record.OutputNDJSON)
 		for _, r := range results {
-			ref := r.match.Candidate.VideoCode
+			ref := r.match.Candidate.Number
 			id := r.match.MovieID
 			if r.err != nil {
 				stage, code := r.errorStage, r.errorCode
@@ -921,7 +897,7 @@ func runImageSearchMagnets(ctx context.Context, options *session.Options, stream
 					"magnets":    r.magnets,
 					"similarity": r.match.Candidate.Similarity,
 				}).
-				WithMeta(map[string]any{"reverse_search": map[string]any{"source": result.ReverseSearch.Source, "candidates": result.ReverseSearch.Candidates}})
+				WithMeta(map[string]any{"reverse_search": map[string]any{"source": result.Response.Source, "candidates": result.Response.Candidates}})
 			if err := writer.Write(envelope); err != nil {
 				return err
 			}
@@ -933,7 +909,7 @@ func runImageSearchMagnets(ctx context.Context, options *session.Options, stream
 				continue
 			}
 			for _, m := range r.magnets {
-				uri := javdb.MagnetURI(m)
+				uri := display.MagnetURI(m)
 				if uri != "" {
 					if _, err := fmt.Fprintln(streams.Out, uri); err != nil {
 						return err
@@ -955,4 +931,26 @@ func runImageSearchMagnets(ctx context.Context, options *session.Options, stream
 		return &logging.Reported{Failed: failures, Total: len(results), Cause: errors.Join(causes...)}
 	}
 	return nil
+}
+
+// imageMatchesJSON 在 CLI 展示边界保留候选 JSON 的既有字段与 omitempty 语义。
+func imageMatchesJSON(matches []sdkimagesearch.Match) []map[string]any {
+	if matches == nil {
+		return nil
+	}
+	out := make([]map[string]any, len(matches))
+	for i, match := range matches {
+		row := map[string]any{"candidate": match.Candidate}
+		if match.MovieID != "" {
+			row["movie_id"] = match.MovieID
+		}
+		if len(match.Movie.Fields) > 0 {
+			row["movie"] = match.Movie.Fields
+		}
+		if match.Error != nil {
+			row["error"] = match.Error
+		}
+		out[i] = row
+	}
+	return out
 }

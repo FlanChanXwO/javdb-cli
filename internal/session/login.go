@@ -11,7 +11,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/session/authstore"
 	"github.com/FlanChanXwO/javdb-cli/internal/storage/auth"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkauth "github.com/FlanChanXwO/javdb-cli/sdk/auth"
 )
 
 const captchaRequiredStatus = "captcha_required"
@@ -34,7 +34,7 @@ type LoginIdentity struct {
 type LoginAttempt struct {
 	Prepared  PreparedLogin
 	Client    *Client
-	challenge javdb.LoginCaptcha
+	challenge sdkauth.LoginCaptcha
 	submitted bool
 }
 
@@ -119,7 +119,7 @@ func BeginLogin(ctx context.Context, options *Options) (*LoginAttempt, error) {
 
 	// 2. 记录请求开始时间，避免把网络耗时计入验证码剩余有效期。
 	started := time.Now()
-	challenge, err := client.FetchLoginCaptcha(ctx)
+	challenge, err := client.FetchCaptcha(ctx)
 	if err != nil {
 		return nil, err
 	}

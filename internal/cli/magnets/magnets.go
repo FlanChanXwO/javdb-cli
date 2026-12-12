@@ -4,6 +4,7 @@ package magnets
 import (
 	"context"
 	"fmt"
+	"github.com/FlanChanXwO/javdb-cli/internal/display"
 	"io"
 	"log/slog"
 	"math"
@@ -12,12 +13,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/FlanChanXwO/javdb-cli/internal/common/scalar"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
 )
 
 // New builds the magnet listing and best-magnet selection command.
@@ -51,7 +50,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 				if derr != nil {
 					return "", nil, derr
 				}
-				if magnetCount(detail["magnets_count"]) == 0 {
+				if display.IntValue(detail["magnets_count"]) == 0 {
 					items = nil
 				} else {
 					items, err = c.MovieMagnets(ctx, mid)
@@ -61,7 +60,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 				return "", nil, err
 			}
 		}
-		items = javdb.FilterMagnets(items, cnsub, hd, minMiB)
+		items = display.FilterMagnets(items, cnsub, hd, minMiB)
 		return mid, items, nil
 	}
 	runOne := func(c *session.Client, ctx context.Context, input record.Envelope) (record.Envelope, error) {
@@ -74,9 +73,9 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 		}
 		data := map[string]any{"movie_id": mid, "magnets": items}
 		if best {
-			b := javdb.PickBestMagnet(items)
+			b := display.PickBestMagnet(items)
 			data["best"] = b
-			data["magnet_uri"] = javdb.MagnetURI(b)
+			data["magnet_uri"] = display.MagnetURI(b)
 		}
 		return record.New(record.KindMagnet, input.Ref, mid).WithData(data), nil
 	}
@@ -105,12 +104,12 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 					return err
 				}
 				if best {
-					b := javdb.PickBestMagnet(items)
+					b := display.PickBestMagnet(items)
 					if asJSON {
 						return writeJSON(streams.Out, map[string]any{
 							"movie_id":   mid,
 							"best":       b,
-							"magnet_uri": javdb.MagnetURI(b),
+							"magnet_uri": display.MagnetURI(b),
 						})
 					}
 					if b == nil {
@@ -165,7 +164,7 @@ func renderText(w io.Writer, envelope record.Envelope, best bool) error {
 	}
 	magnets, _ := envelope.Data["magnets"].([]map[string]any)
 	for _, magnet := range magnets {
-		uri := javdb.MagnetURI(magnet)
+		uri := display.MagnetURI(magnet)
 		if uri == "" {
 			continue
 		}
@@ -216,23 +215,6 @@ func ParseSizeMiB(text string) (int, error) {
 	return int(value), nil
 }
 
-// magnetCount 是 magnets_count 的整数解析（缺失 → 0）。
-func magnetCount(v any) int {
-	switch t := v.(type) {
-	case float64:
-		return int(t)
-	case int:
-		return t
-	case int64:
-		return int(t)
-	default:
-		if n, ok := scalar.Int64(v); ok {
-			return int(n)
-		}
-		return 0
-	}
-}
-
 // knownMagnetCount 从输入信封中提取已知的 magnets_count（上游 search 信封的
 // data.movie 携带该字段时可用）。返回 (count, true) 表示已知，(0, false) 表示
 // 未知，需要请求 MovieDetail。
@@ -248,5 +230,5 @@ func knownMagnetCount(input record.Envelope) (int, bool) {
 	if !exists {
 		return 0, false
 	}
-	return magnetCount(raw), true
+	return display.IntValue(raw), true
 }

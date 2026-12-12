@@ -12,6 +12,8 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/session/authstore"
 	"github.com/FlanChanXwO/javdb-cli/internal/storage/auth"
 	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkapierror "github.com/FlanChanXwO/javdb-cli/sdk/apierror"
+	sdkauth "github.com/FlanChanXwO/javdb-cli/sdk/auth"
 )
 
 // Options 持有单次 CLI 调用的参数与认证状态。
@@ -113,7 +115,12 @@ func (c *Client) requireAccount() error {
 	return nil
 }
 
-// execute 执行业务请求，并按显式配置共享一次认证恢复和重放结果。
+// requestContext 将恢复策略附在请求上下文，保留未附策略的登录上下文。
+func (c *Client) requestContext(ctx context.Context) context.Context {
+	return sdkauth.WithRequestRecovery(ctx, func(send func() error) error { return c.execute(ctx, send) })
+}
+
+// execute 执行一个签名请求，并按显式配置共享一次认证恢复。
 func (c *Client) execute(ctx context.Context, fn func() error) error {
 	hadRecovery := false
 	if c.state != nil {
@@ -134,7 +141,7 @@ func (c *Client) execute(ctx context.Context, fn func() error) error {
 	if errors.As(err, &presented) {
 		return err
 	}
-	var rejected *javdb.AuthRequired
+	var rejected *sdkapierror.AuthRequired
 	if !errors.As(err, &rejected) {
 		return err
 	}
@@ -234,7 +241,7 @@ func (c *Client) refresh(ctx context.Context) error {
 
 // captchaLoginRequired 根据上游明确动作识别验证码登录要求。
 func captchaLoginRequired(err error) bool {
-	var upstream *javdb.APIError
+	var upstream *sdkapierror.Error
 	return errors.As(err, &upstream) && upstream.Action == "UpgradeRequired"
 }
 
@@ -247,7 +254,7 @@ func WithRequiredAuth(options *Options, errOut io.Writer, fn func(*Client) error
 	if err != nil {
 		return err
 	}
-	return c.execute(context.Background(), func() error { return fn(c) })
+	return fn(c)
 }
 
 // WithOptionalAuth permits anonymous requests and honors explicit auto-relogin.
@@ -259,7 +266,7 @@ func WithOptionalAuth(options *Options, errOut io.Writer, fn func(*Client) error
 	if err != nil {
 		return err
 	}
-	return c.execute(context.Background(), func() error { return fn(c) })
+	return fn(c)
 }
 
 // NewRequired checks local credentials before network route selection.

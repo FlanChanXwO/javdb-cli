@@ -3,33 +3,31 @@ package javdb
 import (
 	"context"
 
-	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi"
-	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/endpoint/rankings"
+	"github.com/FlanChanXwO/javdb-cli/sdk/entity"
+	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
+	"github.com/FlanChanXwO/javdb-cli/sdk/ranking"
 )
 
-// RankingPeriod re-export.
-func RankingPeriod(period string) string { return appapi.RankingPeriod(period) }
-
-// ActorPeriod is a deprecated alias for RankingPeriod.
-// Deprecated: Use RankingPeriod instead.
-func ActorPeriod(period string) string { return appapi.ActorPeriod(period) }
-
-// RankingsMovies fetches movie rankings.
-func (c *Client) RankingsMovies(ctx context.Context, type_, period string) (SearchResult, error) {
-	return rankings.RankingsMoviesContext(appapi.GetCapabilities(c.api).Rankings, ctx, type_, period)
+// ListMovieRankings returns ranked movies for a zone and period.
+func (c *Client) ListMovieRankings(ctx context.Context, zone, period string) (movie.Page, error) {
+	v, err := c.api.Rankings.Movies(ctx, zone, period)
+	return projectMoviePage(v), err
 }
 
-// RankingsActors fetches actor rankings; period accepts day|week|month or daily|weekly|monthly.
-func (c *Client) RankingsActors(ctx context.Context, period string) (SearchResult, error) {
-	return rankings.RankingsActorsContext(appapi.GetCapabilities(c.api).Rankings, ctx, period)
+// ListActorRankings returns ranked actors for a period.
+func (c *Client) ListActorRankings(ctx context.Context, period string) (entity.Page, error) {
+	v, err := c.api.Rankings.Actors(ctx, period)
+	return entity.Page{Items: projectEntities(v.Named("actors")), Data: v}, err
 }
 
-// RankingsPlayback fetches playback rankings.
-func (c *Client) RankingsPlayback(ctx context.Context, filterBy, period string) (SearchResult, error) {
-	return rankings.RankingsPlaybackContext(appapi.GetCapabilities(c.api).Rankings, ctx, filterBy, period)
+// ListPlaybackRankings returns playback rankings for a zone and period.
+func (c *Client) ListPlaybackRankings(ctx context.Context, zone, period string) (movie.Page, error) {
+	v, err := c.api.Rankings.Playback(ctx, zone, period)
+	return projectMoviePage(v), err
 }
 
-// Top250 fetches TOP250 (auth).
-func (c *Client) Top250(ctx context.Context, zone, year string, startRank, page, limit int, ignoreWatched bool) (SearchResult, error) {
-	return rankings.Top250Context(appapi.GetCapabilities(c.api).Rankings, ctx, zone, year, startRank, page, limit, ignoreWatched)
+// Top250 retrieves one filtered page of the Top 250.
+func (c *Client) Top250(ctx context.Context, r ranking.Top250Request) (movie.Page, error) {
+	v, err := c.api.Rankings.Top250(ctx, r.Zone, r.Year, r.StartRank, r.Page, r.Limit, r.IgnoreWatched)
+	return projectMoviePage(v), err
 }

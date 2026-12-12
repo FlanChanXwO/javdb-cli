@@ -7,7 +7,7 @@ import (
 	"unicode"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/common/scalar"
-	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // ResolveNumber finds the internal movie id for a printed number.
@@ -96,18 +96,13 @@ func ResolveNumberExact(movies []map[string]any, number string) (string, error) 
 	return selected, nil
 }
 
-// ResolveMovieID keeps the legacy signature while using safe tolerant resolution.
-func (e *MovieEndpoint) ResolveMovieID(number string) (string, error) {
-	return ResolveMovieIDContext(e, context.Background(), number)
-}
-
-// ResolveMovieIDContext 携带取消信号在 zone=all 下搜索并安全解析番号对应的内部影片 ID。
-func ResolveMovieIDContext(e *MovieEndpoint, ctx context.Context, number string) (string, error) {
+// ResolveMovieID 携带取消信号在 zone=all 下搜索并安全解析番号对应的内部影片 ID。
+func (e *Endpoint) ResolveMovieID(ctx context.Context, number string) (string, error) {
 	normalized := strings.TrimSpace(number)
 	if normalized == "" {
 		return "", fmt.Errorf("empty number")
 	}
-	res, err := e.search.SearchContext(ctx, normalized, model.SearchOptions{Zone: "all", Page: 1, Limit: 100})
+	res, err := e.search.Search(ctx, javdbapi.SearchQuery{Keyword: normalized, Zone: javdbapi.ZoneAll, Page: 1, Limit: 100})
 	if err != nil {
 		return "", err
 	}
@@ -115,12 +110,12 @@ func ResolveMovieIDContext(e *MovieEndpoint, ctx context.Context, number string)
 }
 
 // ResolveMovieIDExact searches with zone=all and applies strict exact matching.
-func (e *MovieEndpoint) ResolveMovieIDExact(ctx context.Context, number string) (string, error) {
+func (e *Endpoint) ResolveMovieIDExact(ctx context.Context, number string) (string, error) {
 	normalized := strings.TrimSpace(number)
 	if normalized == "" {
 		return "", fmt.Errorf("empty number")
 	}
-	res, err := e.search.SearchContext(ctx, normalized, model.SearchOptions{Zone: "all", Page: 1, Limit: 100})
+	res, err := e.search.Search(ctx, javdbapi.SearchQuery{Keyword: normalized, Zone: javdbapi.ZoneAll, Page: 1, Limit: 100})
 	if err != nil {
 		return "", err
 	}

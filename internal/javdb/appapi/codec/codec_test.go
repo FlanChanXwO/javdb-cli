@@ -3,6 +3,7 @@ package codec
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/FlanChanXwO/javdb-cli/internal/common/jsonx"
 	"reflect"
 	"testing"
 )
@@ -84,10 +85,10 @@ func TestUserIDFromJWT(t *testing.T) {
 func TestObjectCodecsForwardSharedSemantics(t *testing.T) {
 	raw := json.RawMessage(`[{"id":"one"}]`)
 	want := []map[string]any{{"id": "one"}}
-	if got := ObjectArray(raw); !reflect.DeepEqual(got, want) {
+	if got := jsonx.ObjectArray(raw); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ObjectArray = %#v, want %#v", got, want)
 	}
-	if got := ObjectSlice([]any{map[string]any{"id": "one"}, "ignored"}); !reflect.DeepEqual(got, want) {
+	if got := jsonx.ObjectSlice([]any{map[string]any{"id": "one"}, "ignored"}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ObjectSlice = %#v, want %#v", got, want)
 	}
 }

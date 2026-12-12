@@ -513,7 +513,7 @@ func TestStartupProbeLatencyExcludesTransportConstruction(t *testing.T) {
 	defer server.Close()
 
 	const constructionDelay = 200 * time.Millisecond
-	factory := func(opts client.Options) (startupProbeClient, error) {
+	factory := func(opts model.Options) (startupProbeClient, error) {
 		time.Sleep(constructionDelay) // 模拟慢 transport 构造
 		return client.New(opts)
 	}
@@ -547,7 +547,7 @@ func TestStartupProbeClosesIdleConnections(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			transport := &closingProbeClient{err: tc.err}
-			probe, err := newStartupProbe(SelectorOptions{}, func(client.Options) (startupProbeClient, error) {
+			probe, err := newStartupProbe(SelectorOptions{}, func(model.Options) (startupProbeClient, error) {
 				return transport, nil
 			})
 			if err != nil {

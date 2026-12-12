@@ -2,43 +2,38 @@ package javdb
 
 import (
 	"context"
-	"time"
+
+	"github.com/FlanChanXwO/javdb-cli/sdk/auth"
 )
 
-// LoginCaptcha is an App login challenge. Image contains decoded GIF bytes;
-// ExpiresIn is the validity duration reported by the server.
-type LoginCaptcha struct {
-	Type      string
-	Key       string
-	Image     []byte
-	ExpiresIn time.Duration
+// FetchCaptcha requests a login challenge bound to this device.
+func (c *Client) FetchCaptcha(ctx context.Context) (auth.LoginCaptcha, error) {
+	return c.api.Auth.FetchLoginCaptcha(ctx)
 }
 
-// FetchLoginCaptcha fetches a challenge using this client's host and device.
-// The caller presents Image to the user and collects the answer.
-//
-//	challenge, err := client.FetchLoginCaptcha(ctx)
-//	if err != nil { return err }
-//	// Display challenge.Image, then submit the user's answer with challenge.Key.
-//
-// Cancellation and upstream failures are returned without changing the token.
-// See the authentication section of the SDK guide:
-// https://github.com/FlanChanXwO/javdb-cli/blob/main/docs/en/sdk.md#authentication
-func (c *Client) FetchLoginCaptcha(ctx context.Context) (LoginCaptcha, error) {
-	challenge, err := c.api.FetchLoginCaptcha(ctx)
-	return LoginCaptcha(challenge), err
+// LoginWithCaptcha submits a challenge answer and stores the token on success.
+func (c *Client) LoginWithCaptcha(ctx context.Context, u, p, key, answer string) (string, error) {
+	return c.api.Auth.LoginWithCaptcha(ctx, u, p, key, answer)
 }
 
-// LoginWithCaptcha submits the user's answer with the issued challenge key.
-// On success the client stores the token; persistence belongs to the caller.
-//
-//	token, err := client.LoginWithCaptcha(ctx, username, password, challenge.Key, answer)
-//	if err != nil { return err }
-//	_ = token // Store it privately if the application needs persistence.
-//
-// Use the same host and device that issued the challenge. A rejected or cancelled
-// login returns the original error and leaves the existing token unchanged.
-// See https://github.com/FlanChanXwO/javdb-cli/blob/main/docs/en/sdk.md#authentication
-func (c *Client) LoginWithCaptcha(ctx context.Context, username, password, captchaKey, captcha string) (string, error) {
-	return c.api.LoginWithCaptcha(ctx, username, password, captchaKey, captcha)
+// Login signs in with a password and stores the token on success.
+func (c *Client) Login(ctx context.Context, u, p string) (string, error) {
+	return c.api.Auth.Login(ctx, u, p)
 }
+
+// CheckAuth verifies the current token with the server.
+func (c *Client) CheckAuth(ctx context.Context) error { return c.api.Auth.CheckAuth(ctx) }
+
+// ResolveUserID looks up the current account ID and username.
+func (c *Client) ResolveUserID(ctx context.Context) (int64, string, error) {
+	return c.api.Auth.ResolveUserID(ctx, "")
+}
+
+// Token returns the bearer token used for signed requests.
+func (c *Client) Token() string { return c.api.Transport.Token() }
+
+// SetToken sets the bearer token for subsequent requests.
+func (c *Client) SetToken(token string) { c.api.Transport.SetToken(token) }
+
+// DeviceUUID returns the device identifier shared by login and API requests.
+func (c *Client) DeviceUUID() string { return c.api.Transport.DeviceUUID() }

@@ -13,13 +13,15 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	sdkentity "github.com/FlanChanXwO/javdb-cli/sdk/entity"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // NewShow builds the lists show command.
 func NewShow(options *session.Options, streams *environment.Streams) *cobra.Command {
 	var asJSON, asNDJSON bool
 	runOne := func(c *session.Client, ctx context.Context, ref string) (string, map[string]any, error) {
-		eid, err := c.ResolveEntity(ctx, "list", ref, "censored")
+		eid, err := c.ResolveEntity(ctx, sdkentity.KindList, ref, javdbapi.ZoneCensored)
 		if err != nil {
 			return "", nil, err
 		}
@@ -67,15 +69,15 @@ func NewShow(options *session.Options, streams *environment.Streams) *cobra.Comm
 			if meta == nil {
 				meta = data
 			}
-			fmt.Fprintf(streams.Out, "id\t%s\n", coalesce(display(meta["id"]), eid))
-			fmt.Fprintf(streams.Out, "name\t%s\n", display(meta["name"]))
-			if d := display(meta["description"]); d != "" {
+			fmt.Fprintf(streams.Out, "id\t%s\n", coalesce(formatField(meta["id"]), eid))
+			fmt.Fprintf(streams.Out, "name\t%s\n", formatField(meta["name"]))
+			if d := formatField(meta["description"]); d != "" {
 				fmt.Fprintf(streams.Out, "desc\t%s\n", d)
 			}
-			fmt.Fprintf(streams.Out, "movies\t%s\n", display(meta["movies_count"]))
-			fmt.Fprintf(streams.Out, "views\t%s\n", display(meta["views_count"]))
-			fmt.Fprintf(streams.Out, "collects\t%s\n", display(meta["collections_count"]))
-			if s := display(meta["share_info"]); s != "" {
+			fmt.Fprintf(streams.Out, "movies\t%s\n", formatField(meta["movies_count"]))
+			fmt.Fprintf(streams.Out, "views\t%s\n", formatField(meta["views_count"]))
+			fmt.Fprintf(streams.Out, "collects\t%s\n", formatField(meta["collections_count"]))
+			if s := formatField(meta["share_info"]); s != "" {
 				fmt.Fprintf(streams.Out, "share\t%s\n", s)
 			}
 			fmt.Fprintf(streams.Out, "is_creator\t%v\n", data["is_creator"])
@@ -103,8 +105,8 @@ func coalesce(a, b string) string {
 	return b
 }
 
-// display 保持 CLI 既有的数值 ID 截断展示约定。
-func display(v any) string {
+// formatField 保持 CLI 既有的数值 ID 截断展示约定。
+func formatField(v any) string {
 	if v == nil {
 		return ""
 	}

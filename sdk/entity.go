@@ -3,29 +3,31 @@ package javdb
 import (
 	"context"
 
-	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi"
-	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/endpoint/entity"
+	entityendpoint "github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/endpoint/entity"
+	"github.com/FlanChanXwO/javdb-cli/sdk/entity"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
+	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
-// EntityMoviesOptions re-export.
-type EntityMoviesOptions = appapi.EntityMoviesOptions
-
-// EntityMovies lists filmography for an entity kind.
-func (c *Client) EntityMovies(ctx context.Context, kind, entityID string, opt EntityMoviesOptions) (SearchResult, error) {
-	return entity.EntityMoviesContext(appapi.GetCapabilities(c.api).Entity, ctx, kind, entityID, opt)
-}
-
-// ResolveEntity resolves name/id to entity id.
+// ResolveEntity resolves an entity ID or name within a zone.
 func (c *Client) ResolveEntity(ctx context.Context, kind, ref, zone string) (string, error) {
-	return entity.ResolveEntityContext(appapi.GetCapabilities(c.api).Entity, ctx, kind, ref, zone)
+	return c.api.Entity.ResolveEntity(ctx, kind, ref, zone)
 }
 
-// EntityDetail fetches entity meta.
-func (c *Client) EntityDetail(ctx context.Context, kind, id string) (map[string]any, error) {
-	return entity.EntityDetailContext(appapi.GetCapabilities(c.api).Entity, ctx, kind, id)
+// GetEntity retrieves an entity by kind and ID.
+func (c *Client) GetEntity(ctx context.Context, kind, id string) (entity.Entity, error) {
+	v, err := c.api.Entity.EntityDetail(ctx, kind, id)
+	return projectEntity(v), err
 }
 
-// AllEntityMovies aggregates filmography pages.
-func (c *Client) AllEntityMovies(ctx context.Context, kind, entityID string, opt EntityMoviesOptions, maxPages int) ([]map[string]any, error) {
-	return entity.AllEntityMoviesContext(appapi.GetCapabilities(c.api).Entity, ctx, kind, entityID, opt, maxPages)
+// ListEntityMovies retrieves one filtered page of an entity's movies.
+func (c *Client) ListEntityMovies(ctx context.Context, kind, id string, opt javdbapi.EntityMoviesQuery) (movie.Page, error) {
+	v, err := c.api.Entity.EntityMovies(ctx, kind, id, opt)
+	return projectMoviePage(v), err
+}
+
+// AllEntityMovies collects matching movies up to the requested page limit.
+func (c *Client) AllEntityMovies(ctx context.Context, kind, id string, opt javdbapi.EntityMoviesQuery, maxPages int) ([]movie.Movie, error) {
+	v, err := entityendpoint.AllEntityMovies(c.api.Entity, ctx, kind, id, opt, maxPages)
+	return projectMovies(v), err
 }

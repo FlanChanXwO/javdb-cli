@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/config/paths"
+	"github.com/FlanChanXwO/javdb-cli/sdk/tag"
 )
 
 // Path 返回 ~/.javdb-cli/tags-{zone}.json。
@@ -14,7 +15,7 @@ func Path(zone string) (string, error) {
 }
 
 // Load 读取 taxonomy；文件不存在或文档没有 categories 时保持原有 nil 语义。
-func Load(path string) (*Doc, error) {
+func Load(path string) (*tag.Taxonomy, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -22,7 +23,7 @@ func Load(path string) (*Doc, error) {
 		}
 		return nil, err
 	}
-	var doc Doc
+	var doc tag.Taxonomy
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return nil, err
 	}
@@ -33,7 +34,7 @@ func Load(path string) (*Doc, error) {
 }
 
 // Save 以公开 catalog 的 0644 权限写入 pretty JSON。
-func Save(path string, doc *Doc) error {
+func Save(path string, doc *tag.Taxonomy) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}

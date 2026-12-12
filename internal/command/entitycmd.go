@@ -15,6 +15,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 	"github.com/FlanChanXwO/javdb-cli/internal/target"
+	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // New 构造实体影片列表命令（actor/series/maker/director/code/list 共用）。
@@ -37,7 +38,7 @@ func New(kind, use, short string, options *session.Options, streams *environment
 		},
 		RunOne: func(c *session.Client, ctx context.Context, input record.Envelope) (record.Envelope, error) {
 			ref := record.ConsumerRef(input)
-			res, err := target.Execute(ctx, c, kind, ref, target.Options{
+			res, err := target.Execute(ctx, c, c.ResolveTags, kind, ref, target.Options{
 				Zone: zone, Sort: sort, Order: order, Page: page, Limit: limit,
 				TagRefs: tagRefs, Main: main, AllPages: allPages, HasMagnets: hasMagnets,
 			})
@@ -53,7 +54,7 @@ func New(kind, use, short string, options *session.Options, streams *environment
 			if err != nil {
 				return err
 			}
-			res, err := target.Execute(context.Background(), c, kind, args[0], target.Options{
+			res, err := target.Execute(context.Background(), c, c.ResolveTags, kind, args[0], target.Options{
 				Zone: zone, Sort: sort, Order: order, Page: page, Limit: limit,
 				TagRefs: tagRefs, Main: main, AllPages: allPages, HasMagnets: hasMagnets,
 			})
@@ -82,7 +83,7 @@ func New(kind, use, short string, options *session.Options, streams *environment
 	cmd.Flags().StringVar(&sort, "sort", "release", "hit|release|score|update|want_watch_count|watched_count")
 	cmd.Flags().StringVar(&order, "order", "desc", "asc|desc")
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
-	cmd.Flags().IntVar(&limit, "limit", 20, i18n.T("flag.limit"))
+	cmd.Flags().IntVar(&limit, "limit", javdbapi.DefaultEntityMoviesLimit, i18n.T("flag.limit"))
 	cmd.Flags().BoolVar(&allPages, "all", false, i18n.T("flag.all_pages"))
 	cmd.Flags().BoolVar(&hasMagnets, "has-magnets", false, i18n.T("flag.has_magnets"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
