@@ -8,8 +8,6 @@ An unofficial CLI and Go SDK for [JavDB](https://javdb.com). Search by movie num
 
 ![Search for NCYF, inspect NCYF-035 by ID and download its preview.](docs/assets/javdb-pipeline.gif)
 
-The demo uses real CLI output filtered with `jq`. The train sequence is an original animation standing in for the downloaded video.
-
 ## Install
 
 **Homebrew** on macOS or Linux:

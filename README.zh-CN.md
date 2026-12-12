@@ -8,8 +8,6 @@
 
 ![搜索 NCYF，按 ID 查看 NCYF-035 的详情并下载预览。](docs/assets/javdb-pipeline.gif)
 
-演示用 `jq` 筛选真实 CLI 输出。播放画面以原创夜车动画代替下载的预览视频。
-
 ## 安装
 
 **Homebrew**（macOS 或 Linux）：
