@@ -1,16 +1,6 @@
 # javdb-cli 编码规范
 
-本目录定义 Go 编码、注释和测试提交规则，适用于 CLI、公共 SDK、App API 和本地状态实现。模块归属见[架构说明](../architecture.md)，提交与 PR 流程见[贡献指南](../../../CONTRIBUTING.zh-CN.md)。
-
-维护者决定统一 CLI、SDK 与维护流程的编码约定，按本项目的架构、日志和文件存储实现执行。本目录保留单份权威规范；相关许可见[许可声明](THIRD-PARTY-LICENSE)。
-
-## 风格基线
-
-- Go 代码遵循 Google Go Style Guide、Style Decisions 和 Best Practices；可用时按需读取对应技能，仓库自身说明须能独立使用。
-- 使用 `go.mod` 指定的 Go 版本和 `gofmt`。清楚优先于简短，不为未来需求预留抽象。
-- `sdk/` 的注释使用英文，其他目录使用简体中文。具名函数和方法说明职责与实际契约，多阶段流程按需写 step 注释。
-- 新增文件完整遵守规范；修改已有文件时调整本次触及部分。历史全库补齐作为独立任务处理。
-- 工具检查以现有格式、vet、测试与构建流程为准；命名、注释、边界和测试提交范围由审查核对。未安装的工具按实际缺口说明。
+使用 `go.mod` 指定的工具链和 `gofmt`，Go 风格遵循 Google Go Style Guide、Style Decisions 和 Best Practices。新文件按下列规范编写，已有文件只调整本次改动涉及的部分。
 
 ## 本目录
 
