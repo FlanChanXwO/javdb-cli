@@ -107,8 +107,7 @@ func lanczos3(t float64) float64 {
 	return 3 * math.Sin(pt) * math.Sin(pt/3) / (pt * pt)
 }
 
-// preprocess 对齐 Pillow 的 LANCZOS 缩放及转灰度顺序；单点采样会丢失细笔画，
-// 使识别率接近减半。
+// preprocess 将首帧按比例重采样为灰度图，再归一化为模型输入。
 func preprocess(data []byte) ([]int64, []float32, error) {
 	if len(data) > maxCaptchaBytes {
 		return nil, nil, fmt.Errorf("captcha GIF exceeds %d bytes", maxCaptchaBytes)
@@ -129,7 +128,7 @@ func preprocess(data []byte) ([]int64, []float32, error) {
 	if width <= 0 || int64(width)*inputHeight > maxCaptchaPixels {
 		return nil, nil, fmt.Errorf("resized captcha dimensions %dx%d exceed the pixel budget", width, inputHeight)
 	}
-	// 缩放与灰度合并在一次核采样中完成，Pillow 的等价结果在逐像素对比下与本路径一致。
+	// 直接写入灰度目标，避免额外分配彩色中间图。
 	resized := image.NewGray(image.Rect(0, 0, width, inputHeight))
 	kernel := &xdraw.Kernel{Support: 3, At: lanczos3}
 	kernel.Scale(resized, resized.Bounds(), decoded, bounds, xdraw.Src, nil)
