@@ -4,9 +4,14 @@ package model
 import (
 	"encoding/json"
 	"time"
+
+	sdkentity "github.com/FlanChanXwO/javdb-cli/sdk/entity"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 const (
+	// StartupPath 是认证资料回退与线路探测共享的启动端点。
+	StartupPath = "/api/v1/startup"
 	// AppVersion 是请求使用的 App 版本字符串。
 	AppVersion = "1.9.28"
 	// AppVersionNumber 是请求使用的数值版 App 版本。
@@ -22,10 +27,10 @@ const (
 
 // Zones 是电影类型到 App API 数字掩码的映射。
 var Zones = map[string]int{
-	"censored":   0,
-	"uncensored": 1,
-	"western":    2,
-	"fc2":        3,
+	native.ZoneCensored:   0,
+	native.ZoneUncensored: 1,
+	native.ZoneWestern:    2,
+	native.ZoneFC2:        3,
 }
 
 // MainFlags 是 filter_by 支持的 main 属性字母。
@@ -35,12 +40,12 @@ var MainFlags = map[string]bool{
 
 // EntityLetters 将实体类型映射为 filter_by 字母。
 var EntityLetters = map[string]string{
-	"actor":    "a",
-	"series":   "s",
-	"maker":    "m",
-	"director": "d",
-	"code":     "c",
-	"list":     "l",
+	sdkentity.KindActor:    "a",
+	sdkentity.KindSeries:   "s",
+	sdkentity.KindMaker:    "m",
+	sdkentity.KindDirector: "d",
+	sdkentity.KindCode:     "c",
+	sdkentity.KindList:     "l",
 }
 
 // Options 配置一个签名的 App API client。

@@ -10,7 +10,11 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/common/scalar"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/endpoint/movie"
+	sdklibrary "github.com/FlanChanXwO/javdb-cli/sdk/library"
 )
+
+// defaultMaxPages 是账号片单与收藏聚合的默认分页上限。
+const defaultMaxPages = 100
 
 // CollectionSpecs maps collection kind → (path, response list key).
 // collected_lists is intentionally omitted (server 500).
@@ -39,7 +43,7 @@ func NewUser(c *client.Client, movie *movie.MovieEndpoint) *UserEndpoint {
 // AllPages aggregates pages until empty, de-duplicating by id.
 func AllPages(fetch func(page int) ([]map[string]any, error), maxPages int) ([]map[string]any, error) {
 	if maxPages <= 0 {
-		maxPages = 100
+		maxPages = defaultMaxPages
 	}
 	var out []map[string]any
 	seen := map[string]bool{}
@@ -83,20 +87,20 @@ func ReviewMoviesPageContext(e *UserEndpoint, ctx context.Context, status string
 // WatchedMoviesContext 携带取消信号拉取全部看过影片。
 func WatchedMoviesContext(e *UserEndpoint, ctx context.Context) ([]map[string]any, error) {
 	return AllPages(func(p int) ([]map[string]any, error) {
-		return ReviewMoviesPageContext(e, ctx, "watched", p)
-	}, 100)
+		return ReviewMoviesPageContext(e, ctx, sdklibrary.StatusWatched, p)
+	}, 0)
 }
 
 // WantMoviesContext 携带取消信号拉取全部想看影片。
 func WantMoviesContext(e *UserEndpoint, ctx context.Context) ([]map[string]any, error) {
 	return AllPages(func(p int) ([]map[string]any, error) {
-		return ReviewMoviesPageContext(e, ctx, "want_watch", p)
-	}, 100)
+		return ReviewMoviesPageContext(e, ctx, sdklibrary.StatusWantWatch, p)
+	}, 0)
 }
 
 // MarkContext 携带取消信号提交 POST /api/v1/movies/{id}/reviews。
 func MarkContext(e *UserEndpoint, ctx context.Context, movieID, status string, score int, content string) (map[string]any, error) {
-	if status != "watched" && status != "want_watch" {
+	if status != sdklibrary.StatusWatched && status != sdklibrary.StatusWantWatch {
 		return nil, fmt.Errorf("status must be watched or want_watch")
 	}
 	var data map[string]json.RawMessage
@@ -183,7 +187,7 @@ func CollectedContext(e *UserEndpoint, ctx context.Context, kind string) ([]map[
 	}
 	return AllPages(func(p int) ([]map[string]any, error) {
 		return CollectedPageContext(e, ctx, kind, p)
-	}, 100)
+	}, 0)
 }
 
 // RecentViewedContext 携带取消信号拉取 GET /api/v1/users/recent_viewed 影片列表。

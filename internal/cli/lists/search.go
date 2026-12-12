@@ -11,6 +11,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	sdkentity "github.com/FlanChanXwO/javdb-cli/sdk/entity"
 	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
@@ -22,7 +23,7 @@ func NewSearch(options *session.Options, streams *environment.Streams) *cobra.Co
 	runOne := func(c *session.Client, ctx context.Context, keyword string) ([]map[string]any, error) {
 		res, err := c.Search(ctx, native.SearchQuery{
 			Keyword: keyword,
-			Page:    page, Limit: limit, Zone: zone, Type: "list",
+			Page:    page, Limit: limit, Zone: zone, Type: sdkentity.KindList,
 		})
 		if err != nil {
 			return nil, err
@@ -79,7 +80,7 @@ func NewSearch(options *session.Options, streams *environment.Streams) *cobra.Co
 	}
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
 	cmd.Flags().IntVar(&limit, "limit", 0, i18n.T("flag.limit"))
-	cmd.Flags().StringVar(&zone, "zone", "all", "censored|uncensored|western|fc2|all")
+	cmd.Flags().StringVar(&zone, "zone", native.ZoneAll, "censored|uncensored|western|fc2|all")
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd
@@ -87,7 +88,7 @@ func NewSearch(options *session.Options, streams *environment.Streams) *cobra.Co
 
 func validateZone(zone string) error {
 	switch zone {
-	case "censored", "uncensored", "western", "fc2", "all":
+	case native.ZoneCensored, native.ZoneUncensored, native.ZoneWestern, native.ZoneFC2, native.ZoneAll:
 		return nil
 	default:
 		return fmt.Errorf(i18n.T("search.invalid_zone"), zone)

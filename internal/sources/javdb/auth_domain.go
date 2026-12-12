@@ -7,6 +7,15 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/auth"
 )
 
+// authDomain 通过共享源客户端提供远程登录与共享认证状态。
+type authDomain struct {
+	auth.Service
+	c *Client
+}
+
+// Auth 返回共享源客户端的 Auth 领域能力。
+func (c *Client) Auth() auth.Service { return authDomain{c: c} }
+
 // FetchCaptcha 获取与当前设备绑定的登录挑战。
 func (d authDomain) FetchCaptcha(ctx context.Context) (auth.LoginCaptcha, error) {
 	return d.c.api.Auth.FetchLoginCaptcha(ctx)

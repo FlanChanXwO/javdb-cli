@@ -14,6 +14,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // New builds the taxonomy cache command.
@@ -101,7 +102,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 			return producer.Execute(streams, asNDJSON, asJSON)
 		},
 	}
-	cmd.Flags().StringVar(&zone, "zone", "censored", "censored|uncensored|western|fc2")
+	cmd.Flags().StringVar(&zone, "zone", native.ZoneCensored, "censored|uncensored|western|fc2")
 	cmd.Flags().BoolVar(&refresh, "refresh", false, i18n.T("flag.refresh_tags"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))

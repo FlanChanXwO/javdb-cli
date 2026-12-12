@@ -9,6 +9,15 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/ranking"
 )
 
+// rankingsDomain 通过共享源客户端提供影片、演员与 TOP250 排行能力。
+type rankingsDomain struct {
+	ranking.Service
+	c *Client
+}
+
+// Rankings 返回共享源客户端的 Rankings 领域能力。
+func (c *Client) Rankings() ranking.Service { return rankingsDomain{c: c} }
+
 // Movies 读取指定分区及周期的影片排行。
 func (d rankingsDomain) Movies(ctx context.Context, zone, period string) (movie.Page, error) {
 	v, err := rankingsendpoint.RankingsMoviesContext(d.c.api.Rankings, ctx, zone, period)

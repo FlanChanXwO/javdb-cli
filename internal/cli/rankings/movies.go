@@ -10,7 +10,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
-	javdb "github.com/FlanChanXwO/javdb-cli/sdk"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // NewMovies builds the movie rankings command.
@@ -48,12 +48,10 @@ func NewMovies(options *session.Options, streams *environment.Streams) *cobra.Co
 			return producer.Execute(streams, asNDJSON, asJSON)
 		},
 	}
-	cmd.Flags().StringVar(&type_, "type", "censored", "censored|uncensored|western|fc2")
-	cmd.Flags().StringVar(&period, "period", "day", "day|week|month")
+	cmd.Flags().StringVar(&type_, "type", native.ZoneCensored, "censored|uncensored|western|fc2")
+	cmd.Flags().StringVar(&period, "period", native.PeriodDay, "day|week|month")
 	cmd.Flags().BoolVar(&hasMagnets, "has-magnets", false, i18n.T("flag.has_magnets"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd
 }
-
-var _ = javdb.HostMain

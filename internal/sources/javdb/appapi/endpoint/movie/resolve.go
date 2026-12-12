@@ -102,7 +102,7 @@ func ResolveMovieIDContext(e *MovieEndpoint, ctx context.Context, number string)
 	if normalized == "" {
 		return "", fmt.Errorf("empty number")
 	}
-	res, err := e.search.SearchContext(ctx, native.SearchQuery{Keyword: normalized, Zone: "all", Page: 1, Limit: 100})
+	res, err := e.search.SearchContext(ctx, native.SearchQuery{Keyword: normalized, Zone: native.ZoneAll, Page: 1, Limit: 100})
 	if err != nil {
 		return "", err
 	}
@@ -115,7 +115,7 @@ func (e *MovieEndpoint) ResolveMovieIDExact(ctx context.Context, number string) 
 	if normalized == "" {
 		return "", fmt.Errorf("empty number")
 	}
-	res, err := e.search.SearchContext(ctx, native.SearchQuery{Keyword: normalized, Zone: "all", Page: 1, Limit: 100})
+	res, err := e.search.SearchContext(ctx, native.SearchQuery{Keyword: normalized, Zone: native.ZoneAll, Page: 1, Limit: 100})
 	if err != nil {
 		return "", err
 	}

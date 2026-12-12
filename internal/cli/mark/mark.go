@@ -12,6 +12,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	sdklibrary "github.com/FlanChanXwO/javdb-cli/sdk/library"
 )
 
 // New builds the mark command (watched or want).
@@ -43,9 +44,9 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 		},
 		RunOne: func(c *session.Client, ctx context.Context, input record.Envelope) (record.Envelope, error) {
 			ref := record.ConsumerRef(input)
-			status := "want_watch"
+			status := sdklibrary.StatusWantWatch
 			if watched {
-				status = "watched"
+				status = sdklibrary.StatusWatched
 			}
 			// 管道信封的内部 ID 是权威目标；无 ID 时再由 --id 决定 raw ref 是否直用。
 			mid, rev, err := fetch(c, ctx, ref, input.ID != "" || isID, status)
@@ -57,10 +58,10 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 		},
 		Legacy: func(args []string) error {
 			return session.WithRequiredAuth(options, streams.Err, func(c *session.Client) error {
-				status := "want_watch"
+				status := sdklibrary.StatusWantWatch
 				message := "mark.want"
 				if watched {
-					status = "watched"
+					status = sdklibrary.StatusWatched
 					message = "mark.watched"
 				}
 				mid, rev, err := fetch(c, context.Background(), args[0], isID, status)

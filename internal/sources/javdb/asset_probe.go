@@ -45,7 +45,7 @@ func (d mediaDomain) Probe(ctx context.Context, assets []media.MovieAsset, optio
 			return nil, err
 		}
 		infos[index].Asset = asset
-		if asset.Type != assetTypeImage && asset.Type != assetTypeVideo {
+		if asset.Type != media.TypeImage && asset.Type != media.TypeVideo {
 			continue
 		}
 		key := movieAssetProbeKey{Type: asset.Type, URL: asset.URL}
@@ -145,13 +145,13 @@ func (d mediaDomain) probeMovieAsset(ctx context.Context, asset media.MovieAsset
 		durationRaw float64
 	)
 	switch asset.Type {
-	case assetTypeImage:
+	case media.TypeImage:
 		metadata, err := d.c.api.Media.ProbeImageMetadata(ctx, asset.URL)
 		if err != nil {
 			return media.MovieAssetMetadata{}, err
 		}
 		width, height = metadata.Width, metadata.Height
-	case assetTypeVideo:
+	case media.TypeVideo:
 		metadata, err := d.c.api.Media.ProbeHLSMetadata(ctx, asset.URL)
 		if err != nil {
 			return media.MovieAssetMetadata{}, err

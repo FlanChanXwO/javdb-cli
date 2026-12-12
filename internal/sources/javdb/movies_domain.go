@@ -9,6 +9,15 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
+// moviesDomain 通过共享源客户端提供影片读取、番号解析、搜索、磁力与评论能力。
+type moviesDomain struct {
+	movie.Service
+	c *Client
+}
+
+// Movies 返回共享源客户端的 Movies 领域能力。
+func (c *Client) Movies() movie.Service { return moviesDomain{c: c} }
+
 // Get 从共享详情响应中提取通用影片。
 func (d moviesDomain) Get(ctx context.Context, id string) (movie.Movie, error) {
 	r, err := d.c.GetMovie(ctx, id)
@@ -27,7 +36,7 @@ func (d moviesDomain) ResolveNumberExact(ctx context.Context, n string) (string,
 
 // Search 查询一页影片，显式选择 movie 维度。
 func (d moviesDomain) Search(ctx context.Context, r movie.SearchRequest) (movie.Page, error) {
-	return d.c.Search(ctx, native.SearchQuery{Keyword: r.Keyword, Page: r.Page, Type: "movie"})
+	return d.c.Search(ctx, native.SearchQuery{Keyword: r.Keyword, Page: r.Page, Type: native.SearchTypeMovie})
 }
 
 // ListMagnets 读取影片磁力列表并构造磁力 URI。

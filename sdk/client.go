@@ -37,7 +37,7 @@ type options struct{ source source.Options }
 //
 // client, err := javdb.New(javdb.WithHost(javdb.HostMirror))
 func New(opts ...Option) (*Client, error) {
-	cfg := options{source: source.Options{Host: HostMirror, Timeout: 20 * time.Second, Lang: "en"}}
+	cfg := options{source: source.Options{Host: HostMirror, Lang: "en"}}
 	for _, option := range opts {
 		option(&cfg)
 	}

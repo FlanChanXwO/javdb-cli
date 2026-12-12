@@ -11,10 +11,12 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
 	"github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // Client 持有唯一的来源 transport、认证状态与反搜传输。
 type Client struct {
+	native.Client
 	api *appapi.Client
 	// proxy 是 WithProxy 的原始值，用于惰性装配反搜 HTTP client。
 	proxy string

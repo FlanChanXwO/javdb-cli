@@ -12,6 +12,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // NewAdd 构造 lists add 子命令。
@@ -132,7 +133,7 @@ func resolveUserListID(ctx context.Context, c *session.Client, ref string) (stri
 	var matchedByName string
 	seen := make(map[string]struct{})
 	for page := 1; ; page++ {
-		res, err := c.MyLists(ctx, page, 100, "created")
+		res, err := c.MyLists(ctx, page, 100, native.SortCreated)
 		if err != nil {
 			return "", err
 		}

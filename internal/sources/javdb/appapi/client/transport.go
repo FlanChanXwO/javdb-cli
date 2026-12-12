@@ -25,16 +25,8 @@ import (
 	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
-const (
-	AppVersion       = model.AppVersion
-	AppVersionNumber = model.AppVersionNumber
-	UserAgent        = model.UserAgent
-	HostMirror       = model.HostMirror
-	HostMain         = model.HostMain
-
-	// defaultRetries 是普通业务请求的默认重试次数。
-	defaultRetries = 2
-)
+// defaultRetries 是普通业务请求的默认重试次数。
+const defaultRetries = 2
 
 // Auth actions that mean the bearer token is missing/invalid.
 var authActions = map[string]bool{
@@ -69,7 +61,7 @@ func New(opts model.Options) (*Client, error) {
 		retries = *opts.Retries
 	}
 	if opts.Host == "" {
-		opts.Host = HostMirror
+		opts.Host = model.HostMirror
 	}
 	opts.Host = strings.TrimRight(opts.Host, "/")
 	if opts.Lang == "" {
@@ -103,8 +95,8 @@ func New(opts model.Options) (*Client, error) {
 		retries:    retries,
 		public: map[string]string{
 			"app_channel":        opts.AppChannel,
-			"app_version":        AppVersion,
-			"app_version_number": AppVersionNumber,
+			"app_version":        model.AppVersion,
+			"app_version_number": model.AppVersionNumber,
 			"platform":           "android",
 			"system_version":     opts.SystemVersion,
 			"device_model":       opts.DeviceModel,
@@ -140,7 +132,7 @@ func (c *Client) FetchMedia(ctx context.Context, rawURL string) (io.ReadCloser, 
 	if u.Scheme != "https" && u.Scheme != "http" {
 		return nil, fmt.Errorf("unsupported media URL scheme %q", u.Scheme)
 	}
-	resp, err := c.http.GetWithContext(ctx, rawURL, map[string]string{"user-agent": UserAgent})
+	resp, err := c.http.GetWithContext(ctx, rawURL, map[string]string{"user-agent": model.UserAgent})
 	if err != nil {
 		return nil, fmt.Errorf("request media: %w", err)
 	}
@@ -159,7 +151,7 @@ func (c *Client) headers(ts int64) http.Header {
 	h.Set("jdsignature", signature.Sign(ts))
 	h.Set("accept-language", c.Language())
 	h.Set("connection", "keep-alive")
-	h.Set("user-agent", UserAgent)
+	h.Set("user-agent", model.UserAgent)
 	if token := c.Token(); token != "" {
 		h.Set("authorization", "Bearer "+token)
 	}

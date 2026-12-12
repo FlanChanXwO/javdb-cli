@@ -71,7 +71,7 @@ func Execute(ctx context.Context, entities entities, resolveTags func(context.Co
 	}
 	var movies []map[string]any
 	if options.AllPages {
-		items, fetchErr := entities.AllMovies(ctx, kind, eid, opt, 50)
+		items, fetchErr := entities.AllMovies(ctx, kind, eid, opt, 0)
 		if fetchErr != nil {
 			return Result{}, fetchErr
 		}

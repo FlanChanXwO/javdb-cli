@@ -15,8 +15,12 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/endpoint/search"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
 	contractapierror "github.com/FlanChanXwO/javdb-cli/sdk/apierror"
+	sdkentity "github.com/FlanChanXwO/javdb-cli/sdk/entity"
 	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
+
+// defaultMaxPages 是实体作品聚合的默认分页上限。
+const defaultMaxPages = 50
 
 // EntityEndpoint 提供实体作品、详情、解析 capability。
 type EntityEndpoint struct {
@@ -32,19 +36,19 @@ func NewEntity(c *client.Client, search *search.SearchEndpoint) *EntityEndpoint 
 // EntityMoviesContext 携带取消信号通过 GET /api/v1/movies/tags 列出实体关联影片。
 func EntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID string, opt native.EntityMoviesQuery) (model.SearchResult, error) {
 	if opt.Zone == "" {
-		opt.Zone = "censored"
+		opt.Zone = native.ZoneCensored
 	}
 	if opt.Page <= 0 {
 		opt.Page = 1
 	}
 	if opt.Limit <= 0 {
-		opt.Limit = 20
+		opt.Limit = native.DefaultEntityMoviesLimit
 	}
 	if opt.Sort == "" {
-		opt.Sort = "release"
+		opt.Sort = native.SortRelease
 	}
 	if opt.Order == "" {
-		opt.Order = "desc"
+		opt.Order = native.OrderDescending
 	}
 	mask, err := browse.BuildEntityFilter(kind, entityID, opt.Zone, opt.Main)
 	if err != nil {
@@ -67,17 +71,17 @@ func EntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID 
 func EntityDetailContext(e *EntityEndpoint, ctx context.Context, kind, id string) (map[string]any, error) {
 	var path string
 	switch kind {
-	case "actor":
+	case sdkentity.KindActor:
 		path = "/api/v1/actors/" + id
-	case "series":
+	case sdkentity.KindSeries:
 		path = "/api/v1/series/" + id
-	case "maker":
+	case sdkentity.KindMaker:
 		path = "/api/v1/makers/" + id
-	case "director":
+	case sdkentity.KindDirector:
 		path = "/api/v1/directors/" + id
-	case "code":
+	case sdkentity.KindCode:
 		path = "/api/v1/codes/" + id
-	case "list":
+	case sdkentity.KindList:
 		path = "/api/v1/lists/" + id
 	default:
 		return nil, fmt.Errorf("unknown entity kind: %s", kind)
@@ -105,7 +109,7 @@ func ResolveEntityContext(e *EntityEndpoint, ctx context.Context, kind, ref, zon
 		return "", fmt.Errorf("unknown entity kind: %s", kind)
 	}
 	if zone == "" {
-		zone = "censored"
+		zone = native.ZoneCensored
 	}
 	// 1) treat as id
 	meta, detailErr := EntityDetailContext(e, ctx, kind, ref)
@@ -149,17 +153,17 @@ func ResolveEntityContext(e *EntityEndpoint, ctx context.Context, kind, ref, zon
 // SearchTypeListKey maps entity kind to search response list key.
 func SearchTypeListKey(kind string) string {
 	switch kind {
-	case "actor":
+	case sdkentity.KindActor:
 		return "actors"
-	case "series":
+	case sdkentity.KindSeries:
 		return "series"
-	case "maker":
+	case sdkentity.KindMaker:
 		return "makers"
-	case "director":
+	case sdkentity.KindDirector:
 		return "directors"
-	case "code":
+	case sdkentity.KindCode:
 		return "codes"
-	case "list":
+	case sdkentity.KindList:
 		return "lists"
 	default:
 		return kind + "s"
@@ -169,7 +173,7 @@ func SearchTypeListKey(kind string) string {
 // AllEntityMoviesContext 携带取消信号分页聚合实体作品列表（受 maxPages 上限约束）。
 func AllEntityMoviesContext(e *EntityEndpoint, ctx context.Context, kind, entityID string, opt native.EntityMoviesQuery, maxPages int) ([]map[string]any, error) {
 	if maxPages <= 0 {
-		maxPages = 50
+		maxPages = defaultMaxPages
 	}
 	if opt.Page <= 0 {
 		opt.Page = 1

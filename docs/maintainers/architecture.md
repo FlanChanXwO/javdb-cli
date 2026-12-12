@@ -87,8 +87,13 @@ CLI 在 session/display 的展示边界转换完整字段，保持 JSON、pipeli
 
 ### `internal/sources/javdb`
 
-源 Client 显式组合一个签名 transport 与各端点。领域适配器直接实现公共叶包契约，
-共享 token、设备、host、代理和请求策略。源实现依赖 `sdk/*` 叶包，根 SDK 只负责构造。
+源 Client 显式组合一个签名 transport 与各端点，并内嵌 `sdk/javdb.Client`。
+十个领域适配器在结构体内嵌对应公共接口，声明与方法按领域文件组织；接口全部方法由
+具体 receiver 显式实现，内嵌字段仅标明实现关系，运行时调用由显式方法完成。
+适配器共享 token、设备、host、代理和请求策略。源实现依赖 `sdk/*` 叶包，根 SDK 只负责构造。
+观看状态、实体与媒体类别归对应 SDK 叶包；JavDB 分区、排序、周期和查询默认条数
+归 `sdk/javdb`。HTTP 超时与聚合分页上限由执行层应用，来源协议标识归 `appapi/model`
+或对应 endpoint；具体取舍遵循[命名与常量](../agent/standards/naming.md)。
 公开 SDK 与内部均采用本次破坏性设计，旧扁平方法、旧路径及兼容桥已移除。
 
 - `appapi/client`：签名 HTTP、公共参数、认证状态、信封解码和错误映射；普通 API 响应

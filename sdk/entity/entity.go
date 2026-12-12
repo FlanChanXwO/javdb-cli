@@ -6,6 +6,21 @@ import (
 	"encoding/json"
 )
 
+const (
+	// KindActor selects performers.
+	KindActor = "actor"
+	// KindSeries selects a movie series.
+	KindSeries = "series"
+	// KindMaker selects studios.
+	KindMaker = "maker"
+	// KindDirector selects directors.
+	KindDirector = "director"
+	// KindCode selects number prefixes.
+	KindCode = "code"
+	// KindList selects movie lists.
+	KindList = "list"
+)
+
 // Entity retains exact source identity and metadata.
 type Entity struct {
 	ID     string

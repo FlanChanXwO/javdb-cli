@@ -8,6 +8,13 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
+const (
+	// StatusWatched records a movie as watched.
+	StatusWatched = "watched"
+	// StatusWantWatch records a movie as wanted.
+	StatusWantWatch = "want_watch"
+)
+
 // UpdateRequest submits watch status and review together in one remote operation.
 type UpdateRequest struct {
 	Status  string

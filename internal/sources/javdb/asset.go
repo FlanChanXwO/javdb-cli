@@ -9,11 +9,14 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/media"
 )
 
-// 资产类型常量。资产领域只有这两种媒体类型。
-const (
-	assetTypeImage = "image"
-	assetTypeVideo = "video"
-)
+// mediaDomain 通过共享源客户端提供媒体资源查询、探测与下载能力。
+type mediaDomain struct {
+	media.Service
+	c *Client
+}
+
+// Media 返回共享源客户端的 Media 领域能力。
+func (c *Client) Media() media.Service { return mediaDomain{c: c} }
 
 // List 按固定顺序返回影片详情中的资产序列:
 // thumbnail → cover(若详情提供)→ preview_images[](large_url 优先,回退 thumb_url)→ preview video。
@@ -33,13 +36,13 @@ func (d mediaDomain) List(ctx context.Context, movieID string) ([]media.MovieAss
 // ctx 贯穿全部阶段，取消时立即停止网络与媒体处理，不留输出文件。
 func (d mediaDomain) Download(ctx context.Context, asset media.MovieAsset, target string) (int64, error) {
 	switch asset.Type {
-	case assetTypeImage:
+	case media.TypeImage:
 		written, err := d.c.api.Media.DownloadImage(ctx, asset.URL, target)
 		if err != nil {
 			return 0, fmt.Errorf("download image asset: %w", err)
 		}
 		return written, nil
-	case assetTypeVideo:
+	case media.TypeVideo:
 		switch strings.ToLower(filepath.Ext(target)) {
 		case ".ts", ".mp4":
 			written, err := d.c.api.Media.DownloadHLS(ctx, asset.URL, target)

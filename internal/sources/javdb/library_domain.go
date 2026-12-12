@@ -10,6 +10,15 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
+// libraryDomain 通过共享源客户端提供账号观看状态、评论与收藏能力。
+type libraryDomain struct {
+	library.Service
+	c *Client
+}
+
+// Library 返回共享源客户端的 Library 领域能力。
+func (c *Client) Library() library.Service { return libraryDomain{c: c} }
+
 // UpdateEntry 合并提交影片观看状态、评分和评论。
 func (d libraryDomain) UpdateEntry(ctx context.Context, id string, r library.UpdateRequest) (movie.Review, error) {
 	v, err := userendpoint.MarkContext(d.c.api.User, ctx, id, r.Status, r.Score, r.Content)

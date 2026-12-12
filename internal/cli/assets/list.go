@@ -2,8 +2,6 @@ package assets
 
 import (
 	"fmt"
-	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
-	sdkmovie "github.com/FlanChanXwO/javdb-cli/sdk/movie"
 	"io"
 	"strconv"
 	"strings"
@@ -17,6 +15,8 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
+	sdkmovie "github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
 type assetListItem struct {
@@ -115,7 +115,7 @@ func filterAssets(assets []sdkmedia.MovieAsset, descs []string, typeFilter strin
 	switch typeFilter {
 	case "":
 		return assets, descs, nil
-	case "image", "video":
+	case sdkmedia.TypeImage, sdkmedia.TypeVideo:
 		filtered := make([]sdkmedia.MovieAsset, 0, len(assets))
 		filteredDescs := make([]string, 0, len(descs))
 		for i, asset := range assets {

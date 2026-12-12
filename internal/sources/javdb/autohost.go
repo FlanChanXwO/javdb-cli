@@ -7,6 +7,14 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/routing"
 )
 
+// routingDomain 使用独立探测请求执行显式线路选择。
+type routingDomain struct {
+	routing.Service
+}
+
+// Routing 返回线路发现与探测能力。
+func (c *Client) Routing() routing.Service { return routingDomain{} }
+
 // Select 通过真实 /startup 探测选择最快的 JavDB App API host。
 //
 // 它显式联网选线，返回具体 URL；不会让 javdb.New(WithHost("auto")) 自动联网。调用方应先

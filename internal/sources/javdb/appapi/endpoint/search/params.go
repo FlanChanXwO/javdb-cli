@@ -19,7 +19,7 @@ func BuildSearchParams(opt native.SearchQuery) map[string]string {
 		"q":    opt.Keyword,
 		"page": strconv.Itoa(opt.Page),
 	}
-	if opt.Zone != "" && opt.Zone != "all" {
+	if opt.Zone != "" && opt.Zone != native.ZoneAll {
 		if z, ok := Zones[opt.Zone]; ok {
 			p["movie_type"] = strconv.Itoa(z)
 		}

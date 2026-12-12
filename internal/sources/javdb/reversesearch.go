@@ -12,6 +12,15 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
 )
 
+// imageSearchDomain 通过共享源客户端提供图片反搜与番号关联能力。
+type imageSearchDomain struct {
+	imagesearch.Service
+	c *Client
+}
+
+// ImageSearch 返回共享源客户端的 ImageSearch 领域能力。
+func (c *Client) ImageSearch() imagesearch.Service { return imageSearchDomain{c: c} }
+
 // Search 上传原始图片并返回规范化候选。Source 为空时使用内置
 // AVScan provider。provider 顶层失败返回 error；缓存命中时跳过 provider。
 func (d imageSearchDomain) Search(ctx context.Context, request imagesearch.ReverseSearchRequest) (imagesearch.ReverseSearchResponse, error) {

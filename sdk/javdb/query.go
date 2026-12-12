@@ -1,5 +1,44 @@
 package javdb
 
+const (
+	// ZoneCensored selects censored movies.
+	ZoneCensored = "censored"
+	// ZoneUncensored selects uncensored movies.
+	ZoneUncensored = "uncensored"
+	// ZoneWestern selects western movies.
+	ZoneWestern = "western"
+	// ZoneFC2 selects FC2 movies.
+	ZoneFC2 = "fc2"
+	// ZoneAll leaves search unrestricted by zone.
+	ZoneAll = "all"
+	// SearchTypeMovie selects the movie search dimension.
+	SearchTypeMovie = "movie"
+	// SortHit orders movies by popularity.
+	SortHit = "hit"
+	// SortRelease orders movies by release date.
+	SortRelease = "release"
+	// SortCreated orders personal lists by creation time.
+	SortCreated = "created"
+	// OrderDescending requests descending order.
+	OrderDescending = "desc"
+	// PeriodDay selects daily rankings.
+	PeriodDay = "day"
+	// PeriodWeek selects weekly rankings.
+	PeriodWeek = "week"
+	// PeriodMonth selects monthly rankings.
+	PeriodMonth = "month"
+	// DefaultBrowseLimit is the browse page size when Limit is non-positive.
+	DefaultBrowseLimit = 20
+	// DefaultEntityMoviesLimit is the entity filmography page size when Limit is non-positive.
+	DefaultEntityMoviesLimit = 20
+	// DefaultReviewLimit is the review page size when Limit is non-positive.
+	DefaultReviewLimit = 20
+	// DefaultListLimit is the personal or related list page size when limit is non-positive.
+	DefaultListLimit = 20
+	// DefaultTopLimit is the TOP250 page size when limit is non-positive.
+	DefaultTopLimit = 20
+)
+
 // SearchQuery selects a result dimension and filters a single JavDB search page.
 // An empty Type uses the server default. A non-positive Limit omits the limit.
 type SearchQuery struct {

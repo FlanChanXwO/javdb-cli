@@ -83,19 +83,19 @@ func FetchTaxonomyContext(e *BrowseEndpoint, ctx context.Context, zone string) (
 // BrowseContext 携带取消信号按标签筛选掩码浏览影片列表。
 func BrowseContext(e *BrowseEndpoint, ctx context.Context, opt native.BrowseQuery) (model.SearchResult, error) {
 	if opt.Zone == "" {
-		opt.Zone = "censored"
+		opt.Zone = native.ZoneCensored
 	}
 	if opt.Page <= 0 {
 		opt.Page = 1
 	}
 	if opt.Limit <= 0 {
-		opt.Limit = 20
+		opt.Limit = native.DefaultBrowseLimit
 	}
 	if opt.Sort == "" {
-		opt.Sort = "hit"
+		opt.Sort = native.SortHit
 	}
 	if opt.Order == "" {
-		opt.Order = "desc"
+		opt.Order = native.OrderDescending
 	}
 	mask, err := BuildTagFilter(opt.Zone, opt.Main, opt.TagIDs, opt.Year, opt.Month)
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/common/jsonx"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 	"github.com/FlanChanXwO/javdb-cli/sdk/list"
 )
 
@@ -41,10 +42,10 @@ func MyListsContext(e *ListsEndpoint, ctx context.Context, page, limit int, sort
 		page = 1
 	}
 	if limit <= 0 {
-		limit = 20
+		limit = native.DefaultListLimit
 	}
 	if sortBy == "" {
-		sortBy = "created"
+		sortBy = native.SortCreated
 	}
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/lists", map[string]string{
@@ -72,7 +73,7 @@ func RelatedListsContext(e *ListsEndpoint, ctx context.Context, movieID string, 
 		page = 1
 	}
 	if limit <= 0 {
-		limit = 20
+		limit = native.DefaultListLimit
 	}
 	var data map[string]json.RawMessage
 	if err := e.c.GetJSONContext(ctx, "/api/v1/lists/related", map[string]string{

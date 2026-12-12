@@ -7,6 +7,15 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/list"
 )
 
+// listsDomain 通过共享源客户端提供片单查询与影片归属写入能力。
+type listsDomain struct {
+	list.Service
+	c *Client
+}
+
+// Lists 返回共享源客户端的 Lists 领域能力。
+func (c *Client) Lists() list.Service { return listsDomain{c: c} }
+
 // ListMemberships 读取影片在当前账号片单中的归属。
 func (d listsDomain) ListMemberships(ctx context.Context, id string) ([]list.Membership, error) {
 	return listsendpoint.SimpleListsContext(d.c.api.Transport, ctx, id)

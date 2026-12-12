@@ -20,6 +20,9 @@ type Client struct {
 	timeout time.Duration
 }
 
+// defaultTimeout 是未显式指定超时时的单次 HTTP 请求期限。
+const defaultTimeout = 20 * time.Second
+
 // Options configures a new Client.
 type Options struct {
 	Proxy   string
@@ -29,7 +32,7 @@ type Options struct {
 // New builds a Chrome-profile tls-client.
 func New(opts Options) (*Client, error) {
 	if opts.Timeout <= 0 {
-		opts.Timeout = 20 * time.Second
+		opts.Timeout = defaultTimeout
 	}
 	jar := tls_client.NewCookieJar()
 	options := []tls_client.HttpClientOption{

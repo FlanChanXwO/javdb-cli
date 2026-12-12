@@ -101,7 +101,7 @@ func newStartupProbe(opts SelectorOptions, factory probeTransport) (Probe, error
 		// Latency 只统计单次 /startup 请求耗时，不含 transport 构造（TLS/cookie jar/proxy）。
 		start := time.Now()
 		var data map[string]any
-		if err := t.GetJSONContext(ctx, "/api/v1/startup", nil, &data); err != nil {
+		if err := t.GetJSONContext(ctx, model.StartupPath, nil, &data); err != nil {
 			return 0, nil, err
 		}
 		return time.Since(start), data, nil

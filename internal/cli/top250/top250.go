@@ -14,6 +14,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // New builds the authenticated TOP250 command.
@@ -64,7 +65,7 @@ func New(options *session.Options, streams *environment.Streams) *cobra.Command 
 	cmd.Flags().StringVar(&year, "year", "", i18n.T("flag.ranking_year"))
 	cmd.Flags().IntVar(&startRank, "from", 1, i18n.T("flag.start_rank"))
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
-	cmd.Flags().IntVar(&limit, "limit", 20, i18n.T("flag.limit"))
+	cmd.Flags().IntVar(&limit, "limit", native.DefaultTopLimit, i18n.T("flag.limit"))
 	cmd.Flags().BoolVar(&ignoreWatched, "ignore-watched", false, i18n.T("flag.ignore_watched"))
 	cmd.Flags().BoolVar(&hasMagnets, "has-magnets", false, i18n.T("flag.has_magnets"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))

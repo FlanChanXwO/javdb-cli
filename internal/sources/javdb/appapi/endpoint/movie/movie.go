@@ -75,7 +75,7 @@ func movieCommentsParams(page, limit int) map[string]string {
 	}
 	if limit <= 0 {
 		// 与 browse 等单页命令保持相同默认值；不会据此追加请求其他评论页。
-		limit = 20
+		limit = native.DefaultReviewLimit
 	}
 	return map[string]string{
 		"page":  strconv.Itoa(page),

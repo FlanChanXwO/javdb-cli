@@ -8,6 +8,7 @@ import (
 
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // RankingsEndpoint 提供排行与 TOP250 capability。
@@ -23,11 +24,11 @@ func NewRankings(c *client.Client) *RankingsEndpoint {
 // RankingPeriod maps CLI day/week/month → API daily/weekly/monthly for rankings.
 func RankingPeriod(period string) string {
 	switch period {
-	case "day":
+	case native.PeriodDay:
 		return "daily"
-	case "week":
+	case native.PeriodWeek:
 		return "weekly"
-	case "month":
+	case native.PeriodMonth:
 		return "monthly"
 	default:
 		return period
@@ -51,7 +52,7 @@ func BuildTop250Params(zone, year string, startRank, page, limit int, ignoreWatc
 		page = 1
 	}
 	if limit <= 0 {
-		limit = 20
+		limit = native.DefaultTopLimit
 	}
 	var t, tv string
 	switch {

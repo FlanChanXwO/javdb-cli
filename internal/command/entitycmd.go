@@ -15,6 +15,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 	"github.com/FlanChanXwO/javdb-cli/internal/target"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // New 构造实体影片列表命令（actor/series/maker/director/code/list 共用）。
@@ -76,13 +77,13 @@ func New(kind, use, short string, options *session.Options, streams *environment
 			return runner.Execute(streams, args, asNDJSON, asJSON)
 		},
 	}
-	cmd.Flags().StringVar(&zone, "zone", "censored", "censored|uncensored|western|fc2")
+	cmd.Flags().StringVar(&zone, "zone", native.ZoneCensored, "censored|uncensored|western|fc2")
 	cmd.Flags().StringArrayVar(&tagRefs, "tag", nil, i18n.T("flag.tag"))
 	cmd.Flags().StringArrayVar(&main, "main", nil, i18n.T("flag.main"))
-	cmd.Flags().StringVar(&sort, "sort", "release", "hit|release|score|update|want_watch_count|watched_count")
-	cmd.Flags().StringVar(&order, "order", "desc", "asc|desc")
+	cmd.Flags().StringVar(&sort, "sort", native.SortRelease, "hit|release|score|update|want_watch_count|watched_count")
+	cmd.Flags().StringVar(&order, "order", native.OrderDescending, "asc|desc")
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
-	cmd.Flags().IntVar(&limit, "limit", 20, i18n.T("flag.limit"))
+	cmd.Flags().IntVar(&limit, "limit", native.DefaultEntityMoviesLimit, i18n.T("flag.limit"))
 	cmd.Flags().BoolVar(&allPages, "all", false, i18n.T("flag.all_pages"))
 	cmd.Flags().BoolVar(&hasMagnets, "has-magnets", false, i18n.T("flag.has_magnets"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))

@@ -9,6 +9,15 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
 
+// entitiesDomain 通过共享源客户端提供实体解析、详情、搜索与作品查询能力。
+type entitiesDomain struct {
+	native.Entities
+	c *Client
+}
+
+// Entities 返回共享源客户端的 Entities 领域能力。
+func (c *Client) Entities() native.Entities { return entitiesDomain{c: c} }
+
 // Resolve 按源内 ID 或名称解析实体引用。
 func (d entitiesDomain) Resolve(ctx context.Context, kind, ref, zone string) (string, error) {
 	return entityendpoint.ResolveEntityContext(d.c.api.Entity, ctx, kind, ref, zone)

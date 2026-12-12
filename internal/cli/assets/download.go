@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 )
 
 type assetDownloader interface {
@@ -131,7 +131,7 @@ func parseAssetRecord(line string, lineNo int) (assetRecord, error) {
 	}
 	assetType := strings.TrimSpace(parts[0])
 	switch assetType {
-	case "image", "video":
+	case sdkmedia.TypeImage, sdkmedia.TypeVideo:
 	default:
 		return assetRecord{}, fmt.Errorf(i18n.T("assets.invalid_input_type"), lineNo, assetType)
 	}
@@ -141,13 +141,13 @@ func parseAssetRecord(line string, lineNo int) (assetRecord, error) {
 // downloadAutoNamed 处理自动命名:图片下载后按 magic 定扩展名,视频默认 .mp4。
 func downloadAutoNamed(ctx context.Context, c assetDownloader, record assetRecord, dir string, pos int) (string, error) {
 	switch record.Type {
-	case "video":
+	case sdkmedia.TypeVideo:
 		target := filepath.Join(dir, fmt.Sprintf("video-%03d.mp4", pos))
 		if _, err := c.Download(ctx, sdkmedia.MovieAsset{Type: record.Type, URL: record.URL}, target); err != nil {
 			return "", err
 		}
 		return target, nil
-	case "image":
+	case sdkmedia.TypeImage:
 		// os.MkdirTemp 生成一次性目录以保证临时文件名唯一，
 		// 下载产物发布到目录内唯一路径,无并发/残留冲突。
 		tmpDir, err := os.MkdirTemp(dir, ".assets-download-")

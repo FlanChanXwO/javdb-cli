@@ -8,9 +8,10 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	sdkentity "github.com/FlanChanXwO/javdb-cli/sdk/entity"
 )
 
 // New builds the actor filmography command.
 func New(options *session.Options, streams *environment.Streams) *cobra.Command {
-	return command.New("actor", "actor REF", i18n.T("command.actor"), options, streams)
+	return command.New(sdkentity.KindActor, "actor REF", i18n.T("command.actor"), options, streams)
 }

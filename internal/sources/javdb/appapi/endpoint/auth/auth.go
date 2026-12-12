@@ -10,6 +10,7 @@ import (
 
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/client"
 	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/codec"
+	"github.com/FlanChanXwO/javdb-cli/internal/sources/javdb/appapi/model"
 	contractapierror "github.com/FlanChanXwO/javdb-cli/sdk/apierror"
 	contractauth "github.com/FlanChanXwO/javdb-cli/sdk/auth"
 )
@@ -87,7 +88,7 @@ func (e *AuthEndpoint) saveLoginToken(data map[string]json.RawMessage) (string, 
 // StartupContext 返回 GET /api/v1/startup 的 data，并传播取消信号。
 func StartupContext(e *AuthEndpoint, ctx context.Context) (map[string]json.RawMessage, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.GetJSONContext(ctx, "/api/v1/startup", nil, &data); err != nil {
+	if err := e.c.GetJSONContext(ctx, model.StartupPath, nil, &data); err != nil {
 		return nil, err
 	}
 	return data, nil

@@ -10,8 +10,10 @@ import (
 )
 
 const (
-	assetTypeImage = "image"
-	assetTypeVideo = "video"
+	// TypeImage identifies a still image asset.
+	TypeImage = "image"
+	// TypeVideo identifies a preview video asset.
+	TypeVideo = "video"
 )
 
 // AssetsFromMovie extracts thumbnail, cover, preview images and video in display order. Missing assets are skipped.
@@ -53,19 +55,19 @@ func movieAssetsWithDescriptions(movie map[string]any) ([]MovieAsset, []string) 
 		descs = append(descs, desc)
 	}
 	if url := movieString(movie["thumb_url"]); url != "" {
-		add(assetTypeImage, url, "thumbnail")
+		add(TypeImage, url, "thumbnail")
 	}
 	if url := movieString(movie["cover_url"]); url != "" {
-		add(assetTypeImage, url, "cover")
+		add(TypeImage, url, "cover")
 	}
 	// large_url and thumb_url identify the same preview; select one URL.
 	preview := 0
 	for _, url := range moviePreviewImageURLs(movie) {
 		preview++
-		add(assetTypeImage, url, fmt.Sprintf("preview %d", preview))
+		add(TypeImage, url, fmt.Sprintf("preview %d", preview))
 	}
 	if url := movieString(movie["preview_video_url"]); url != "" {
-		add(assetTypeVideo, url, "preview")
+		add(TypeVideo, url, "preview")
 	}
 	return assets, descs
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	native "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
 // NewRelated builds the lists related command.
@@ -81,7 +82,7 @@ func NewRelated(options *session.Options, streams *environment.Streams) *cobra.C
 	}
 	cmd.Flags().BoolVarP(&isID, "id", "i", false, i18n.T("flag.movie_id"))
 	cmd.Flags().IntVar(&page, "page", 1, i18n.T("flag.page"))
-	cmd.Flags().IntVar(&limit, "limit", 20, i18n.T("flag.limit"))
+	cmd.Flags().IntVar(&limit, "limit", native.DefaultListLimit, i18n.T("flag.limit"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("flag.json"))
 	cmd.Flags().BoolVar(&asNDJSON, "ndjson", false, i18n.T("flag.ndjson"))
 	return cmd
