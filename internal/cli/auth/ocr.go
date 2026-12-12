@@ -14,6 +14,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/FlanChanXwO/javdb-cli/internal/models"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
+	"github.com/FlanChanXwO/javdb-cli/sdk/apierror"
 )
 
 // captchaLoader 是登录流程所需的模型加载接口，具体适配器由 captcha 包选择。
@@ -23,12 +24,13 @@ type captchaLoader interface {
 
 var _ captchaLoader = captcha.Loader(captcha.Open)
 
-// captchaLogin 在命令层协调模型准备、一次识别与用户主动选择的人工恢复。
+// captchaLogin 在命令层协调模型准备、识别重试与用户主动选择的人工恢复。
 type captchaLogin struct {
-	options *session.Options
-	streams *environment.Streams
-	input   *bufio.Reader
-	loader  captchaLoader
+	options    *session.Options
+	streams    *environment.Streams
+	input      *bufio.Reader
+	loader     captchaLoader
+	maxRetries int
 }
 
 // newCaptchaLogin 注入模型加载器并与凭据提示共享 reader，保留后续输入。
@@ -58,6 +60,7 @@ func (f *captchaLogin) prepare(ctx context.Context) (captcha.Recognizer, bool, e
 		return nil, false, err
 	}
 	defer manager.Close()
+	f.maxRetries = config.Captcha.MaxRetries
 	spec, err := models.Selected(config.Models.Use, models.CaptchaPurpose)
 	if err != nil {
 		return nil, false, err
@@ -91,83 +94,155 @@ func (f *captchaLogin) prepare(ctx context.Context) (captcha.Recognizer, bool, e
 	return recognizer, false, err
 }
 
-// run 每次最多执行一次 OCR；人工重取挑战须由交互用户明确选择。
-func (f *captchaLogin) run(ctx context.Context, username, password string, manual, allowRecovery bool) (result *session.LoginAttempt, resultErr error) {
-	var recoveryCause error
-	defer func() {
-		if resultErr != nil && recoveryCause != nil {
-			resultErr = errors.Join(recoveryCause, resultErr)
-		}
-	}()
-	var recognizer captcha.Recognizer
-	interactive := f.streams.InIsTerminal && allowRecovery
-	if !manual {
-		var err error
-		recognizer, manual, err = f.prepare(ctx)
-		if err != nil {
-			if !interactive || ctx.Err() != nil {
-				return nil, err
-			}
-			if recoverErr := f.offerManual(ctx, err); recoverErr != nil {
-				return nil, recoverErr
-			}
-			recoveryCause = err
-			manual = true
-		}
-		if recognizer != nil {
-			defer recognizer.Close()
-		}
-		if manual && !allowRecovery {
+// run 自动阶段结束后仅向交互用户询问一次，人工输入不占用重试次数。
+func (f *captchaLogin) run(ctx context.Context, username, password string, manual, allowRecovery bool) (*session.LoginAttempt, error) {
+	if manual {
+		return f.manual(ctx, nil, username, password)
+	}
+	recognizer, manual, err := f.prepare(ctx)
+	if manual {
+		if !allowRecovery {
 			return nil, errors.New(i18n.T("model.install_declined"))
 		}
+		return f.manual(ctx, nil, username, password)
 	}
-	attempt, err := session.BeginLogin(ctx, f.options)
-	if err != nil {
-		return nil, err
-	}
-	var answer string
-	if manual {
-		answer, err = f.prompt(ctx, attempt)
-	} else {
-		answer, err = recognizer.Recognize(ctx, attempt.Image())
-		if err != nil && interactive && ctx.Err() == nil {
-			if recoverErr := f.offerManual(ctx, err); recoverErr != nil {
-				return attempt, recoverErr
-			}
-			recoveryCause = err
-			answer, err = f.prompt(ctx, attempt)
-			manual = true
+	var attempt *session.LoginAttempt
+	if err == nil {
+		var recoverable bool
+		attempt, err, recoverable = f.automatic(ctx, recognizer, username, password)
+		recognizer.Close()
+		if err == nil || !recoverable {
+			return attempt, err
 		}
 	}
-	if err != nil {
+	if !allowRecovery || !f.streams.InIsTerminal || canceled(ctx, err) {
 		return attempt, err
 	}
-	_, err = attempt.Submit(ctx, username, password, answer)
-	if err == nil || manual || !interactive || ctx.Err() != nil {
-		return attempt, err
+	return f.recoverManual(ctx, attempt, username, password, err)
+}
+
+// canceled 识别操作自身和调用方的取消信号。
+func canceled(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// captchaRejected 只对明确的验证码拒绝重新取题，其他登录错误原样返回。
+func captchaRejected(err error) bool {
+	// HTTP 状态错误和清理错误与业务错误并列返回，只有单一验证码错误可继续。
+	switch e := err.(type) {
+	case *session.LoginError:
+		if e.Key == "auth.challenge_expired" {
+			return e.Cause == nil
+		}
+		return captchaRejected(e.Cause)
+	case interface{ Unwrap() []error }:
+		causes := e.Unwrap()
+		return len(causes) == 1 && captchaRejected(causes[0])
+	case *apierror.AuthRequired:
+		return false
+	case interface{ Unwrap() error }:
+		return captchaRejected(e.Unwrap())
+	case *apierror.Error:
+		switch e.Action {
+		case "InvalidCaptcha", "CaptchaInvalid", "CaptchaExpired":
+			return true
+		case "", "BadRequest", "ValidationError":
+			switch strings.ToLower(strings.TrimSpace(e.Message)) {
+			case "invalid captcha", "incorrect captcha", "验证码错误", "驗證碼錯誤":
+				return true
+			}
+		}
 	}
-	if recoverErr := f.offerManual(ctx, err); recoverErr != nil {
-		return attempt, recoverErr
+	return false
+}
+
+// automatic 每轮使用新挑战；最后一个未提交的有效挑战留给人工流程。
+func (f *captchaLogin) automatic(ctx context.Context, r captcha.Recognizer, username, password string) (*session.LoginAttempt, error, bool) {
+	for retries := 0; ; retries++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err, false
+		}
+		a, err := session.BeginLogin(ctx, f.options)
+		if err != nil {
+			return nil, err, false
+		}
+		answer, err := r.Recognize(ctx, a.Image())
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err == nil {
+			_, err = a.Submit(ctx, username, password, answer)
+			if err == nil {
+				return a, nil, false
+			}
+			if canceled(ctx, err) || !captchaRejected(err) {
+				return nil, err, false
+			}
+			a = nil
+		} else {
+			stop := canceled(ctx, err)
+			if stop || retries < f.maxRetries || !a.CanResume() {
+				if cleanup := a.Remove(); cleanup != nil {
+					return nil, errors.Join(err, cleanup), false
+				}
+				a = nil
+			}
+			if stop {
+				return nil, err, false
+			}
+		}
+		if retries == f.maxRetries {
+			return a, err, true
+		}
+		if _, writeErr := fmt.Fprintf(f.streams.Diagnostics(slog.LevelInfo), i18n.T("auth.ocr_retry"), retries+1, f.maxRetries); writeErr != nil {
+			return nil, errors.Join(err, writeErr), false
+		}
 	}
-	recoveryCause = err
-	if err := attempt.Remove(); err != nil {
+}
+
+// recoverManual 在用户同意后复用未提交的挑战，保留两阶段错误。
+func (f *captchaLogin) recoverManual(ctx context.Context, a *session.LoginAttempt, username, password string, cause error) (*session.LoginAttempt, error) {
+	if err := f.offerManual(ctx, cause); err != nil {
+		if a != nil {
+			if cleanup := a.Remove(); cleanup != nil {
+				return nil, errors.Join(err, cleanup)
+			}
+		}
 		return nil, err
 	}
-	attempt, err = session.BeginLogin(ctx, f.options)
+	a, err := f.manual(ctx, a, username, password)
 	if err != nil {
-		return nil, err
+		return a, &session.LoginError{Key: "auth.recovery_failed", Cause: errors.Join(cause, err)}
 	}
-	answer, err = f.prompt(ctx, attempt)
+	return a, nil
+}
+
+// manual 只提交一次人工答案，已消耗的挑战须重新获取。
+func (f *captchaLogin) manual(ctx context.Context, a *session.LoginAttempt, username, password string) (*session.LoginAttempt, error) {
+	if a != nil && !a.CanResume() {
+		if err := a.Remove(); err != nil {
+			return nil, err
+		}
+		a = nil
+	}
+	if a == nil {
+		var err error
+		a, err = session.BeginLogin(ctx, f.options)
+		if err != nil {
+			return nil, err
+		}
+	}
+	answer, err := f.prompt(ctx, a)
 	if err != nil {
-		return attempt, err
+		return nil, errors.Join(err, a.Remove())
 	}
-	_, err = attempt.Submit(ctx, username, password, answer)
-	return attempt, err
+	_, err = a.Submit(ctx, username, password, answer)
+	return a, err
 }
 
 // offerManual 保留失败原因，用户拒绝恢复或输入失败时返回完整错误链。
 func (f *captchaLogin) offerManual(ctx context.Context, cause error) error {
-	if _, err := fmt.Fprintf(f.streams.Err, i18n.T("auth.ocr_manual_prompt"), cause); err != nil {
+	if _, err := fmt.Fprint(f.streams.Err, i18n.T("auth.ocr_manual_prompt")); err != nil {
 		return errors.Join(cause, err)
 	}
 	yes, err := f.confirm(ctx)
@@ -194,7 +269,7 @@ func (f *captchaLogin) confirm(ctx context.Context) (bool, error) {
 	}
 }
 
-// prompt 展示已经持久化的挑战，保留图片供独立两阶段调用继续使用。
+// prompt 展示当前挑战并读取人工答案。
 func (f *captchaLogin) prompt(ctx context.Context, a *session.LoginAttempt) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err

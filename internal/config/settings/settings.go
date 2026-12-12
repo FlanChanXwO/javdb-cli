@@ -36,7 +36,21 @@ type Settings struct {
 	DeviceUUID    string                `toml:"device_uuid,omitempty"` // optional override; else file/device_uuid
 	ReverseSearch ReverseSearchSettings `toml:"reverse_search"`
 	Assets        AssetsSettings        `toml:"assets"`
+	Captcha       CaptchaSettings       `toml:"captcha"`
 	Models        ModelSettings         `toml:"models"`
+}
+
+// CaptchaSettings 控制首次自动识别之后的重试次数。
+type CaptchaSettings struct {
+	MaxRetries int `toml:"max_retries"`
+}
+
+// ValidateCaptchaRetries 校验文件和命令行写入的重试次数，零表示仅首次尝试。
+func ValidateCaptchaRetries(n int) error {
+	if n < 0 {
+		return fmt.Errorf("captcha.max_retries must be non-negative, got %d", n)
+	}
+	return nil
 }
 
 // ModelSettings 保存用途到完整模型修订的显式绑定。
@@ -50,6 +64,7 @@ func Defaults() Settings {
 	assetProbeConcurrency := DefaultAssetProbeConcurrency
 	return Settings{
 		Host:     HostAuto,
+		Captcha:  CaptchaSettings{MaxRetries: 3},
 		LogLevel: "info", LogFormat: "text",
 		AutoRelogin: false,
 		Lang:        "en",
@@ -73,6 +88,9 @@ func LoadFile(path string) (Settings, error) {
 	if err := toml.Unmarshal(data, &s); err != nil {
 		return s, err
 	}
+	if err := ValidateCaptchaRetries(s.Captcha.MaxRetries); err != nil {
+		return s, err
+	}
 	if s.Host == "" {
 		s.Host = HostAuto
 	}
@@ -83,6 +101,9 @@ func LoadFile(path string) (Settings, error) {
 // SaveFile writes settings sparsely to path (0600). 保存采用结构化合并：先读
 // 既有配置树，只覆盖已知顶层键，未修改的表、source 数组与未知键保持原样。
 func SaveFile(path string, s Settings) error {
+	if err := ValidateCaptchaRetries(s.Captcha.MaxRetries); err != nil {
+		return err
+	}
 	if _, err := paths.EnsureDir(); err != nil {
 		return err
 	}
@@ -98,6 +119,9 @@ func SaveFile(path string, s Settings) error {
 			return err
 		}
 	} else if err := document.Delete("https_proxy"); err != nil {
+		return err
+	}
+	if err := document.Set("captcha.max_retries", s.Captcha.MaxRetries); err != nil {
 		return err
 	}
 	if err := document.Set("auto_relogin", s.AutoRelogin); err != nil {

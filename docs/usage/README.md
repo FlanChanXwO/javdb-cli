@@ -40,7 +40,18 @@ javdb auth check
 javdb config get
 ```
 
-Omit `--manual-captcha` to use local OCR. Keep `~/.javdb-cli/auth.json` private: it stores account names, passwords, and tokens. Enabling `auto_relogin` allows one sign-in attempt with the saved password. It defaults to off.
+Sign-in uses local OCR by default. If recognition fails, the captcha expires, or the server explicitly rejects the answer, the CLI fetches a fresh challenge. The first attempt is separate, so the default allows four attempts in total. For one attempt, run `javdb config set captcha.max_retries 0`. You can also set a nonnegative integer in `~/.javdb-cli/config.toml`:
+
+```toml
+[captcha]
+max_retries = 3
+```
+
+On a terminal, the CLI offers manual entry after all automatic attempts fail. Use `--manual-captcha` to start with manual entry. Cancellation, invalid credentials, and rate limiting stop sign-in immediately.
+
+For automation, use `javdb auth login --ocr --json`. Retry diagnostics go to stderr. On failure the command returns the original error. If stdout contains `captcha_required`, you can still answer the unused challenge. Plain `javdb auth login --json` keeps the two-step flow: fetch a challenge, then submit the answer.
+
+Keep `~/.javdb-cli/auth.json` private: it stores account names, passwords, and tokens. With `auto_relogin` enabled (off by default), concurrent requests share one sign-in using the same captcha retry settings.
 
 `--host` and `--proxy` apply to one invocation. `config set` changes local settings; `mark` and `unmark` change your remote library.
 

@@ -40,7 +40,18 @@ javdb auth check
 javdb config get
 ```
 
-省略 `--manual-captcha` 时默认使用本地 OCR。`~/.javdb-cli/auth.json` 保存账号、密码和令牌，请勿分享。`auto_relogin` 默认关闭，开启后会用保存的密码尝试重新登录一次。
+默认登录使用本地 OCR。识别失败、验证码过期或服务端明确拒绝验证码时，CLI 换题重试。首次尝试单独计算，默认最多尝试 4 次。要只尝试一次，运行 `javdb config set captcha.max_retries 0`。也可在 `~/.javdb-cli/config.toml` 中设置非负整数：
+
+```toml
+[captcha]
+max_retries = 3
+```
+
+交互终端在自动尝试用尽后询问是否改为人工输入；`--manual-captcha` 直接进入人工验证。取消、账号密码错误或限流会立即结束登录。
+
+自动化使用 `javdb auth login --ocr --json`，重试诊断写入 stderr。失败时返回原始错误；如 stdout 包含 `captcha_required`，可继续提交未使用的挑战。`javdb auth login --json` 保留先取题、再提交答案的两阶段流程。
+
+`~/.javdb-cli/auth.json` 保存账号、密码和令牌，请勿分享。`auto_relogin` 默认关闭，开启后并发请求共享一次补登，验证码沿用上述重试设置。
 
 `--host` 和 `--proxy` 只影响本次调用。`config set` 修改本地配置，`mark` 和 `unmark` 修改远端片库。
 

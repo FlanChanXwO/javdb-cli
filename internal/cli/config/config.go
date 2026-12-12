@@ -36,6 +36,7 @@ var knownConfigKeys = map[string]configKey{
 	"https_proxy":                    {kind: "string"},
 	"proxy":                          {kind: "string"},
 	"auto_relogin":                   {kind: "bool"},
+	"captcha.max_retries":            {kind: "int"},
 	"models.use.captcha":             {kind: "string"},
 	"lang":                           {kind: "string"},
 	"reverse_search.default_source":  {kind: "string"},
@@ -101,6 +102,7 @@ var displayConfigKeys = []string{
 	"host",
 	"https_proxy",
 	"auto_relogin",
+	"captcha.max_retries",
 	"models.use.captcha",
 	"log_level", "log_format",
 	"lang",
@@ -158,6 +160,11 @@ func New(streams *environment.Streams) *cobra.Command {
 			value, err := parseKeyValue(args[0], args[1])
 			if err != nil {
 				return err
+			}
+			if args[0] == "captcha.max_retries" {
+				if err := settings.ValidateCaptchaRetries(value.(int)); err != nil {
+					return err
+				}
 			}
 			if args[0] == "assets.probe.concurrency" && value.(int) <= 0 {
 				return fmt.Errorf(i18n.T("assets.invalid_probe_concurrency"), value)
@@ -377,6 +384,8 @@ func lookupKey(cfg settings.Settings, key string) (string, error) {
 		return cfg.Host, nil
 	case "https_proxy", "proxy":
 		return cfg.HTTPSProxy, nil
+	case "captcha.max_retries":
+		return strconv.Itoa(cfg.Captcha.MaxRetries), nil
 	case "models.use.captcha":
 		spec, err := models.Selected(cfg.Models.Use, models.CaptchaPurpose)
 		if err != nil {
