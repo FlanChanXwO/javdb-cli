@@ -12,7 +12,7 @@ description: 准备 javdb-cli 双语版本记录、审计来源、执行已授�
 1. 用 `sh scripts/previous-release-tag.sh vX.Y.Z` 确定上个版本，通过 `go run ./scripts/releasenotes audit` 审计准确范围，参数以实际 help 为准，结果放临时目录。squash 来源核对真实 PR 的 merge_commit_sha。
 2. 按 `changelog/README.md` 更新对应版本的 `en.md`、`zh-CN.md` 与导航。公开内容说明用户变化，内部来源放尾部 `<!-- internal: ... -->`；两种语言来源集合一致，render 隐去内部备注。
 3. 依据上个 tag 之前的合并历史核对首次外部贡献者，附用户资料和首次合并 PR。清理已发布草稿。
-4. 产品技能自上一发行变化时，将 `SKILL.md` 的 `version` 更新为已批准的 SemVer；未变化时保留原版本，确认发布器跳过该技能。
+4. 产品技能自上一发行变化时，将 `SKILL.md` 的 `version` 更新为已批准的 SemVer；未变化时保留原版本，确认发布器跳过该技能。两份 README 的 ClawHub 安装命令使用同一已发布技能版本。
 5. 运行 `sh scripts/test-releasenotes.sh` 和工具 validate，提供版本、前一 tag、目录及对应 audit。tag 前对最终合并提交重跑 audit 和 `validate --audit`，来源缺口与 API 失败需先解决。
 
 普通 PR 沿用变更与验证说明；`changelog/unreleased/` 是可选手工草稿目录。

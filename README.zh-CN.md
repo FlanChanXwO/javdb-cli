@@ -8,7 +8,7 @@
 
 <p><a href="https://github.com/FlanChanXwO/javdb-cli/actions/workflows/ci.yml"><img alt="Quality gate" src="https://github.com/FlanChanXwO/javdb-cli/actions/workflows/ci.yml/badge.svg?event=push"></a> <a href="https://github.com/FlanChanXwO/javdb-cli/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/FlanChanXwO/javdb-cli?style=flat-square"></a> <a href="go.mod"><img alt="Go" src="https://img.shields.io/github/go-mod/go-version/FlanChanXwO/javdb-cli?style=flat-square"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/FlanChanXwO/javdb-cli?style=flat-square"></a> <img alt="Views" src="https://hits.sh/github.com/FlanChanXwO/javdb-cli.svg?style=flat-square&amp;label=views"></p>
 
-[使用指南](docs/usage/README.zh-CN.md) · [Agent 技能](skills/javdb-cli/SKILL.md) · [Go SDK](docs/usage/README.zh-CN.md#go-sdk) · [更新日志](changelog/README.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
+[使用指南](docs/usage/README.zh-CN.md) · [Agent 技能](#agent-skill) · [Go SDK](docs/usage/README.zh-CN.md#go-sdk) · [更新日志](changelog/README.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
 </div>
 
@@ -87,6 +87,20 @@ func main() {
 ```
 
 </details>
+
+## Agent skill
+
+仓库提供 [skills/javdb-cli](skills/javdb-cli/SKILL.md)，为 AI Agent 定义专用操作 skill。
+它规定了凭据处理、确认边界、命令级参数、JSON/错误处理与搜索到详情的导航。仅在明确的 JavDB
+任务中加载，并在执行前用 `javdb <command> --help` 核对参数。
+
+### 从 ClawHub 安装 javdb-cli Skill
+
+安装与当前发行版对应的 [`javdb-cli` Skill](https://clawhub.ai/flanchanxwo/skills/javdb-cli)：
+
+```sh
+clawhub install javdb-cli --version 0.8.6
+```
 
 ## 参与贡献
 

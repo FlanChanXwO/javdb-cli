@@ -252,7 +252,7 @@ v0.6.1 是发布桥：交付签名清单更新器；旧兼容阶段已经结束�
 8. `publish-clawhub.yml` 通过 Release 的通用 immutable handoff 解析并 checkout 精确 tag，验证
    它属于默认分支，并跳过未改变的 `skills/javdb-cli/`。若该 skill 在发布区间发生变更，
    `skills/javdb-cli/SKILL.md` 的 front matter `version` 必须同步为目标发布版本；未变更时保留上一版本，
-   以该 front matter 为版本依据。
+   以该 front matter 为版本依据。同步核对两份 README 中 ClawHub 安装命令的版本号。
    ClawHub 使用锁定的 `clawhub@0.23.1` 先做
    无凭据 dry-run，再在最后发布步骤读取 `CLAWHUB_TOKEN`。该 token 只应配置为仓库或受保护
    environment secret，绝不能写入 skill、workflow 日志或 Release notes。

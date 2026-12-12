@@ -8,7 +8,7 @@
 
 <p><a href="https://github.com/FlanChanXwO/javdb-cli/actions/workflows/ci.yml"><img alt="Quality gate" src="https://github.com/FlanChanXwO/javdb-cli/actions/workflows/ci.yml/badge.svg?event=push"></a> <a href="https://github.com/FlanChanXwO/javdb-cli/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/FlanChanXwO/javdb-cli?style=flat-square"></a> <a href="go.mod"><img alt="Go" src="https://img.shields.io/github/go-mod/go-version/FlanChanXwO/javdb-cli?style=flat-square"></a> <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/FlanChanXwO/javdb-cli?style=flat-square"></a> <img alt="Views" src="https://hits.sh/github.com/FlanChanXwO/javdb-cli.svg?style=flat-square&amp;label=views"></p>
 
-[Usage](docs/usage/README.md) · [Agent skill](skills/javdb-cli/SKILL.md) · [Go SDK](docs/usage/README.md#go-sdk) · [Changelog](changelog/README.md) · [Contributing](CONTRIBUTING.md)
+[Usage](docs/usage/README.md) · [Agent skill](#agent-skill) · [Go SDK](docs/usage/README.md#go-sdk) · [Changelog](changelog/README.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -87,6 +87,22 @@ func main() {
 ```
 
 </details>
+
+## Agent skill
+
+The repository ships [skills/javdb-cli](skills/javdb-cli/SKILL.md), a dedicated
+operator skill for coding agents. It defines credential handling, confirmation
+boundaries, command-scoped flags, JSON/error handling, and search-to-detail
+navigation. Load it only for explicit JavDB work, and verify each command's
+flags with `javdb <command> --help`.
+
+### Install the javdb-cli Skill from ClawHub
+
+Install the [`javdb-cli` Skill](https://clawhub.ai/flanchanxwo/skills/javdb-cli) for the current release:
+
+```sh
+clawhub install javdb-cli --version 0.8.6
+```
 
 ## Contributing
 
