@@ -44,9 +44,17 @@ javdb config get
 
 `--host` 和 `--proxy` 只影响本次调用。`config set` 修改本地配置，`mark` 和 `unmark` 修改远端片库。
 
+## Docker
+
+```sh
+docker run --rm ghcr.io/flanchanxwo/javdb-cli:latest search ABC-123 --limit 5
+```
+
+要保留登录状态和缓存，每次运行时在镜像名前加 `-v javdb-cli-state:/home/javdb/.javdb-cli`。交互登录时再加 `-it`。
+
 ## Go SDK
 
-在 Go 模块中安装，导入后的包名为 `javdb`。
+在 Go 模块中安装最新发行版，导入后的包名为 `javdb`。首页的[搜索示例](../../README.zh-CN.md#go-sdk)使用 `@main`。
 
 ```sh
 go get github.com/FlanChanXwO/javdb-cli/sdk@latest

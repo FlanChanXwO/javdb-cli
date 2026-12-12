@@ -1,5 +1,5 @@
 #!/bin/sh
-# 离线验证版本化双语发布说明和根目录兼容入口；发布说明直接来自 changelog/vX.Y.Z。
+# 离线验证双语首页的版本索引链接和各版本发布说明。
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -9,8 +9,8 @@ test -s "$repo_root/changelog/README.zh-CN.md"
 test -s "$repo_root/changelog/unreleased/en.md"
 test -s "$repo_root/changelog/unreleased/zh-CN.md"
 test ! -e "$repo_root/changelog/plans"
-grep -F 'changelog/README.md' "$repo_root/CHANGELOG.md" >/dev/null
-grep -F 'changelog/README.zh-CN.md' "$repo_root/CHANGELOG.zh-CN.md" >/dev/null
+grep -F '](changelog/README.md)' "$repo_root/README.md" >/dev/null
+grep -F '](changelog/README.zh-CN.md)' "$repo_root/README.zh-CN.md" >/dev/null
 
 found_version=false
 for english in "$repo_root"/changelog/v*/en.md; do

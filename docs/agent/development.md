@@ -56,7 +56,7 @@ pre-commit run --all-files
 
 首个权重固定到 ddddocr 提交 `c40f56f95412e10bcb9bd0bd24411e92f896d238` 的
 `common_old.onnx`；嵌入字符表来自同一提交 `charsets.py` 的 `CHARSET_OLD`，按原顺序
-转为 UTF-8 JSON 数组。上游归属与许可声明集中放在 [README](../../README.md#license)。运行库为 Microsoft ONNX Runtime
+转为 UTF-8 JSON 数组。[上游资源与许可](https://github.com/sml2h3/ddddocr/tree/c40f56f95412e10bcb9bd0bd24411e92f896d238)与该修订对应。运行库为 Microsoft ONNX Runtime
 `v1.23.2` 六个平台 CPU 归档，归档摘要来自该官方 Release 的资产元数据。
 清单同时固定资源字节数和解包后所需动态库的摘要；动态库摘要由通过归档完整性校验的
 对应官方文件提取。安装检查按受信清单核对实际文件内容，旧收据可省略新增元数据。
@@ -78,7 +78,7 @@ Linux 二进制使用 glibc 加载器；`CGO_ENABLED=0` 保持编译方式，运
 
 发布说明的章节、用户可感知内容筛选、内部来源注释与首次贡献者致谢规则见
 [changelog 格式规范](../../changelog/README.md)。`validate` 校验正文与内部注释中的来源，
-`render` 和历史同步会移除内部注释；发布准备同时核对两个 README 的贡献者名单。
+`render` 和历史同步会移除内部注释。
 
 `scripts/releasenotes` 的入口保留 `validate`、`audit`、`render` 和 `sync-history` 四个子命令；
 业务实现按 `scripts/internal/releasenotes/` 下的 `model`、`github`、`audit`、`document`、`history`
@@ -252,7 +252,7 @@ v0.6.1 是发布桥：交付签名清单更新器；旧兼容阶段已经结束�
 8. `publish-clawhub.yml` 通过 Release 的通用 immutable handoff 解析并 checkout 精确 tag，验证
    它属于默认分支，并跳过未改变的 `skills/javdb-cli/`。若该 skill 在发布区间发生变更，
    `skills/javdb-cli/SKILL.md` 的 front matter `version` 必须同步为目标发布版本；未变更时保留上一版本，
-   不应为发版机械改号。README 两个 locale 中 ClawHub 的当前 skill 版本也必须与该 front matter 一致。
+   以该 front matter 为版本依据。
    ClawHub 使用锁定的 `clawhub@0.23.1` 先做
    无凭据 dry-run，再在最后发布步骤读取 `CLAWHUB_TOKEN`。该 token 只应配置为仓库或受保护
    environment secret，绝不能写入 skill、workflow 日志或 Release notes。

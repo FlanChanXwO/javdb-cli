@@ -44,9 +44,17 @@ Omit `--manual-captcha` to use local OCR. Keep `~/.javdb-cli/auth.json` private:
 
 `--host` and `--proxy` apply to one invocation. `config set` changes local settings; `mark` and `unmark` change your remote library.
 
+## Docker
+
+```sh
+docker run --rm ghcr.io/flanchanxwo/javdb-cli:latest search ABC-123 --limit 5
+```
+
+To keep your login and cache, add `-v javdb-cli-state:/home/javdb/.javdb-cli` before the image name on every run. Add `-it` for interactive login.
+
 ## Go SDK
 
-Install from your Go module. The package name is `javdb`.
+Install the latest release in your Go module. The package name is `javdb`. The [search example](../../README.md#go-sdk) uses `@main`.
 
 ```sh
 go get github.com/FlanChanXwO/javdb-cli/sdk@latest
