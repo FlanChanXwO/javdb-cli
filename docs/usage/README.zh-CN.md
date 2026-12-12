@@ -89,3 +89,5 @@ go get github.com/FlanChanXwO/javdb-cli/sdk@latest
 ```go
 import "github.com/FlanChanXwO/javdb-cli/sdk"
 ```
+
+[ddddocr 许可声明](../ddddocr.md)
