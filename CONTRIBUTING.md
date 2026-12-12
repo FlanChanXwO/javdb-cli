@@ -19,5 +19,3 @@ Use the Go version in `go.mod`, follow Google Go Style, run `gofmt` and run `go 
 ## Commits and PRs
 
 Open one focused PR against `main`. Use `type(scope): Simplified Chinese summary` for commits, PR titles and squash messages, for example `docs(cli): 补充批量查询示例`. Describe changes, verification and risks in the template. For breaking changes, add `!` before the colon and a separate `BREAKING CHANGE:` paragraph covering impact and migration.
-
-[MIT](LICENSE)

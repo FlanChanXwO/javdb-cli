@@ -19,5 +19,3 @@
 ## 提交与 PR
 
 一个 PR 解决一个问题，目标分支为 `main`。提交、PR 标题和 squash 消息使用 `type(scope): 中文摘要`，例如 `docs(cli): 补充批量查询示例`。按模板说明变化、验证结果和风险。破坏性变更加 `!`，并单列 `BREAKING CHANGE: 影响及迁移方式`。
-
-[MIT](LICENSE)
