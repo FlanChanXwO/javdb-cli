@@ -7,4 +7,4 @@
 | [architecture.md](architecture.md) | 从 CLI 到 SDK 和 App API 的调用链，以及认证、缓存、媒体处理的职责边界。 |
 | [development.md](development.md) | 本地验证、平台构建、打包、签名与发布流程。 |
 | [review.md](review.md) | 审查变更时要核对的行为、兼容性和验证证据。 |
-| [standards/](standards/) | Go 命名、代码组织、注释、日志与输出、兼容性和测试提交规则。 |
+| [standards/](standards/) | Google Go Style 基线、项目补充约定与测试提交规则。 |

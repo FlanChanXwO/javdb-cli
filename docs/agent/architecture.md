@@ -91,7 +91,7 @@ session 通过 `auth.WithRequestRecovery` 向签名 transport 注入认证恢复
 
 观看状态、实体与媒体类别归对应 SDK 叶包；JavDB 分区、排序、周期和查询默认条数
 归 `sdk/javdb`。HTTP 超时与聚合分页上限由执行层应用，来源协议标识归 `appapi/model`
-或对应 endpoint；具体取舍遵循[命名与常量](standards/naming.md)。
+或对应 endpoint；具体取舍遵循[命名与常量](standards/README.md#命名与常量)。
 
 - `appapi/client`：签名 HTTP、公共参数、认证状态、信封解码和错误映射；普通 API 响应
   在业务解码前保留实际字节，媒体 fetch 保持流式。

@@ -19,7 +19,7 @@ SDK 根包的 `*Client` 直接调用 `internal/javdb/appapi`，公共叶包定�
 7. 媒体验证完整后再发布，保留已有目标，失败清理私有临时文件；更新器执行候选程序前验证签名、来源、版本、平台及完整性。
 8. 新增测试只提交主路径集成测试和 SDK Example，单元与回归测试留在 `*_local_test.go`，临时脚本放 `tmp/test/`；历史测试保留。细节见[测试提交规则](docs/agent/standards/tests.md)。
 
-完整规则见[编码规范](docs/agent/standards/README.md)；规范调整时同步必要摘要，任务技能通过链接引用。
+Go 代码遵循 Google Go Style Guide 和 Style Decisions，参考 Best Practices。项目特有约定以[编码规范](docs/agent/standards/README.md)为准。
 
 ## 按任务读取
 

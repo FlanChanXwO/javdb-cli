@@ -57,7 +57,7 @@ Start with [AGENTS.md](AGENTS.md). The checked-in `javdb-cli-*` skills define Go
 
 ## Documentation
 
-Follow the [coding standards](docs/agent/standards/README.md). Comments under `sdk/` use English; other source comments use Simplified Chinese. New files and touched declarations follow the [documentation-comment rules](docs/agent/standards/comments.md).
+Follow Google Go Style and the [project conventions](docs/agent/standards/README.md). Use English for comments under `sdk/` and Simplified Chinese elsewhere.
 
 Update documentation in the same pull request when changing a command, flag, SDK API, configuration key, environment variable, output contract, authentication flow, proxy behavior, or known limitation.
 

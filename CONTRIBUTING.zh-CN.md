@@ -57,7 +57,7 @@ sh scripts/build.sh
 
 ## 文档
 
-编码与测试规则见[编码规范](docs/agent/standards/README.md)。`sdk/` 注释使用英文，其他代码注释使用简体中文；新增文件和本次触及的声明按[包文档与注释](docs/agent/standards/comments.md)维护准确契约。
+遵循 Google Go Style 和[项目约定](docs/agent/standards/README.md)。`sdk/` 注释使用英文，其他代码注释使用简体中文。
 
 修改命令、flag、SDK API、配置键、环境变量、输出契约、认证流程、代理行为或已知限制时，在同一 pull request 同步文档。
 
