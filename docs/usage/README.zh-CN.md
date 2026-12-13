@@ -40,11 +40,11 @@ javdb auth check
 javdb config get
 ```
 
-默认登录使用本地 OCR。识别失败、验证码过期或服务端明确拒绝验证码时，CLI 换题重试。首次尝试单独计算，默认最多尝试 4 次。要只尝试一次，运行 `javdb config set captcha.retry.max_retries 0`。也可在 `~/.javdb-cli/config.toml` 中设置重试策略：
+默认登录使用本地 OCR。识别失败、验证码过期或服务端明确拒绝验证码时，CLI 换题重试。首次尝试单独计算，默认最多尝试 6 次。要只尝试一次，运行 `javdb config set captcha.retry.max_retries 0`。也可在 `~/.javdb-cli/config.toml` 中设置重试策略：
 
 ```toml
 [captcha.retry]
-max_retries = 3
+max_retries = 5
 strategy = "random"
 interval = "500ms"
 random_max = "1s"

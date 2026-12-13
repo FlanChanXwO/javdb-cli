@@ -28,7 +28,7 @@
   "auth.invalid": "当前登录已失效。请运行 'javdb auth login' 重新登录，然后重试。",
   "auth.invalid_user_id": "user_id 必须是整数：%w",
   "auth.login_failed": "登录失败。请检查账号信息和验证码，然后重新运行 'javdb auth login'。",
-  "auth.login_description": "普通登录默认使用本地 ONNX 模型识别验证码，--manual-captcha 选择人工输入。资源缺失时，交互终端询问安装，自动化直接安装；首次尝试后默认最多重试 3 次，每次随机等待 500ms 至 1s。可在 [captcha.retry] 下调整 max_retries，strategy 支持 fixed、random、linear、exponential。\n\n自动化运行 javdb auth login --ocr --json，一次完成登录。原有 javdb auth login --json 返回 image_path、challenge_id 和 expires_at；用户提供答案后用 --challenge ID --captcha CODE --json 提交。自动化读取默认账号或 --credentials-file PATH，输出保护密码与 JWT。",
+  "auth.login_description": "普通登录默认使用本地 ONNX 模型识别验证码，--manual-captcha 选择人工输入。资源缺失时，交互终端询问安装，自动化直接安装；首次尝试后默认最多重试 5 次，每次随机等待 500ms 至 1s。可在 [captcha.retry] 下调整 max_retries，strategy 支持 fixed、random、linear、exponential。\n\n自动化运行 javdb auth login --ocr --json，一次完成登录。原有 javdb auth login --json 返回 image_path、challenge_id 和 expires_at；用户提供答案后用 --challenge ID --captcha CODE --json 提交。自动化读取默认账号或 --credentials-file PATH，输出保护密码与 JWT。",
   "auth.missing_user_id": "登录成功，但需要用户 ID：%w",
   "auth.no_accounts": "（没有账号）",
   "auth.no_password": "当前登录已失效，且未保存密码。请运行 'javdb auth login' 重新登录，然后重试。",
