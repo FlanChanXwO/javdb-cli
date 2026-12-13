@@ -2,6 +2,7 @@ package paths
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,6 +22,7 @@ func isolateHome(t *testing.T) string {
 }
 
 func TestEnsureDefaultConfigFileCreatesPrivateBaseline(t *testing.T) {
+	t.Setenv("LC_ALL", "zh_CN.UTF-8")
 	home := isolateHome(t)
 	if err := EnsureDefaultConfigFile(); err != nil {
 		t.Fatalf("EnsureDefaultConfigFile() error = %v", err)
@@ -37,7 +39,7 @@ func TestEnsureDefaultConfigFileCreatesPrivateBaseline(t *testing.T) {
 		`host = "auto"`,
 		`https_proxy = ""`,
 		"auto_relogin = false",
-		`lang = "en"`,
+		`lang = "zh-CN"`,
 	} {
 		if !strings.Contains(content, expected) {
 			t.Errorf("config.toml missing %q:\n%s", expected, content)
@@ -94,6 +96,7 @@ func TestEnsureDefaultConfigFileRemovesPartialFileOnWriteFailure(t *testing.T) {
 }
 
 func TestEnsureDefaultConfigFileSupportsConcurrentCreation(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8")
 	home := isolateHome(t)
 	const callers = 8
 	start := make(chan struct{})
@@ -121,8 +124,9 @@ func TestEnsureDefaultConfigFileSupportsConcurrentCreation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
-	if got := string(data); got != defaultConfigTemplate {
-		t.Fatalf("concurrent config.toml = %q, want baseline %q", got, defaultConfigTemplate)
+	want := fmt.Sprintf(defaultConfigTemplate, "en")
+	if got := string(data); got != want {
+		t.Fatalf("concurrent config.toml = %q, want baseline %q", got, want)
 	}
 }
 
