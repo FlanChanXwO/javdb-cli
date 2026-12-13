@@ -18,8 +18,6 @@
 /skills/**
 /.agents/skills/**
 
-?/docs/usage/**
-?/tools/doccheck/**
 ?/.github/PULL_REQUEST_TEMPLATE.md
 ?/.github/ci-change-scope.gitignore
 ?/.github/workflows/ci.yml
