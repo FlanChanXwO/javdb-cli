@@ -26,3 +26,13 @@ Use the main skill's preflight and verify current flags with `--help`. Identify 
 `javdb comments ABC-123 --page 1 --limit 20 --json` reads that page only and keeps complete comment objects. `--id` means a verified internal ID. Do not add `--all`, fetch extra pages without scope, or call one page all comments.
 
 At each stage, preserve errors and output completeness. Do not change keywords, accounts, proxy, or host simply to manufacture results. For preview assets, use [media.md](media.md); for a remote mark, use [state.md](state.md).
+
+## Image search and integrated magnet search
+
+`javdb search IMAGE_OR_URL [--source NAME] [--no-cache]` accepts JPEG/PNG/WEBP up to the existing 8 MiB limit and uploads to the selected provider. Candidates are resolved to JavDB through strict movie-number matching; one failed candidate can leave other output and a nonzero exit. Do not hide the failed candidate.
+
+Reverse-search caching defaults to 30 days, keyed by source and original-image SHA-256. `--no-cache` bypasses it for one search. `javdb cache reverse-search [--source NAME] [--clear]` addresses that cache only; do not delete unrelated local state.
+
+`javdb search QUERY --magnets N` combines movie search, filtering, sorting, and magnet lookup. `--cnsub`, `--hd`, and non-negative `--min-size` filter before sorting; zero is valid and negative fractional sizes fail. `N=0` requests all and positive N selects the first N. Text output contains magnet URIs; NDJSON contains `kind=magnet`. This option does not download the targets and is only for movie search.
+
+For structured output and multi-item failures use [pipelines](pipeline.md).
