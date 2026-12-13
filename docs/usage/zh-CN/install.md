@@ -47,7 +47,7 @@ docker run --rm ghcr.io/flanchanxwo/javdb-cli:latest search ABC-123 --limit 5
 安装与当前发行版对应的 [`javdb-cli` Skill](https://clawhub.ai/flanchanxwo/skills/javdb-cli)：
 
 ```sh
-clawhub install javdb-cli --version 0.8.6
+clawhub install javdb-cli --version 0.9.0
 ```
 
 ## Go SDK
