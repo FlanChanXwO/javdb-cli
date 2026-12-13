@@ -1,223 +1,134 @@
 # 架构说明
 
-## 总体流程
+`cmd/javdb` → `internal/cli` → `session.Client` → `javdb.Client` → `appapi.Client` → 签名 HTTP 请求
 
-`cmd/javdb/main.go` 是唯一官方二进制入口，只负责把进程参数和标准流交给
-`internal/cli.Run` 并返回退出码。`internal/cli` 的根包（`root.go`）直接组装最终
-Cobra 命令树并实现 `Run`；命令域位于 `internal/cli/*`（每个真实命令一个
-同名目录），调用期数据由 `environment` 提供，配置/SDK client/认证生命周期由
-`session` 提供，认证文件由 `session/authstore` 提供，纯结果投影由 `display` 提供，
-六实体查询用例由 `target` 提供。远程 JavDB 操作只能通过公开 `sdk/`（声明为
-`package javdb`）调用；`javdb.Client` 直接持有 `appapi.Client`，各端点共用签名传输。
+| 改动目标 | 从哪里开始 | 还要核对 |
+| --- | --- | --- |
+| 新增命令或筛选条件 | [命令入口](#命令入口) | [SDK 与协议](#sdk-与协议)、[输入与输出](#输入与输出) |
+| 调整默认值、选线或缓存 | [配置与本机状态](#配置与本机状态) | [共享工具](#共享工具) |
+| 调整登录与补登 | [认证生命周期](#认证生命周期) | [模型与验证码](#模型与验证码) |
+| 更改图片匹配或资源下载 | [以图搜索](#以图搜索) | [媒体处理](#媒体处理) |
+| 修改更新器或发行流程 | [更新与发行](#更新与发行) | [版本日志](../../changelog/README.zh-CN.md) |
 
-```text
-cmd/javdb → internal/cli → session.Client → javdb.Client → appapi.Client
-                         ├── environment              （RootOptions + Streams）
-                         ├── session → config/{paths,settings} + storage/route + sdk
-                         ├── session/authstore → storage/auth
-                         ├── display                   （movie/magnet/named 纯投影）
-                         ├── target                   （六实体查询用例）
-                         └── internal/common/{jsonx,scalar}（纯 JSON/标量）
-sdk → internal/javdb/appapi → endpoint/* → client
-                              └── internal/javdb/protocol/{httpx,signature}
-session → javdb.Client.FetchTaxonomy + internal/storage/tags（远程目录与本机缓存分离）
-internal/javdb/appapi → internal/media（流式媒体处理与发布）
-```
+## 命令入口
 
-`config`、`storage` 与 `update` 负责本机状态或显式更新，而不是终端输出或远程协议。
-CLI 可以通过 `session`、`session/authstore` 和对应命令域使用它们完成账号、配置和
-update 命令；CLI 命令包不应直接导入 `internal/javdb/appapi` 或
-`internal/javdb/protocol/*`。
+| 位置 | 职责 | 调用边界 |
+| --- | --- | --- |
+| [cmd/javdb/main.go](../../cmd/javdb/main.go) | 唯一官方二进制入口 | 将参数和标准流交给 `cli.Run`，返回退出码 |
+| [cli/root.go](../../internal/cli/root.go) · [composition.go](../../internal/cli/composition.go) | 定义 Cobra 根命令、全局参数并注册子命令 | 具体命令放在 `internal/cli/<命令名>`，远程 JavDB 操作经公共 SDK |
+| [cli/execution.go](../../internal/cli/execution.go) · [help.go](../../internal/cli/help.go) | 初始化日志、处理退出状态、本地化帮助 | 单项错误记录一次；批处理保留逐项诊断，根入口只汇总多项失败 |
+| [environment](../../internal/environment) | `Streams` 持有标准流、终端状态与诊断出口 | 命令从当前调用取得输入输出，便于离线注入 |
+| [session](../../internal/session) | `Options`、运行时配置、选线、设备、认证和 SDK 客户端装配 | 命令层不直接导入 `internal/javdb/appapi` 或 `protocol` |
+| [command](../../internal/command) · [target](../../internal/target) | 共享实体命令构造、实体解析与查询 | `actor`、`series`、`maker`、`director`、`code`、`list` 各有入口；查询经 `entityQueries` 接口调用 session 或 SDK |
+| [display](../../internal/display) | 影片、磁力与命名实体的文本投影 | 对查询结果做纯投影，远程请求交给 SDK |
+| [logging](../../internal/logging) | 按调用装配 `slog`，以文本或 JSON 写 stderr | 使用完整级别名，诊断保留原始错误；密码、JWT 和认证请求体禁止进入输出 |
+| [i18n](../../internal/i18n) | 按系统语言选择内嵌的英文、简体中文消息 | 按场景复用完整消息与选项说明，格式参数遵循 Go 规则并保留 `%w`；协议值、示例和机器记录由代码定义 |
 
-## 包职责
+## SDK 与协议
 
-### `cmd/javdb`
+新增普通搜索条件时，先在 [query.go](../../sdk/javdb/query.go) 定义字段，再在 [search.go](../../internal/cli/search/search.go) 绑定选项，最后在 [buildSearchParams](../../internal/javdb/appapi/endpoint/search/params.go) 映射协议键。批量查询按值传递查询对象，每条记录单独填写关键词。
 
-二进制 `main` package。不得承载命令逻辑、配置读取或 API 构造。
+| 位置 | 负责的接口或数据 | 约束 |
+| --- | --- | --- |
+| [sdk](../../sdk)（`package javdb`） | `New` 离线构造 `*Client`，业务方法共用设备、token、代理和 `appapi.Client` | SDK 默认 `mirror`；`SelectHost` 显式探测；双语目录返回 `*tag.Taxonomy` |
+| [sdk/javdb](../../sdk/javdb)（`javdbapi`） | 原生响应、分区、排序、周期及默认条数 | HTTP 超时和聚合分页上限由执行层应用，见[命名与常量](standards/README.md#命名与常量) |
+| [movie](../../sdk/movie) · [entity](../../sdk/entity) · [list](../../sdk/list) · [library](../../sdk/library) · [media](../../sdk/media) | 公开请求、结果、观看状态及实体和媒体类别 | 调用方按需定义窄接口。例如 `imagesearch.MovieResolver` 只需要 `ResolveMovieNumberExact` 和 `GetMovie` |
+| [appapi](../../internal/javdb/appapi) · [endpoint](../../internal/javdb/appapi/endpoint) | `New` 构造端点，以接收者方法实现 auth、browse、entity、lists、movie、rankings、route、search、user | 端点负责来源参数、宽容或精确番号解析；目录语言按请求隔离 |
+| [appapi/client](../../internal/javdb/appapi/client) | 公共参数、认证状态、响应信封解码和错误映射 | 普通响应在业务解码前保留实际字节；媒体请求保持流式 |
+| [appapi/model](../../internal/javdb/appapi/model) · [codec](../../internal/javdb/appapi/codec) | 来源协议标识、载荷结构和解码 | 来源专属字段留在模型或端点，公共领域类型归 SDK 叶包 |
+| [protocol/httpx](../../internal/javdb/protocol/httpx) · [signature](../../internal/javdb/protocol/signature) | TLS 指纹传输和请求签名 | 各端点共享同一传输层 |
 
-### `internal/cli`
+| SDK 操作 | 返回值或副作用 |
+| --- | --- |
+| `Search` | `javdbapi.SearchResult.Data` 保留所有维度、分页字段及出错时已收到的内容 |
+| `SearchMovies`、`SearchEntities` | 调用同一个端点，按维度投影结果。浏览、排行和片单展示读取 `Items` 中的 `Fields`，从 `Data` 取分页信息 |
+| `GetMovieResponse` | 一次请求返回 `Movie`、`Data` 和 `Raw{StatusCode, Header, Body}`；原始响应体按私有数据处理 |
+| `All…`、`FetchTaxonomy` | 前者聚合分页；后者获取双语目录，缓存与引用解析交给 session 和 storage |
+| `AddMovieToList`、`RemoveMovieFromList`、`UpdateLibraryEntry` | 片单增删各提交一次；状态、评分与评论一次合并提交 |
 
-CLI 只保留命令树、执行入口和依赖装配，以及各真实命令或命令组的目录。
-`root.go` 定义根命令与全局 flag，`composition.go` 装配命令树，
-`execution.go` 管理日志初始化和退出码，`help.go`
-本地化 Cobra 帮助。`actor/series/maker/director/code/list` 分别保留自己的命令入口；
-共享构造逻辑归 `internal/command`，远程操作统一经过公开 `sdk/`。
+## 输入与输出
 
-共享机制按模块级 owner 分工：
+| 阶段 | 实现 | 契约 |
+| --- | --- | --- |
+| 识别输入 | [classify.go](../../internal/record/classify.go) · [consumer.go](../../internal/record/consumer.go) | 依次识别图片文件头、严格 NDJSON、逐行文本。登录与密码提示单独读取输入 |
+| 选择输出 | [output.go](../../internal/record/output.go) | 默认 TTY 用 `OutputHuman`，管道用 `OutputText`；`--json` 和 `--ndjson` 互斥。业务结果写 stdout，交互与诊断写 stderr |
+| 校验记录 | [envelope.go](../../internal/record/envelope.go) | `javdb.pipeline/v1` 包含 `schema/kind/ref/id/data/meta`。JSON 或 NDJSON 信封写出前执行 `Envelope.Validate()`，拒绝非法 schema、kind 和引用 |
+| 执行批次 | [Consumer](../../internal/record/consumer.go) · [BatchRunner](../../internal/record/runner.go) | `Concurrency > 0` 时并发处理、按输入顺序写出；`RunMany` 可将一项展开为多条。失败位置写错误信封，保留成功项，最终非零退出 |
+| 兼容既有 JSON | [Producer](../../internal/record/runner.go) · [ListProducer](../../internal/record/producer.go) | 单项沿用命令结构，批量按数组输出。`Producer.RenderJSON` 复用本次产生的信封，未设置时使用 `LegacyJSON` |
+| 传递资源 | [cli/assets](../../internal/cli/assets) | `assets list` 的资源管道逐行传递 `TYPE<TAB>URL`；下载成功后逐行输出本地路径 |
 
-- `internal/environment`：标准流、终端状态和调用期诊断出口。
-- `internal/session`：配置解析、选线、SDK 装配、默认账号及一次自动重登；
-  `session/authstore` 打开本机账号存储。个人命令提前检查凭证，公开查询允许匿名。
-  默认拒绝失效凭证并提示登录；显式开启 `auto_relogin` 后才重登一次。
-  `BeginLogin` 将人工与 OCR 登录的挑战固定为同一线路上下文；CLI 注入验证码登录回调，
-  模型准备先于取题，成功 token 仍由认证状态所有者持久化与发布。
-  并发操作共享重登结果，token 成功持久化后重试失败操作。
-- `internal/record`：`javdb.pipeline/v1`、管道输入、输出模式与有序批处理。
-- `internal/display`：影片、磁力和实体的文本投影及展示。
-- `internal/target`：实体解析与共享查询用例，通过本包的 `entityQueries` 接口调用 session 或 SDK。
-- `internal/logging`：调用期 `slog` logger，stderr text/JSON 格式、完整级别名和统一错误出口。
-- `internal/i18n`：嵌入的 `en.json` / `zh-CN.json` 文案、系统语言选择与格式参数。
-  条目按使用场景命名，完整消息与共享 flag 说明各自复用；协议值、命令示例和纯记录格式由代码持有。
-  首次创建配置及创建前的请求按系统语言初始化 API 的 `lang`，已有文件沿用原设置。
-  格式参数沿用 Go 规则，保留 `%w` 错误链。
+## 配置与本机状态
 
-单项失败只记录一次；批处理逐项记录并返回带失败数量的结果，根入口只输出多项汇总。
-机器结果继续写 stdout，完整原始错误作为诊断字段保留，账号凭证和认证请求体保持私密。
-图片反搜先取得 provider 候选，再通过 `imagesearch.LinkCandidates` 关联；
-session 通过 `auth.WithRequestRecovery` 向签名 transport 注入认证恢复。重登只重试
-被拒绝的 JavDB 请求，已成功的页、候选查询和 provider 上传保持原样。
+| 模块 | 数据 | 读写规则 |
+| --- | --- | --- |
+| [config/paths](../../internal/config/paths) | `~/.javdb-cli` 下的配置、线路、设备和标签路径 | 首次创建基线配置使用私有同目录临时文件，写入、同步、关闭后原子发布；并发读取只见完整文件，失败清理且保留已有文件 |
+| [config/settings](../../internal/config/settings) | TOML 结构、默认值、环境变量和运行时合并 | 命令行参数 > 环境变量 > 文件 > 默认值。CLI 默认 `host=auto`；保存时在锁内合并修改并验证重试设置 |
+| [settings.LoadFile](../../internal/config/settings/settings.go) · [LoadDocument](../../internal/config/settings/document.go) | 首次请求、基线文件与直接创建配置的命令 | 新建时中文系统用 `zh-CN`，其余用 `en`。已有文件沿用原设置，缺失 `lang` 时回退 `en`；`JAVDB_LANG` 只覆盖运行时 |
+| [storage/device](../../internal/storage/device) | 设备标识 | `LoadOrCreate` 复用本地标识；显式 `device_uuid` 由配置提供 |
+| [session/authstore](../../internal/session/authstore) · [storage/auth](../../internal/storage/auth) | 默认账号、多账号凭据和登录挑战 | 前者打开存储，后者处理 JSON、账号解析、权限和临时文件替换；禁止在日志、错误、业务 JSON 或示例中泄露密码和 JWT |
+| [storage/tags](../../internal/storage/tags) | 双语 `tag.Taxonomy` 缓存 | session 拉取远端目录；本地存储负责格式、路径、权限及自由格式标签解析 |
+| [storage/route](../../internal/storage/route) | `route.json` 只存已验证的线路 URL | 严格解码并校验 URL，同目录临时文件同步后原子替换，权限 `0600`；排除代理、token、时间戳及测速历史 |
 
-### `sdk/`（`package javdb`）
+## 认证生命周期
 
-`New` 离线构造客户端。业务方法按文件组织，共用 `*Client`、设备、token 和代理。
-`sdk/movie`、`sdk/entity`、`sdk/list` 等叶包提供请求和结果模型。`sdk/javdb`
-（导入名 `javdbapi`）提供 JavDB 专属查询和原生响应。按调用方需要定义窄接口，
-例如 `imagesearch.MovieResolver` 仅依赖 `ResolveMovieNumberExact` 和 `GetMovie`。
+| 时机 | 负责模块 | 行为 |
+| --- | --- | --- |
+| 发起请求 | [session/auth.go](../../internal/session/auth.go) | 个人命令预查凭据，公开查询允许匿名。已保存凭据失效时默认提示登录 |
+| 准备登录 | [cli/auth](../../internal/cli/auth) · [session/login.go](../../internal/session/login.go) | CLI 注入验证码回调；自动识别先准备模型再取题。`BeginLogin` 将挑战绑定到同一线路上下文，session 管理挑战与账号状态 |
+| 自动阶段失败 | [retry](../../internal/retry) · [cli/auth](../../internal/cli/auth) | `Policy.Delay` 计算延迟，`Do` 调度首次操作与可取消等待。CLI 判断错误是否可恢复，先清旧挑战并报告等待时间，等待结束再取题 |
+| 转人工 | [cli/auth](../../internal/cli/auth) | 拒绝恢复时返回原始错误；人工也失败时合并两阶段错误。展示错误携带恢复命令，由日志层输出 |
+| 并发补登 | [session](../../internal/session) · [sdk/auth](../../sdk/auth) | 显式启用 `auto_relogin` 后，通过 `auth.WithRequestRecovery` 向签名传输注入一次共享补登。先持久化并发布 token，再重放被拒绝的 JavDB 请求 |
+| 清理挑战 | [session/login.go](../../internal/session/login.go) | 已消耗且失败的挑战及时清理，未提交的有效挑战保留。登录成功后的清理失败单独返回 `LoginCleanupError`，保留有效 token |
 
-`Search` 返回 `javdbapi.SearchResult`，`Data` 保存全部维度、分页字段和出错时收到的内容。
-`SearchMovies`、`SearchEntities` 调用相同端点，只投影所需维度。浏览、排行和片单的
-展示直接提取 `Items` 中的 `Fields`，从 `Data` 读取分页元数据。`GetMovieResponse`
-一次请求返回 `Movie`、`Data` 和 `Raw{StatusCode,Header,Body}`。原始体按私有数据处理。
+## 模型与验证码
 
-`All` 开头的方法聚合分页。`AddMovieToList`、`RemoveMovieFromList` 各提交一次；
-`UpdateLibraryEntry` 合并提交状态、评分与评论。`FetchTaxonomy` 获取双语目录，
-本机目录和引用解析由 session/storage 管理。`SelectHost` 显式探测线路。
+| 模块 | 职责 | 关键约束 |
+| --- | --- | --- |
+| [models](../../internal/models) | 嵌入受信清单，描述模型 ID、修订、用途、适配器和平台运行库 | 安装记录只描述结果，用途绑定写入 `[models.use]`。CLI 发行清单只描述 CLI 资产 |
+| [models/manager.go](../../internal/models/manager.go) | 从固定来源下载、解包、原子发布目录 | 网络请求时解析代理，十分钟期限覆盖响应体。核对字节数与摘要，动态库解包后独立验证；检查安装时复核文件，并发删除返回错误 |
+| [models](../../internal/models) 本地资源 | 模型、共享运行库、临时下载分别位于 `models/`、`runtimes/`、`cache/model-downloads/` | 三者均在 `~/.javdb-cli` 下，移除模型时保留共享运行库与用途选择 |
+| [models/onnx](../../internal/models/onnx) | `onnxruntime_purego v1.23.0` 加载 ONNX Runtime `1.23.2` | 张量依赖包级引擎，会话独占至调用方关闭；输出维度从原生结果读取。无 CGO 构建，运行无需 Python，Linux 启动依赖 glibc，容器使用 Debian |
+| [captcha](../../internal/captcha) | `Open` 按清单选择适配器，`Loader` 注入加载函数，`Recognizer` 约定识别与关闭 | 加载器和识别器有编译期接口断言。前台登录与补登共用 `captchaLoader` 接口，每轮自动阶段复用模型实例，结束后释放 |
+| [captcha/ddddocr.go](../../internal/captcha/ddddocr.go) | GIF 首帧、Lanczos 重采样、灰度归一化、CTC 最大路径解码 | 固定五位 `a-z`。编码上限 2 MiB；解码前和缩放分配前分别检查 1,048,576 像素上限，缩放与采样均取首帧实际区域 |
+| [平台构建检查](../../scripts/test-build-platform.sh) | Linux、macOS、Windows 的 amd64 和 arm64 支持原生适配器 | 其他目标保留 CLI 构建，加载时报告系统及架构；脚本用 `linux/riscv64` 验证 |
 
-### `internal/javdb`
+## 以图搜索
 
-`appapi.Client` 组合端点和共享传输。各端点包用 `New` 构造 `Endpoint`，业务请求使用
-接收者方法。增加普通搜索条件时，在 `sdk/javdb/query.go` 声明字段，
-在 `internal/cli/search/search.go` 绑定 flag，在 `appapi/endpoint/search/params.go`
-的 `buildSearchParams` 中映射协议键。批量输入按值传递查询，每条记录单独填写关键词。
+| 阶段 | 实现 | 输入与结果 |
+| --- | --- | --- |
+| 读取 | [reversesearch/image](../../internal/reversesearch/image) | 本地路径、URL 或 stdin；按文件头识别 JPEG、PNG、WEBP，流式限制 8 MiB。错误区分 input、download、status、format、size、cancel |
+| 选源 | [session/reversesearch.go](../../internal/session/reversesearch.go) | 解析 `[reverse_search]`，展开并脱敏请求头中的 `${ENV:NAME}`，通过 `imagesearch.Cache` 注入本地缓存。SDK 不读取 CLI 目录 |
+| 缓存 | [reversesearch/cache](../../internal/reversesearch/cache) | 键由来源和原图摘要组成，默认保留 30 天；原子写入，权限 `0600`，损坏显式报错 |
+| 上传 | [reversesearch/provider](../../internal/reversesearch/provider) | 内置 AVScan 与自定义 HTTP 服务使用 multipart 字段 `file`。默认最多请求三次，重试前分别等待 30、60 秒 |
+| 匹配 | [sdk/imagesearch](../../sdk/imagesearch) | `LinkCandidates` 经 `ResolveMovieNumberExact` 严格匹配番号。补登仅重放失败的 JavDB 请求，保留成功页与候选，避免重复上传 |
 
-观看状态、实体与媒体类别归对应 SDK 叶包；JavDB 分区、排序、周期和查询默认条数
-归 `sdk/javdb`。HTTP 超时与聚合分页上限由执行层应用，来源协议标识归 `appapi/model`
-或对应 endpoint；具体取舍遵循[命名与常量](standards/README.md#命名与常量)。
+## 媒体处理
 
-- `appapi/client`：签名 HTTP、公共参数、认证状态、信封解码和错误映射；普通 API 响应
-  在业务解码前保留实际字节，媒体 fetch 保持流式。
-- `appapi/endpoint/{auth,browse,entity,lists,movie,rankings,route,search,user}`：
-  具体协议操作、来源参数及宽容/精确番号解析；目录语言按请求隔离。
-- `appapi/model`、`appapi/codec`：来源 wire 配置、载荷与解码；公开领域类型由 SDK 叶包定义。
-- `protocol/httpx`、`protocol/signature`：TLS 指纹 transport 与请求签名。
-- `internal/media`：通过 fetch callback 复用流式图片/HLS处理、XOR/解密、媒体校验、
-  spool 与 no-replace 原子发布。SDK 媒体方法负责获取详情、探测与下载装配。
+| 阶段 | 实现 | 保证 |
+| --- | --- | --- |
+| 发现与探测 | [sdk/media.go](../../sdk/media.go) · [ProbeAssets](../../sdk/media_probe.go) | SDK 获取详情并装配下载；固定数量的工作协程按类型和 URL 去重，按输入顺序返回，单项失败保留元数据缺失状态 |
+| 获取与校验 | [internal/media](../../internal/media) | 通过流式获取回调处理图片和 HLS，图片按需做 XOR 还原，HLS 分段解密并校验分段、编码和最终文件。载荷写入临时文件，内存仍包含当前 PES 和 sample、moov 元数据 |
+| MP4 封装 | [mp4_stream.go](../../internal/media/mp4_stream.go) | Fast Start；每段一个 H.264 PID、至多一个 AAC-LC PID。每个 ADTS 帧一个原始块，支持单声道与双声道，忽略 timed ID3 |
+| TS 保留 | [ts_validate.go](../../internal/media/ts_validate.go) | 按 TS 规则验证结构和视频时间戳，独立于 MP4 的音轨限制 |
+| 发布 | [common/atomicfile](../../internal/common/atomicfile) | 校验成功后在同一文件系统内以 `LinkNoReplace` 原子发布，保护已有目标。调用方负责创建目录、清理临时文件及输出结果 |
 
-媒体继续沿用三层校验、H.264/AAC-LC Fast Start MP4、TS 保留模式、临时文件清理和
-已有目标保护。MP4 每段一个 H.264 PID、至多一个 AAC-LC PID，每 ADTS 帧一个 raw
-block，AAC 支持单声道和双声道；timed ID3 忽略。TS 保留自身的验证规则。
-Probe 使用固定 worker，按 Type+URL 去重并保留输入顺序，单项失败保持元数据缺失。
-峰值内存仍含当前 PES、sample/moov 元数据；payload 经 spool 保存。
+## 共享工具
 
-### `internal/config`
+| 包 | 提供 | 留给调用方 |
+| --- | --- | --- |
+| [common/jsonx](../../internal/common/jsonx) | `ObjectArray`、`ObjectSlice`、`RawString`、`MarshalLine` | `MarshalLine` 关闭 HTML 转义，只追加一个换行；把编码错误交给调用方，输出由命令层负责 |
+| [common/scalar](../../internal/common/scalar) | `String`、`Int64` | CLI 浮点截断、协议前缀数字、各领域布尔值判定保留在对应模块 |
+| [common/proxyutil](../../internal/common/proxyutil) | 为图片读取、反搜服务构造 HTTP(S)、SOCKS4/4a/5/5h 传输 | 调用方解析配置、决定何时联网。通用包保持单向依赖，避免引入 CLI、SDK 或协议层 |
 
-根目录不建立 Go package；`config/paths` 负责配置目录、config/route/device/tag 路径，
-并以同目录临时文件写入、`Sync`、关闭后 no-replace 原子发布、私有权限和失败清理安全创建
-首次基线配置（并发调用方只会看到完整文件，且不覆盖已有配置），
-`config/settings` 负责 TOML schema、默认值（`host` 缺省为 `auto`）、环境变量和运行时
-合并。调用方直接依赖两个子包。配置优先级必须维持为命令行 flag > 环境变量 > 文件 > 默认值。
+## 更新与发行
 
-### `internal/common/{jsonx,scalar,atomicfile}`
-
-纯底层转换与文件原语，根目录不建立 package：`jsonx` 提供 `ObjectArray`/`ObjectSlice`/
-`RawString`/`MarshalLine`（`MarshalLine` 保证 SetEscapeHTML(false) 且恰好一个尾随
-换行），`scalar` 提供 `String`/`Int64`。这些包不接收 `io.Writer`、不写输出、不含 CLI
-文案、不吞编码错误，也不反向依赖 CLI/SDK/App API/config/update。CLI 浮点截断、
-App API 前缀数字解析、各领域 truthy 规则、CLI 文案、密码输入、HLS、分页和错误降级
-必须留在对应领域，不在此目录继续堆叠通用 helper。
-`atomicfile.LinkNoReplace` 只提供同文件系统内的原子 no-replace 硬链接，供 CLI
-图片自动命名与 media 的 TS/MP4 发布共享；它不负责目录创建、临时文件清理或输出文案。
-
-### `internal/storage/auth`、`internal/storage/tags` 与 `internal/storage/route`
-
-分别保存多账号认证状态、公开标签目录缓存与自动选线路由缓存。`auth` 按 model/store/
-file/resolve 拆分，负责 JSON、临时文件替换、权限和默认账户；`tags` 使用 `tag.Taxonomy`，
-负责 taxonomy 格式、缓存路径、权限和自由格式 tag 解析；`storage/route` 负责
-`route.json` 的严格 JSON load、URL 校验与同目录临时文件 + Sync + 原子替换写入（`0600`），
-只保存已验证的 host URL，不保存 proxy/token/时间戳/测速历史。认证数据包含密码和
-JWT，任何调用路径都不得将其输出到日志、错误、JSON 或文档示例中。
-
-### `internal/models` 与 `internal/captcha`
-
-`models` 管理随 CLI 嵌入的受信资源清单、固定来源下载、完整性校验、归档解包和原子目录发布。
-清单包含模型 ID/修订、用途、适配器以及各平台运行库。`models/`、`runtimes/`、
-`cache/model-downloads/` 在 `~/.javdb-cli` 下分别归属模型、共享运行库与临时文件。
-安装记录只记录安装结果，受信定义始终来自嵌入清单；用途绑定属于 `config.toml` 的 `[models.use]`。
-下载按清单字节数和摘要验证，解包后的动态库使用独立受信摘要；检查安装状态时复核实际文件。
-下载代理延迟到网络请求时解析，十分钟下载期限覆盖响应体读取。最终安装检查发现并发删除时返回明确错误。
-现有 `javdb.release-manifest/v1` 继续只描述 CLI 发布资产。
-
-`models/onnx` 在模型功能目录内封装原生推理，通过 `onnxruntime_purego v1.23.0` 加载 ONNX Runtime `1.23.2`，
-保持无 CGO 编译，生产运行无需 Python。purego 的 Linux 二进制依赖 glibc 加载器，
-包括基础命令启动；此项兼容变化已明确采用，容器继续使用既有 Debian 基镜像。
-该绑定的张量构造依赖包级引擎，适配层在模型会话
-生命周期内独占引擎；调用方按使用周期关闭会话。实际输出维度由原生结果读取。
-
-`captcha.Recognizer` 定义识别与关闭资源的契约，`captcha.Open` 根据受信模型的适配器
-选择具体实现，`captcha.Loader` 将加载函数适配为可注入的加载器。
-`ddddocrRecognizer` 在同一功能包的 `ddddocr.go` 中实现识别接口，负责 GIF
-首帧、Lanczos 重采样、灰度归一化，以及固定五位 `a-z` 的 CTC 最大路径解码。
-普通文档 OCR 或其他模型的预处理和解码由各自实现负责，通用安装器保持独立。
-`cli/auth` 在登录结构体中显式持有 `captchaLoader` 接口字段，构造时注入具体加载器；
-前台登录和自动补登均通过该字段加载模型，使用 `captcha.Recognizer` 在同一模型实例上按 `[captcha.retry]` 换题重试，自动阶段结束后释放资源。
-
-`internal/retry` 的 `Policy.Delay` 计算单次延迟，`Do` 调度首次操作、重试和可取消等待。配置层解析策略并在锁内校验合并后的重试设置。CLI 判断失败能否恢复，在等待前清理旧挑战并输出本轮延迟；等待结束后才取新题，避免占用验证码有效期。
-加载器与识别器的具体实现均有编译期接口断言。`session` 继续拥有挑战及账号状态。
-GIF 源图及缩放结果分别限制为 1,048,576 像素，编码数据上限为 2 MiB；源图预算在解码前检查，
-缩放预算使用首帧实际尺寸，在分配前检查，保持宽度计算和像素采样采用相同区域。
-人工恢复失败合并原始错误，恢复命令由日志层实际消费的展示错误携带。
-认证成功后清理失败通过 `LoginCleanupError` 单独报告，自动补登先持久化并发布有效 token；
-已消耗且失败的挑战及时清理，未提交的有效挑战继续保留。
-
-ddddocr 适配器与 ONNX 绑定按构建约束覆盖 Linux、macOS、Windows 的 amd64/arm64。
-其他目标保留 CLI 构建，加载该适配器时返回包含目标系统与架构的错误；
-`scripts/test-build-platform.sh` 继续使用 `linux/riscv64` 验证非发行目标构建。
-
-### `internal/buildinfo`
-
-保存 linker 注入的版本、提交和构建时间。开发构建保留明确的默认值，不伪造
-发布版本。
-
-### `internal/reversesearch`
-
-独立反搜 domain，分为四层：`image`（本地路径/URL/stdin 的原始图片读取，
-JPEG/PNG/WEBP magic 与 8 MiB 流式边界，错误分 input/download/status/
-format/size/cancel stage）、`provider`（内置 AVScan 与声明式外部 HTTP
-adapter，统一 multipart `file` 响应协议、三次总请求与 30/60s 退避）、
-`cache`（本机文件缓存，source + 原图 SHA-256 key、30 天 TTL、原子 0600、
-损坏显错）、以及 SDK 层的严格番号联动（`ResolveMovieNumberExact`）。CLI 负责
-解析 `config.toml` 的 `[reverse_search]`（含 `${ENV:NAME}` header 展开与
-脱敏）并以 `imagesearch.Cache` 接口注入本机缓存；SDK 不读取
-`~/.javdb-cli`。
-
-### `internal/record`
-
-`javdb.pipeline/v1` 机器协议核心：typed envelope（schema/kind/ref/id/data/
-meta）、严格 NDJSON 与逐行文本解码、输入分类（图片 magic → NDJSON → 文本）、
-输出模式（TTY 默认 OutputHuman 人类文本 / 非 TTY 默认 OutputText 稳定记录流 /
-显式 --ndjson/--json 互斥，单/批 JSON cardinality）、批处理执行（顺序保持、
-原位错误信封、最终非零；Concurrency > 0 时按输入并发并保序写出）、
-Consumer/BatchRunner/ListProducer 三件套把只读/状态命令统一接入。RunMany
-支持单项 fan-out（如 movie 搜索按影片展开）。Producer 可选的 RenderJSON
-消费本次 Produce 已生成的 envelopes，保留命令既有的 legacy JSON shape 并避免
-重复请求；未设置时继续使用 LegacyJSON fallback。命令不
-复制解析逻辑；所有 `OutputJSON` / `OutputNDJSON` envelope 在序列化前必须通过
-`Envelope.Validate()`，无效 schema、kind 或 ref/id 不得写出；`auth login` 与密码提示排除通用 stdin。
-
-### `internal/update`
-
-根包只保留 `Coordinator`、其最小依赖接口（`interfaces.go`）与测试，不再 alias
-子包类型或保留 forwarder；`Execute` 直接使用 `update/model` 的 `Request`/`Result`。
-实现按职责位于 `update/model`（公开类型）、`update/release`（GitHub Release、SemVer
-和 HTTP）、`update/source`（安装来源）、`update/archive`（archive/checksum/安装）与
-`update/process`（命令执行、候选二进制校验、平台替换和路径解析）。`internal/cli`
-只翻译 `javdb update` 的 flag 和输出，不直接下载资产或猜测包管理器归属。
-
-### `scripts/releasenotes`
-
-`scripts/releasenotes/main.go` 只保留命令入口和子命令分派（validate/audit/render/
-sync-history）；核心实现位于
-`scripts/internal/releasenotes/{model,github,audit,document,history}`：model
-保存跨包数据模型，github 封装 REST 边界，audit 生成审计报告，document 负责 changelog
-解析/渲染，history 负责显式历史 Release 同步。版本化 changelog 是唯一发布说明来源，根 command 不再
-有 compat wrapper。CI 变更范围由 `scripts/classify-change-scope.sh` 读取 `.github/ci-change-scope.gitignore` 判定；路径策略保持为数据文件，不建立 Go package。
+| 位置 | 职责 | 关键约束 |
+| --- | --- | --- |
+| [buildinfo](../../internal/buildinfo) · [releaseversion](../../internal/releaseversion) | 链接时注入版本、提交和构建时间；校验稳定标签 `vX.Y.Z` | 开发构建保留开发默认值 |
+| [cli/update](../../internal/cli/update) · [update](../../internal/update) | CLI 转换参数和输出；`Coordinator.Execute` 编排更新 | 根包保留协调器与最小依赖接口，直接使用 [model](../../internal/update/model) 的 `Request`、`Result` |
+| [source](../../internal/update/source) · [release](../../internal/update/release) | 识别安装来源；查询 GitHub Release、解析 SemVer、处理 HTTP | 按 Homebrew、Go 安装或发行包分流，CLI 命令层不猜测安装渠道 |
+| [manifest](../../internal/update/manifest) · [archive](../../internal/update/archive) | 验证 `javdb.release-manifest/v1` 签名、来源、版本、平台与文件完整性 | 验证通过后才允许执行候选程序或替换安装 |
+| [process](../../internal/update/process) | 解析路径、执行命令、校验候选程序、按平台替换 | 包管理器命令和发行包安装分别由协调器调度 |
+| [scripts/releasenotes](../../scripts/releasenotes) | 分派 `validate`、`audit`、`render`、`sync-history` | 版本化 changelog 是发布说明的唯一来源；历史 Release 仅显式同步 |
+| [scripts/internal/releasenotes](../../scripts/internal/releasenotes) | `model` 共享数据，`github` 封装 REST，`audit` 生成审计报告 | `document` 解析与渲染版本日志，`history` 同步历史版本 |
+| [classify-change-scope.sh](../../scripts/classify-change-scope.sh) | 根据路径决定质量、平台和容器检查范围 | 路径策略集中在 [ci-change-scope.gitignore](../../.github/ci-change-scope.gitignore) |
