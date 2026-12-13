@@ -1,6 +1,10 @@
-# javdb 使用指南
+# 快速上手
 
-[English](README.md)
+[English](../en/README.md) · [文档索引](../README.md)
+
+先试一次公开搜索。请将 `ABC-123` 换成实际番号。
+
+[安装指南](install.md) · [命令参考](command.md) · [配置参考](config.md) · [脚本与自动化](script.md)
 
 ## 搜索与详情
 
@@ -25,7 +29,7 @@ javdb search ABC-123 --type movie --limit 5 --ndjson | javdb detail --ndjson
 
 ```sh
 javdb assets list ABC-123 --type image 1-4 | javdb assets download -d ./images
-javdb assets list ABC-123 --type video | javdb assets download -o ./preview.mp4
+javdb assets list ABC-123 --type video 1 | javdb assets download -o ./preview.mp4
 ```
 
 资源管道默认每行输出类型和 URL，以制表符分隔。下载成功后输出本地路径，已有文件会保留。
@@ -40,27 +44,7 @@ javdb auth check
 javdb config get
 ```
 
-默认登录使用本地 OCR。识别失败、验证码过期或服务端明确拒绝验证码时，CLI 换题重试。首次尝试单独计算，默认最多尝试 6 次。要只尝试一次，运行 `javdb config set captcha.retry.max_retries 0`。也可在 `~/.javdb-cli/config.toml` 中设置重试策略：
-
-```toml
-[captcha.retry]
-max_retries = 5
-strategy = "random"
-interval = "500ms"
-random_max = "1s"
-max_interval = "30s"
-```
-
-默认每次重试前随机等待 500ms～1s，stderr 显示本次等待时长和重试序号。首次取题和转人工立即进行。按 Ctrl+C 可取消等待。
-
-| `strategy` | 每次重试前的等待时间 |
-| --- | --- |
-| `random` | 在 `interval` 和 `random_max` 之间独立均匀取值 |
-| `fixed` | 固定为 `interval`，设为 `"0s"` 可立即重试 |
-| `linear` | 从 `interval` 开始，每轮增加一个 `interval`，上限为 `max_interval` |
-| `exponential` | 从 `interval` 开始，每轮翻倍，上限为 `max_interval` |
-
-`max_retries` 为非负整数。除固定间隔可为零外，时长须为正，当前策略的上限须至少等于 `interval`。例如要将随机范围改为 2～4 秒，先运行 `javdb config set captcha.retry.random_max 4s`，再运行 `javdb config set captcha.retry.interval 2s`。
+自动重试次数和等待策略见[配置参考](config.md)。
 
 交互终端在自动尝试用尽后询问是否改为人工输入；`--manual-captcha` 直接进入人工验证。取消、账号密码错误或限流会立即结束登录。
 
@@ -70,24 +54,11 @@ max_interval = "30s"
 
 `--host` 和 `--proxy` 只影响本次调用。`config set` 修改本地配置，`mark` 和 `unmark` 修改远端片库。
 
-## Docker
+
+## 通过管道逐条查询磁力链接
 
 ```sh
-docker run --rm ghcr.io/flanchanxwo/javdb-cli:latest search ABC-123 --limit 5
+javdb search ABC-123 --ndjson | javdb detail --ndjson | javdb magnets --ndjson
 ```
 
-要保留登录状态和缓存，每次运行时在镜像名前加 `-v javdb-cli-state:/home/javdb/.javdb-cli`。交互登录时再加 `-it`。
-
-## Go SDK
-
-导入 SDK 后使用包名 `javdb`。
-
-```go
-import "github.com/FlanChanXwO/javdb-cli/sdk"
-```
-
-在模块目录运行 `go mod tidy` 补齐依赖。要升级到最新发行版，运行：
-
-```sh
-go get github.com/FlanChanXwO/javdb-cli/sdk@latest
-```
+每一步都传递影片 ID。部分失败的处理方式见[脚本与自动化](script.md)。
