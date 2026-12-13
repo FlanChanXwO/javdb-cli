@@ -36,6 +36,8 @@ The asset pipe emits a type and URL separated by a tab on each line. Downloads p
 
 ## Sign in and check settings
 
+On first use, `javdb` sets the API language (`lang`) to `"zh-CN"` for Chinese locales and `"en"` otherwise. Changing the system language later leaves the file intact. Use `javdb config set lang zh-CN` to change it or `JAVDB_LANG` for a runtime override.
+
 Try public queries anonymously first. Your library and TOP250 require sign-in.
 
 ```sh

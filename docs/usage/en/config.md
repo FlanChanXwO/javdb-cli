@@ -2,7 +2,7 @@
 
 [简体中文](../zh-CN/config.md) · [All guides](../README.md) · [Getting started](README.md)
 
-Run `javdb config path` to print the location and create `~/.javdb-cli/config.toml` if missing. The initial file contains four keys:
+Run `javdb config path` to print the location and create `~/.javdb-cli/config.toml` if missing. Chinese locales initialize `lang` to `"zh-CN"`. Other locales produce this file:
 
 ```toml
 # javdb-cli configuration
@@ -37,7 +37,7 @@ Precedence: flags → environment → file → defaults. Proxy variables are che
 | `host` | `"auto"` | `"mirror"` | auto reuses a verified route; mirror, main or an absolute URL fixes it. |
 | `https_proxy` | `""` | `"http://127.0.0.1:8080"` | HTTP(S) or SOCKS4/4a/5/5h. Read with `config get proxy`; write with `config set https_proxy URL`. |
 | `auto_relogin` | `false` | `true` | Share one sign-in across concurrent requests using saved credentials. |
-| `lang` | `"en"` | `"zh-CN"` | Language sent to the API. |
+| `lang` | `"zh-CN"` for Chinese locales, otherwise `"en"` | `"zh-CN"` | API response language. Existing files retain their setting; a missing key falls back to `"en"`. |
 | `device_uuid` | — | `"01234567-89ab-4cde-8012-3456789abcde"` | File only. Otherwise use the local device identifier. |
 | `log_level` | `"info"` | `"warning"` | debug, info, warning, error |
 | `log_format` | `"text"` | `"json"` | Text or JSON diagnostics on stderr. |

@@ -2,7 +2,7 @@
 
 [English](../en/config.md) · [文档索引](../README.md) · [快速上手](README.md)
 
-运行 `javdb config path` 查看配置文件路径。若 `~/.javdb-cli/config.toml` 尚未创建，命令会写入以下四项：
+运行 `javdb config path` 查看配置文件路径。若 `~/.javdb-cli/config.toml` 尚未创建，命令会按系统语言初始化 `lang`。中文环境生成的配置如下，其他环境写入 `lang = "en"`：
 
 ```toml
 # javdb-cli configuration
@@ -11,7 +11,7 @@
 host = "auto"
 https_proxy = ""
 auto_relogin = false
-lang = "en"
+lang = "zh-CN"
 ```
 
 修改在下次调用时生效。用 `javdb config get host` 查看设置，`javdb config set host mirror` 修改，`javdb config unset host` 恢复默认值。下表也列出初始文件省略的默认项。在 TOML 节内使用短键，命令行使用完整点路径。
@@ -37,7 +37,7 @@ lang = "en"
 | `host` | `"auto"` | `"mirror"` | auto 复用已验证线路；mirror、main 或绝对 URL 固定线路。 |
 | `https_proxy` | `""` | `"http://127.0.0.1:8080"` | 支持 HTTP(S)、SOCKS4/4a/5/5h。读取可用 `config get proxy`；写入用 `config set https_proxy URL`。 |
 | `auto_relogin` | `false` | `true` | 并发请求共享一次使用已保存凭据的补登。 |
-| `lang` | `"en"` | `"zh-CN"` | 向 API 请求的语言。 |
+| `lang` | 中文环境 `"zh-CN"`，其他 `"en"` | `"zh-CN"` | API 响应语言。已有文件保留原值；文件中缺少此键时使用 `"en"`。 |
 | `device_uuid` | — | `"01234567-89ab-4cde-8012-3456789abcde"` | 仅文件配置。未指定时使用本地设备标识。 |
 | `log_level` | `"info"` | `"warning"` | debug、info、warning、error |
 | `log_format` | `"text"` | `"json"` | stderr 输出文本或 JSON 诊断。 |

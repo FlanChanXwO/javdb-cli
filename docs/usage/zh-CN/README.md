@@ -36,6 +36,8 @@ javdb assets list ABC-123 --type video 1 | javdb assets download -o ./preview.mp
 
 ## 登录与配置
 
+首次创建配置时，中文系统写入 `lang = "zh-CN"`，其他系统写入 `lang = "en"`。以后切换系统语言会保留已有配置。要改变 API 响应语言，运行 `javdb config set lang zh-CN`，或用 `JAVDB_LANG` 临时覆盖。
+
 公开查询可先匿名尝试。个人片库和 TOP250 需要登录。
 
 ```sh

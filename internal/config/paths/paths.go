@@ -3,9 +3,12 @@ package paths
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 )
 
 // AppDirName is the directory under the user home used for credentials/config.
@@ -17,7 +20,7 @@ const defaultConfigTemplate = `# javdb-cli configuration
 host = "auto"
 https_proxy = ""
 auto_relogin = false
-lang = "en"
+lang = %q
 `
 
 // Dir returns ~/.javdb-cli (or $HOME/.javdb-cli), creating nothing.
@@ -82,11 +85,12 @@ func EnsureDefaultConfigFile() error {
 		return err
 	}
 	return ensureDefaultConfigFileAt(path, func(file *os.File) error {
-		written, err := io.WriteString(file, defaultConfigTemplate)
+		content := fmt.Sprintf(defaultConfigTemplate, i18n.System())
+		written, err := io.WriteString(file, content)
 		if err != nil {
 			return err
 		}
-		if written != len(defaultConfigTemplate) {
+		if written != len(content) {
 			return io.ErrShortWrite
 		}
 		return nil
