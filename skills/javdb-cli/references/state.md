@@ -6,6 +6,7 @@ Require the current requested action and exact target. An explicit user instruct
 | --- | --- |
 | `mark ABC-123 --watched` | Movie, watched state, optional rating and comment |
 | `mark ABC-123 --want` | Movie, wanted state, optional rating and comment |
+| `lists add ABC-123 --list LIST_ID` or `lists remove ABC-123 --list LIST_ID` | Resolve the exact movie, owned list and requested operation. Inspect with `lists simple ABC-123 --json` if needed. |
 | `unmark ABC-123` | Movie and the mark being removed |
 | `model install MODEL@REVISION` | Trusted model revision and shared runtime to prepare |
 | `model use PURPOSE MODEL@REVISION` | Purpose and trusted revision to select |
