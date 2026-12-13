@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -24,12 +25,13 @@ type documentChange struct {
 	remove bool
 }
 
-// LoadDocument 读取配置树；文件缺失返回空文档。
+// LoadDocument 读取配置树；文件缺失时为直接写入配置的命令初始化语言。
 func LoadDocument(path string) (*Document, error) {
 	document := &Document{tree: map[string]any{}}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
+			document.tree["lang"] = i18n.System()
 			return document, nil
 		}
 		return nil, err

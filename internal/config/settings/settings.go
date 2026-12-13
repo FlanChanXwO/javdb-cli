@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/config/paths"
+	"github.com/FlanChanXwO/javdb-cli/internal/i18n"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -62,12 +63,13 @@ func Defaults() Settings {
 	}
 }
 
-// LoadFile reads config.toml; missing file returns Defaults().
+// LoadFile 在首次创建前按系统语言解析首个请求，已有配置缺少 lang 时沿用原默认值。
 func LoadFile(path string) (Settings, error) {
 	s := Defaults()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
+			s.Lang = i18n.System()
 			return s, nil
 		}
 		return s, err
