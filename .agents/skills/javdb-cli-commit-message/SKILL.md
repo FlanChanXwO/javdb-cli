@@ -11,4 +11,6 @@ description: 根据 javdb-cli 暂存差异和已验证意图编写、校验提�
 
 破坏性变更加 `!`，正文独立提供非空 `BREAKING CHANGE: 影响及迁移方式`。摘要省略任务编号、模型和执行工具署名。
 
-将拟定消息写入临时消息文件后，用 `go run ./tools/commitcheck MESSAGE_PATH` 校验；Git 钩子使用 `--commit-msg`，按仓库清理配置与常规编辑器流程处理注释。特殊编辑器及单次清理覆盖的适用方式见[贡献指南](../../../CONTRIBUTING.zh-CN.md#提交与-pr)，提交后用 `--range` 检查实际消息。报告校验结果，提交和推送按明确授权执行。
+用 `go run ./tools/commitcheck MESSAGE_PATH` 校验拟定消息。仓库钩子使用 `--commit-msg`，按 `commit.cleanup` 处理编辑稿。单次 `--cleanup` 覆盖或编辑器改写注释时，以提交后 `go run ./tools/commitcheck --range BASE_SHA HEAD_SHA` 的结果为准。
+
+仅在明确要求启用钩子时，检查已有 `core.hooksPath` 和 pre-commit，再设置 `git config --local core.hooksPath scripts/hooks`。该配置影响本仓所有关联 worktree。

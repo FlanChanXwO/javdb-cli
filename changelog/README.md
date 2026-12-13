@@ -13,8 +13,6 @@ Full Changelog link, and internal sources. Preserve historical dates, version as
 
 Thank first-time external PR authors in New Contributors with their GitHub profile and first merged PR. Check merged
 history before the previous tag so returning contributors are not announced again; omit bots and the maintainer.
-Update the named contributor avatars in both READMEs against GitHub's contributors list during release preparation.
-The explicit avatar links avoid relying on the refresh timing of a third-party composite image.
 
 `unreleased/` is an optional manual drafting area, not a workflow input. Remove drafts once their changes ship.
 Only authorized release preparation or historical cleanup edits versioned notes.

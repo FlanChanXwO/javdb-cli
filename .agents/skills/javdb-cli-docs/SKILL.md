@@ -7,7 +7,8 @@ description: 修改 javdb-cli 用户指南、维护说明、AGENTS、仓库维�
 
 从实际代码、命令帮助、测试和工作流核对事实。
 
-- 根 README 负责安装和快速开始，`docs/usage/` 保留常用场景，两处保持中英文一致。完整参数由命令帮助维护。
+- 根 README 负责项目展示和两列导航。`docs/usage/README.md` 为双语索引；`en/`、`zh-CN/` 分别维护快速上手、安装、命令、配置和 Bash/Python 自动化。语言切换指向同名页。ClawHub 版本随安装页更新。
+- 对照当前命令定义和本地 `--help` 手写双语 `command.md`，核对命令索引、参数归属、默认值、必填条件和示例。继承参数只写在声明处。
 - SDK 在用法页只写安装、导入和包名。契约与用例维护在 Go 注释和 Example 中，破坏性变更在 PR 中说明迁移方式。
 - 架构、开发流程、审查和编码规范归 `docs/agent/`。维护文档、技能及元数据各保留一份中文内容。AGENTS.md 负责规则摘要和任务路由，CLAUDE.md 只引用它。
 - 维护技能名称保持 `javdb-cli-*`，产品技能保持 `javdb-cli`。产品技能独立发布，自带 references 和公开链接，离开 checkout 也能使用。
