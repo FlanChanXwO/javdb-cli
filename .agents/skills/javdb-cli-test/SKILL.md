@@ -35,6 +35,6 @@ description: 为 javdb-cli 选择集成测试、本地回归、Go 检查、PR �
 
 输出检查 TTY、非 TTY 文本、legacy JSON、显式 NDJSON、稳定标识、顺序错误和总体退出码；资源流独立。认证检查精确 ID、匿名查询、显式 auto-relogin 与脱敏；状态检查配置优先级、选线、私有文件和旧数据保留。更新器保留签名、来源、版本、平台和归档/二进制完整性验证。
 
-实际 CI 范围由受信 `.github/ci-change-scope.gitignore` 与 `scripts/classify-change-scope.sh` 决定。ci.yml 负责 Quality，受信 smoke gate 调度 base-ref workers；无需执行时使用原生 Skipped。普通分支/main push 不运行 CI，稳定 tag 由 Release 验证。
+[本地验证](../../../docs/agent/development.md)按影响选择命令。[CI 范围](../../../docs/agent/ci.md)由受信 `.github/ci-change-scope.gitignore` 与 `scripts/classify-change-scope.sh` 决定。ci.yml 负责 Quality，受信 smoke gate 调度 base-ref workers；无需执行时使用原生 Skipped。普通分支/main push 不运行 CI，稳定 tag 由 Release 验证。
 
 普通测试使用合成数据；真实 API 可能改账号、缓存、上传图片或标记，按明确授权目标执行。区分离线、本地跨进程、真实服务和原生平台证据。失败先定位原因，复用仍有效的证据，交付实际命令与结果。

@@ -3,8 +3,8 @@
 在独立 worktree 中先看当前 diff、实现、调用方和相关测试，保留已有改动。按任务读取 `.agents/skills/javdb-cli-<任务>/SKILL.md`：
 
 - Go 实现与诊断：`develop`；注释：`code-commenting`；媒体：`media`。
-- 文档与技能：`docs`；验证：`test`；审查：`review`。
-- 提交：`commit-message`；PR：`pr`；CI：`ci`；发行：`release-notes`。
+- 文档与技能：`docs`；[本地验证](docs/agent/development.md)：`test`；[差异审查](docs/agent/review.md)：`review`。
+- 提交：`commit-message`；PR：`pr`；[CI 排障](docs/agent/ci.md)：`ci`；[发行与恢复](docs/agent/release.md)：`release-notes`。
 
 ## 实现与兼容
 
