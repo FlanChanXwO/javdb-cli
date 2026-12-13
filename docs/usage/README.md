@@ -2,8 +2,6 @@
 
 [English](en/) · [简体中文](zh-CN/)
 
-Choose a topic in your language. / 请选择语言和主题。
-
 | English | 简体中文 |
 | --- | --- |
 | [Getting started](en/README.md) | [快速上手](zh-CN/README.md) |
