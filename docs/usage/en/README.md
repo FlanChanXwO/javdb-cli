@@ -11,7 +11,7 @@ javdb auth login --manual-captcha
 javdb auth check
 ```
 
-If you see `JWTVerificationError: Invalid Signature` while signed out, sign in and retry. See [anonymous access](command.md#anonymous-access).
+If you see `JWTVerificationError: Invalid Signature` while signed out, sign in and retry.
 
 ## Search and inspect a movie
 

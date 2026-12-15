@@ -11,7 +11,7 @@ javdb auth login --manual-captcha
 javdb auth check
 ```
 
-如果未登录时遇到 `JWTVerificationError: Invalid Signature`，请先登录再重试。参见[匿名访问范围](command.md#匿名访问范围)。
+如果未登录时遇到 `JWTVerificationError: Invalid Signature`，请先登录再重试。
 
 ## 搜索与详情
 

@@ -8,19 +8,6 @@
 
 `KEYWORD` 为关键词，`IMAGE` 为图片路径或 URL。`USER_ID` 来自 `javdb auth list`，`LIST_ID` 来自 `javdb lists`。`MODEL@REVISION` 取自 `javdb model list`，`PURPOSE` 目前为 `captcha`。`KEY` 和 `VALUE` 的合法组合见[配置表](config.md)。方括号中的位置参数可省略。
 
-## 匿名访问范围
-
-2026 年 12 月 14 日，通过 SDK 在 `main` 和 `mirror` 两条线路上发送无令牌请求，结果一致：
-
-| 匿名请求结果 | 接口 |
-| --- | --- |
-| 返回成功 | 影片评论（空列表）、关联清单、清单详情、清单内的影片列表 |
-| 返回 `JWTVerificationError: Invalid Signature` | 影片和清单搜索、影片浏览、影片详情、磁力链接、影片榜、演员榜、播放榜、TOP250、标签分类、我的清单、简易清单、已看、想看、收藏、最近浏览 |
-
-演员、厂商、导演和系列的影片列表返回了数据，筛选结果尚待有效 ID 核实。实体详情请求返回 `404`，匿名访问权限待确认。
-
-按番号查询时，CLI 会先查找影片 ID，这一步可能要求登录。已知内部影片 ID 时，用 `javdb comments --id ID` 或 `javdb lists related --id ID` 直接查询。CLI 会使用已保存的默认账号令牌。
-
 ## 命令索引
 
 | 命令 | 用途 | 示例 | 备注 |
