@@ -73,7 +73,7 @@
 
 | 时机 | 负责模块 | 行为 |
 | --- | --- | --- |
-| 发起请求 | [session/auth.go](../../internal/session/auth.go) | 个人命令预查凭据，公开查询允许匿名。已保存凭据失效时默认提示登录 |
+| 发起请求 | [session/auth.go](../../internal/session/auth.go) | 个人命令预查凭据，公开查询可在无令牌时发起，是否接受匿名请求由上游决定。已保存凭据失效时默认提示登录 |
 | 准备登录 | [cli/auth](../../internal/cli/auth) · [session/login.go](../../internal/session/login.go) | CLI 注入验证码回调；自动识别先准备模型再取题。`BeginLogin` 将挑战绑定到同一线路上下文，session 管理挑战与账号状态 |
 | 自动阶段失败 | [retry](../../internal/retry) · [cli/auth](../../internal/cli/auth) | `Policy.Delay` 计算延迟，`Do` 调度首次操作与可取消等待。CLI 判断错误是否可恢复，先清旧挑战并报告等待时间，等待结束再取题 |
 | 转人工 | [cli/auth](../../internal/cli/auth) | 拒绝恢复时返回原始错误；人工也失败时合并两阶段错误。展示错误携带恢复命令，由日志层输出 |

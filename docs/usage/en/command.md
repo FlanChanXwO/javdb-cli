@@ -8,6 +8,19 @@ Find a command below. Replace uppercase placeholders with your values. For help,
 
 `KEYWORD` is search text; `IMAGE` is an image path or URL. Find `USER_ID` with `javdb auth list`, `LIST_ID` with `javdb lists` and `MODEL@REVISION` with `javdb model list`. Use `captcha` for `PURPOSE`. See [configuration](config.md) for `KEY` and `VALUE`. Brackets indicate optional arguments.
 
+## Anonymous access
+
+On December 14, 2026, SDK requests sent without a token produced the same results on `main` and `mirror`:
+
+| Anonymous response | Endpoints |
+| --- | --- |
+| Success | Movie comments (empty list), related playlists, playlist details and movies in a playlist |
+| `JWTVerificationError: Invalid Signature` | Movie and playlist search, movie browsing, movie details, magnets, movie, actor and playback rankings, TOP250, tag taxonomy, my playlists, simple playlists, watched, want to watch, collections and recent history |
+
+Movie lists for actors, makers, directors and series returned data, but filtering still needs verification with valid IDs. Entity details returned `404`, leaving anonymous access inconclusive.
+
+When you supply a movie number, the CLI first looks up the movie ID. That step may require sign-in. If you know the internal ID, use `javdb comments --id ID` or `javdb lists related --id ID` to skip the lookup. The CLI uses the default account’s saved token when available.
+
 ## Command index
 
 | Command | Purpose | Example | Notes |

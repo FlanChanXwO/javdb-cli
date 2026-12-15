@@ -18,7 +18,7 @@
 
 | 文档 | 用途 |
 | --- | --- |
-| [快速上手](docs/usage/zh-CN/README.md) | 搜索影片、查看详情和登录 |
+| [快速上手](docs/usage/zh-CN/README.md) | 登录、搜索影片和查看详情 |
 | [安装指南](docs/usage/zh-CN/install.md) | 安装、更新、卸载 CLI 与使用 Docker |
 | [命令参考](docs/usage/zh-CN/command.md) | 查阅命令、位置参数和完整选项 |
 | [配置参考](docs/usage/zh-CN/config.md) | 查找默认值、环境变量和覆盖规则 |
