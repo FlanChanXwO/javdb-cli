@@ -18,7 +18,7 @@ An unofficial CLI and Go SDK for [JavDB](https://javdb.com). Search by movie num
 
 | Guide | What you can do |
 | --- | --- |
-| [Getting started](docs/usage/en/README.md) | Search, inspect results and sign in |
+| [Getting started](docs/usage/en/README.md) | Sign in, search and inspect results |
 | [Installation](docs/usage/en/install.md) | Install, update or remove the CLI; run with Docker |
 | [Command reference](docs/usage/en/command.md) | Look up commands, arguments and flags |
 | [Configuration reference](docs/usage/en/config.md) | Check defaults, environment variables and overrides |

@@ -93,4 +93,4 @@ if assets.stdout:
 
 ## Unattended jobs
 
-Public queries can run anonymously. For private lists, prepare the account interactively and check `javdb auth check --json` before running a job. See [sign-in](README.md). Keep credentials and private URLs out of logs. Do not retry a write with an uncertain outcome.
+For jobs that search, fetch details or magnets, or read private lists, [sign in](README.md) interactively first. Run `javdb auth check --json` at the start of the job. Keep credentials and private URLs out of logs. Do not retry a write with an uncertain outcome.

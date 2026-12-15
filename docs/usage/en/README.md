@@ -2,9 +2,16 @@
 
 [简体中文](../zh-CN/README.md) · [All guides](../README.md)
 
-Start with a public search. Replace `ABC-123` with a movie number.
+Sign in before searching, viewing movie details or fetching magnets. Replace `ABC-123` with a movie number.
 
 [Installation](install.md) · [Command reference](command.md) · [Configuration reference](config.md) · [Scripting & automation](script.md)
+
+```sh
+javdb auth login --manual-captcha
+javdb auth check
+```
+
+If you see `JWTVerificationError: Invalid Signature` while signed out, sign in and retry.
 
 ## Search and inspect a movie
 
@@ -38,11 +45,7 @@ The asset pipe emits a type and URL separated by a tab on each line. Downloads p
 
 On first use, `javdb` sets the API language (`lang`) to `"zh-CN"` for Chinese locales and `"en"` otherwise. Changing the system language later leaves the file intact. Use `javdb config set lang zh-CN` to change it or `JAVDB_LANG` for a runtime override.
 
-Try public queries anonymously first. Your library and TOP250 require sign-in.
-
 ```sh
-javdb auth login --manual-captcha
-javdb auth check
 javdb config get
 ```
 

@@ -26,7 +26,7 @@ Run `javdb --version` and consult `javdb COMMAND --help` for the installed synta
 
 ## Before acting
 
-- Public queries may run anonymously. Personal lists (`lists`, `lists simple`, `top250`, `watched`, `want`, `recent`, `collections`) and remote writes require an account. A saved token may be used automatically. List accounts only for account selection or on request; `auth check --json` contacts the service.
+- Expect sign-in for search, browsing, movie details, magnets and rankings. Comments and related playlists may work anonymously with an internal movie ID (`--id`); number lookup may require sign-in. Personal lists (`lists`, `lists simple`, `top250`, `watched`, `want`, `recent`, `collections`) and remote writes require an account. A saved token may be used automatically. List accounts only for account selection or on request; `auth check --json` contacts the service.
 - Never read or expose `~/.javdb-cli/auth.json`, passwords, tokens or private URLs. For an authorized login, use saved credentials or pass the user-approved private file path directly to the CLI. Never ask for a password in chat.
 - Require the current action and target for writes, downloads, cache changes, updates and login. Reuse explicit authorization for that scope only. Image search uploads the image to AVScan or the configured provider; disclose the destination and confirm authorization first.
 - Honor the requested scope, filters and page count. Keep internal IDs distinct from display numbers. Use the CLI’s API path and configured authentication policy; avoid browser cookies, scraping and unsolicited retries or host changes.

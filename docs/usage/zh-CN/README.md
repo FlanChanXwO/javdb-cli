@@ -2,9 +2,16 @@
 
 [English](../en/README.md) · [文档索引](../README.md)
 
-先试一次公开搜索。请将 `ABC-123` 换成实际番号。
+搜索、查看详情和获取磁力链接前，请先登录。将示例中的 `ABC-123` 换成实际番号。
 
 [安装指南](install.md) · [命令参考](command.md) · [配置参考](config.md) · [脚本与自动化](script.md)
+
+```sh
+javdb auth login --manual-captcha
+javdb auth check
+```
+
+如果未登录时遇到 `JWTVerificationError: Invalid Signature`，请先登录再重试。
 
 ## 搜索与详情
 
@@ -38,11 +45,7 @@ javdb assets list ABC-123 --type video 1 | javdb assets download -o ./preview.mp
 
 首次创建配置时，中文系统写入 `lang = "zh-CN"`，其他系统写入 `lang = "en"`。以后切换系统语言会保留已有配置。要改变 API 响应语言，运行 `javdb config set lang zh-CN`，或用 `JAVDB_LANG` 临时覆盖。
 
-公开查询可先匿名尝试。个人片库和 TOP250 需要登录。
-
 ```sh
-javdb auth login --manual-captcha
-javdb auth check
 javdb config get
 ```
 

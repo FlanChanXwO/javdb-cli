@@ -11,7 +11,7 @@
 - `cmd/javdb` → `internal/cli` → `internal/session` → `sdk.Client`（包名 `javdb`）→ `internal/javdb/appapi`。CLI 负责输入与展示，session 管理配置和认证，SDK 提供业务方法。具体职责见[维护文档](docs/agent/README.md)。
 - 遵循 Google Go Style 和[项目规范](docs/agent/standards/README.md)。只在信任边界校验，新增限制、重试或降级须有契约或故障依据。用 `%w` 保留错误原因，部分结果与错误一起返回，只记录一次。
 - 保留 stdout 业务输出、stderr 诊断、非 TTY 文本、原有 JSON 和批量错误顺序。显式 `--ndjson` 使用 `javdb.pipeline/v1` 和稳定 ID；资源流为 `TYPE<TAB>URL`。
-- 配置优先级：flag、环境、文件、默认值。公开查询允许匿名，自动重登须显式开启。媒体验证完整后再发布，保留已有文件；更新器执行前验证候选来源、签名、版本、平台与完整性。
+- 配置优先级：flag、环境、文件、默认值。公开查询可在无令牌时发起，是否接受匿名请求由上游决定，自动重登须显式开启。媒体验证完整后再发布，保留已有文件；更新器执行前验证候选来源、签名、版本、平台与完整性。
 
 ## 验证与授权
 
