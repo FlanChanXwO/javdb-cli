@@ -86,12 +86,17 @@ func NewReverseSearchClient(options *Options, explicitSource string) (*ReverseSe
 	state.mu.Lock()
 	token := state.token
 	state.mu.Unlock()
+	deviceStore, err := deviceCredentialsStore()
+	if err != nil {
+		return nil, err
+	}
 	sdkClient, err := javdb.New(
 		javdb.WithHost(baseURL),
 		javdb.WithProxy(rt.Proxy),
 		javdb.WithToken(token),
 		javdb.WithDeviceUUID(rt.DeviceUUID),
 		javdb.WithLanguage(rt.Lang),
+		javdb.WithDeviceStore(deviceStore),
 		javdb.WithImageSearch(sdkimagesearch.Options{
 			Cache:          cacheAdapter,
 			MaxAttempts:    resolved.Retries,

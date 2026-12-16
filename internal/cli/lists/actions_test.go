@@ -22,6 +22,7 @@ func TestListsSimpleAddAndRemoveCLI(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("HOMEDRIVE", filepath.VolumeName(home))
 	t.Setenv("HOMEPATH", strings.TrimPrefix(home, filepath.VolumeName(home)))
+	seedDeviceCredentials(t)
 	file, store, err := authstore.Open()
 	if err != nil {
 		t.Fatal(err)

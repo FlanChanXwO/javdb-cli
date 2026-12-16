@@ -54,7 +54,7 @@ func TestGetJSONMapsEnvelopeErrors(t *testing.T) {
 			}))
 			defer server.Close()
 
-			c, err := New(model.Options{Host: server.URL})
+			c, err := New(model.Options{Host: server.URL, DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -77,7 +77,7 @@ func TestGetJSONDecodesEnvelopeData(t *testing.T) {
 	}))
 	defer server.Close()
 
-	c, err := New(model.Options{Host: server.URL})
+	c, err := New(model.Options{Host: server.URL, DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestGetJSONContextCancellation(t *testing.T) {
 	defer server.Close()
 	defer close(release) // 无论断言结果如何都让 handler 退出，避免测试内 goroutine 悬挂
 
-	c, err := New(model.Options{Host: server.URL})
+	c, err := New(model.Options{Host: server.URL, DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestGetJSONContextCancelTearsDownServerRequest(t *testing.T) {
 	}))
 	defer server.Close()
 
-	c, err := New(model.Options{Host: server.URL})
+	c, err := New(model.Options{Host: server.URL, DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestGetJSONContextZeroRetriesSingleRequest(t *testing.T) {
 	server := newClosingServer(&count)
 	defer server.Close()
 
-	c, err := New(model.Options{Host: server.URL, Retries: &zero})
+	c, err := New(model.Options{Host: server.URL, Retries: &zero, DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestGetJSONDefaultRetriesUnchanged(t *testing.T) {
 	server := newClosingServer(&count)
 	defer server.Close()
 
-	c, err := New(model.Options{Host: server.URL})
+	c, err := New(model.Options{Host: server.URL, DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestGetJSONContextPropagatesEnvelopeError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	c, err := New(model.Options{Host: server.URL})
+	c, err := New(model.Options{Host: server.URL, DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}

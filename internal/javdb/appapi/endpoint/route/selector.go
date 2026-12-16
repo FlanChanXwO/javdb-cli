@@ -12,7 +12,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/client"
+	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/device"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
+	sdkdevice "github.com/FlanChanXwO/javdb-cli/sdk/device"
 )
 
 // bootstrapHosts 是并发探测的固定入口，顺序即 tie-break 的固定 bootstrap 顺序。
@@ -30,6 +32,9 @@ type SelectorOptions struct {
 	DeviceUUID    string
 	Timeout       time.Duration
 	Language      string
+	// DeviceStore 与 DeviceCredentials 让所有探测共享设备凭据；缺失时由首个探测登记并写回。
+	DeviceStore       sdkdevice.Store
+	DeviceCredentials sdkdevice.Credentials
 }
 
 // Result 是自动选线结果。Latency 是缓存验证成功或全量测速赢家的单次 /startup 耗时。
@@ -52,8 +57,8 @@ type probeResult struct {
 	err     error
 }
 
-// NewStartupProbe 构造零重试的 /startup 探测函数。所有 probe 共享同一 effective 网络选项
-// 与稳定 device UUID，不携带 bearer token。
+// NewStartupProbe 构造零重试的 /startup 探测函数。所有 probe 共享同一 effective 网络选项、
+// 稳定 device UUID 与已登记设备凭据，不携带 bearer token。
 func NewStartupProbe(opts SelectorOptions) (Probe, error) {
 	return newStartupProbe(opts, func(options model.Options) (startupProbeClient, error) {
 		return client.New(options)
@@ -81,14 +86,24 @@ func newStartupProbe(opts SelectorOptions, factory probeTransport) (Probe, error
 		deviceUUID = id.String()
 	}
 	zero := 0
+	// 所有 probe 共享一个设备管理器：并发首探只登记一次，设备失效后的重新登记也同步到同一状态。
+	devices := device.NewManager(opts.DeviceStore, opts.DeviceCredentials)
 	return func(ctx context.Context, host string, onRequestStart func()) (time.Duration, map[string]any, error) {
+		// Timeout 按 probe 生效：登记与 /startup 共享同一条期限，而不是每 Exchange 各自计时。
+		if opts.Timeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, opts.Timeout)
+			defer cancel()
+		}
 		t, err := factory(model.Options{
-			Host:       host,
-			Proxy:      opts.Proxy,
-			Timeout:    opts.Timeout,
-			Language:   opts.Language,
-			DeviceUUID: deviceUUID,
-			Retries:    &zero,
+			Host:           host,
+			Proxy:          opts.Proxy,
+			Timeout:        opts.Timeout,
+			Language:       opts.Language,
+			DeviceUUID:     deviceUUID,
+			Retries:        &zero,
+			DeviceRecovery: true,
+			DeviceManager:  devices,
 		})
 		if err != nil {
 			return 0, nil, err

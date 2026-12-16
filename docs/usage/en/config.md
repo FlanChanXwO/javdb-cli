@@ -42,6 +42,8 @@ Precedence: flags → environment → file → defaults. Proxy variables are che
 | `log_level` | `"info"` | `"warning"` | debug, info, warning, error |
 | `log_format` | `"text"` | `"json"` | Text or JSON diagnostics on stderr. |
 
+On first use the CLI registers a device for App API request signing and saves the issued credentials in `~/.javdb-cli/device.json` (0600). No manual device secret setup is required.
+
 ## Media and models
 
 | Key | Default | Example | Notes |

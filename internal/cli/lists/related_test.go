@@ -15,6 +15,7 @@ import (
 
 func TestNewRelatedNDJSONUsesAuthoritativeMovieIDAndFansOutLists(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	seedDeviceCredentials(t)
 	searchRequests := 0
 	relatedRequests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

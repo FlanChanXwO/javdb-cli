@@ -49,6 +49,7 @@ func runDownload(t *testing.T, stdin string, args ...string) (string, error) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOMEDRIVE", filepath.VolumeName(t.TempDir()))
 	t.Setenv("HOMEPATH", strings.TrimPrefix(t.TempDir(), filepath.VolumeName(t.TempDir())))
+	seedDeviceCredentials(t)
 	server := downloadServer(t)
 	defer server.Close()
 
@@ -320,6 +321,7 @@ func TestListPipeIntoDownload(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOMEDRIVE", filepath.VolumeName(t.TempDir()))
 	t.Setenv("HOMEPATH", strings.TrimPrefix(t.TempDir(), filepath.VolumeName(t.TempDir())))
+	seedDeviceCredentials(t)
 	server, _ := newListServer(t)
 	defer server.Close()
 

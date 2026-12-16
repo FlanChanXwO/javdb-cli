@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	sdkdevice "github.com/FlanChanXwO/javdb-cli/sdk/device"
 	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 	sdkmovie "github.com/FlanChanXwO/javdb-cli/sdk/movie"
 )
@@ -172,7 +173,7 @@ func TestMediaListReadsDetail(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := New(WithHost(server.URL))
+	client, err := New(WithHost(server.URL), WithDeviceCredentials(sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +196,7 @@ func TestMediaListPropagatesDetailError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := New(WithHost(server.URL))
+	client, err := New(WithHost(server.URL), WithDeviceCredentials(sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +216,7 @@ func TestMediaDownloadImageWritesValidatedFile(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := New(WithHost(server.URL))
+	client, err := New(WithHost(server.URL), WithDeviceCredentials(sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +251,7 @@ func TestMediaDownloadVideoTSDownloadsHLS(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := New(WithHost(server.URL))
+	client, err := New(WithHost(server.URL), WithDeviceCredentials(sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +278,7 @@ func TestMediaDownloadVideoRejectsUnsupportedFormats(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := New(WithHost(server.URL))
+	client, err := New(WithHost(server.URL), WithDeviceCredentials(sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}))
 	if err != nil {
 		t.Fatal(err)
 	}

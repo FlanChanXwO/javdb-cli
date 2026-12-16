@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FlanChanXwO/javdb-cli/internal/config/paths"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 	"github.com/FlanChanXwO/javdb-cli/internal/session/authstore"
@@ -75,6 +76,7 @@ func TestNewRejectsInvalidMinSizeBeforeClientSetup(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	seedDeviceCredentials(t)
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		requests++
@@ -113,6 +115,7 @@ func TestMagnetsNDJSONInputWithIDDirect(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOMEDRIVE", filepath.VolumeName(t.TempDir()))
 	t.Setenv("HOMEPATH", strings.TrimPrefix(t.TempDir(), filepath.VolumeName(t.TempDir())))
+	seedDeviceCredentials(t)
 	resolved := false
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
@@ -167,6 +170,7 @@ func TestMagnetsNDJSONInputOutputsMagnetEnvelope(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOMEDRIVE", filepath.VolumeName(t.TempDir()))
 	t.Setenv("HOMEPATH", strings.TrimPrefix(t.TempDir(), filepath.VolumeName(t.TempDir())))
+	seedDeviceCredentials(t)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case "/api/v4/movies/id-1":
@@ -215,6 +219,7 @@ func TestMagnetsPositionalTextModeOutputsMagnetURIs(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOMEDRIVE", filepath.VolumeName(t.TempDir()))
 	t.Setenv("HOMEPATH", strings.TrimPrefix(t.TempDir(), filepath.VolumeName(t.TempDir())))
+	seedDeviceCredentials(t)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case "/api/v2/search":
@@ -250,6 +255,7 @@ func TestMagnetsNonTTYReportsInvalidTokenWithoutAnonymousRetry(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("HOMEDRIVE", filepath.VolumeName(home))
 	t.Setenv("HOMEPATH", strings.TrimPrefix(home, filepath.VolumeName(home)))
+	seedDeviceCredentials(t)
 	fs, store, err := authstore.Open()
 	if err != nil {
 		t.Fatal(err)
@@ -305,6 +311,7 @@ func TestMagnetsPartialFailureContinues(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOMEDRIVE", filepath.VolumeName(t.TempDir()))
 	t.Setenv("HOMEPATH", strings.TrimPrefix(t.TempDir(), filepath.VolumeName(t.TempDir())))
+	seedDeviceCredentials(t)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case "/api/v4/movies/id-ok":
@@ -347,5 +354,26 @@ func TestMagnetsPartialFailureContinues(t *testing.T) {
 	}
 	if second["kind"] != "error" {
 		t.Errorf("line 1 kind = %v, want error", second["kind"])
+	}
+}
+
+// seedDeviceCredentials 写入合成设备凭据，让被测代码复用已登记设备而不发起登记请求。
+func seedDeviceCredentials(t *testing.T) {
+	t.Helper()
+	home := os.Getenv("HOME")
+	if home == "" {
+		t.Fatal("seedDeviceCredentials requires an isolated HOME")
+	}
+	// Windows 的 os.UserHomeDir 读取 USERPROFILE，统一指向隔离 HOME 避免写到真实用户目录。
+	t.Setenv("USERPROFILE", home)
+	path, err := paths.DeviceCredentialsPath()
+	if err != nil {
+		t.Fatalf("device credentials path: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("create device credentials dir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"device_id":"fixture-device","device_secret":"fixture-device-secret"}`), 0o600); err != nil {
+		t.Fatalf("write device credentials: %v", err)
 	}
 }

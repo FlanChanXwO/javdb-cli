@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	sdkdevice "github.com/FlanChanXwO/javdb-cli/sdk/device"
 )
 
 func TestListsSimpleAddAndRemoveFlow(t *testing.T) {
@@ -55,7 +57,7 @@ func TestListsSimpleAddAndRemoveFlow(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client, err := New(WithHost(srv.URL), WithToken("test-token"), WithDeviceUUID("dev-1"))
+	client, err := New(WithHost(srv.URL), WithToken("test-token"), WithDeviceUUID("dev-1"), WithDeviceCredentials(sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}))
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}

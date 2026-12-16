@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/FlanChanXwO/javdb-cli/internal/config/paths"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/record"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
@@ -76,6 +79,7 @@ func TestNewBuildsListsGroup(t *testing.T) {
 
 func TestNewTextAndHumanOutputModes(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	seedDeviceCredentials(t)
 	file, store, openErr := authstore.Open()
 	if openErr != nil {
 		t.Fatal(openErr)
@@ -117,6 +121,7 @@ func TestNewTextAndHumanOutputModes(t *testing.T) {
 
 func TestNewJSONOutputFetchesListsOnceAndPreservesShape(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	seedDeviceCredentials(t)
 	requests := 0
 	file, store, openErr := authstore.Open()
 	if openErr != nil {
@@ -173,6 +178,7 @@ func TestNewJSONOutputFetchesListsOnceAndPreservesShape(t *testing.T) {
 
 func TestNewSearchNDJSONFansOutLists(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	seedDeviceCredentials(t)
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v2/search" {
@@ -288,5 +294,26 @@ func TestNewShowHelp(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Show playlist metadata") {
 		t.Fatalf("help: %s", out.String())
+	}
+}
+
+// seedDeviceCredentials 写入合成设备凭据，让被测代码复用已登记设备而不发起登记请求。
+func seedDeviceCredentials(t *testing.T) {
+	t.Helper()
+	home := os.Getenv("HOME")
+	if home == "" {
+		t.Fatal("seedDeviceCredentials requires an isolated HOME")
+	}
+	// Windows 的 os.UserHomeDir 读取 USERPROFILE，统一指向隔离 HOME 避免写到真实用户目录。
+	t.Setenv("USERPROFILE", home)
+	path, err := paths.DeviceCredentialsPath()
+	if err != nil {
+		t.Fatalf("device credentials path: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("create device credentials dir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"device_id":"fixture-device","device_secret":"fixture-device-secret"}`), 0o600); err != nil {
+		t.Fatalf("write device credentials: %v", err)
 	}
 }

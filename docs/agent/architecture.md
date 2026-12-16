@@ -36,7 +36,7 @@
 | [appapi](../../internal/javdb/appapi) · [endpoint](../../internal/javdb/appapi/endpoint) | `New` 构造端点，以接收者方法实现 auth、browse、entity、lists、movie、rankings、route、search、user | 端点负责来源参数、宽容或精确番号解析；目录语言按请求隔离 |
 | [appapi/client](../../internal/javdb/appapi/client) | 公共参数、认证状态、响应信封解码和错误映射 | 普通响应在业务解码前保留实际字节；媒体请求保持流式 |
 | [appapi/model](../../internal/javdb/appapi/model) · [codec](../../internal/javdb/appapi/codec) | 来源协议标识、载荷结构和解码 | 来源专属字段留在模型或端点，公共领域类型归 SDK 叶包 |
-| [protocol/httpx](../../internal/javdb/protocol/httpx) · [signature](../../internal/javdb/protocol/signature) | TLS 指纹传输和请求签名 | 各端点共享同一传输层 |
+| [protocol/httpx](../../internal/javdb/protocol/httpx) · [signature](../../internal/javdb/protocol/signature) | TLS 指纹传输和 X-JD v2 请求签名 | 各端点共享同一传输层；签名覆盖方法、路径、query、body 摘要、时间戳、nonce 与设备身份 |
 
 | SDK 操作 | 返回值或副作用 |
 | --- | --- |
@@ -64,7 +64,7 @@
 | [config/paths](../../internal/config/paths) | `~/.javdb-cli` 下的配置、线路、设备和标签路径 | 首次创建基线配置使用私有同目录临时文件，写入、同步、关闭后原子发布；并发读取只见完整文件，失败清理且保留已有文件 |
 | [config/settings](../../internal/config/settings) | TOML 结构、默认值、环境变量和运行时合并 | 命令行参数 > 环境变量 > 文件 > 默认值。CLI 默认 `host=auto`；保存时在锁内合并修改并验证重试设置 |
 | [settings.LoadFile](../../internal/config/settings/settings.go) · [LoadDocument](../../internal/config/settings/document.go) | 首次请求、基线文件与直接创建配置的命令 | 新建时中文系统用 `zh-CN`，其余用 `en`。已有文件沿用原设置，缺失 `lang` 时回退 `en`；`JAVDB_LANG` 只覆盖运行时 |
-| [storage/device](../../internal/storage/device) | 设备标识 | `LoadOrCreate` 复用本地标识；显式 `device_uuid` 由配置提供 |
+| [storage/device](../../internal/storage/device) | 设备标识与已登记设备凭据 | `LoadOrCreate` 复用公开 `device_uuid`；`FileStore` 以 `0600` 原子读写 `device.json`，缺失时由 SDK 登记并写回 |
 | [session/authstore](../../internal/session/authstore) · [storage/auth](../../internal/storage/auth) | 默认账号、多账号凭据和登录挑战 | 前者打开存储，后者处理 JSON、账号解析、权限和临时文件替换；禁止在日志、错误、业务 JSON 或示例中泄露密码和 JWT |
 | [storage/tags](../../internal/storage/tags) | 双语 `tag.Taxonomy` 缓存 | session 拉取远端目录；本地存储负责格式、路径、权限及自由格式标签解析 |
 | [storage/route](../../internal/storage/route) | `route.json` 只存已验证的线路 URL | 严格解码并校验 URL，同目录临时文件同步后原子替换，权限 `0600`；排除代理、token、时间戳及测速历史 |

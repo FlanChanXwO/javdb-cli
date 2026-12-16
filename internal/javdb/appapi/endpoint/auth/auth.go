@@ -59,13 +59,12 @@ func (e *Endpoint) FetchLoginCaptcha(ctx context.Context) (sdkauth.LoginCaptcha,
 }
 
 // LoginWithCaptcha 使用同次挑战的 key 和用户输入验证码完成 App 登录。
+// 提交按表单编码且只发一次，避免传输重试重放已经消费的验证码。
 func (e *Endpoint) LoginWithCaptcha(ctx context.Context, username, password, captchaKey, captcha string) (string, error) {
 	var data map[string]json.RawMessage
-	if err := e.c.PostMultipartJSONContext(ctx, "/api/v1/sessions", map[string]string{
+	if err := e.c.PostFormJSONOnceContext(ctx, "/api/v1/sessions", map[string]string{
 		"username": username, "password": password,
 		"captcha_key": captchaKey, "captcha": captcha,
-		// 新登录协议的字段含义与旧公共版本字段不同，覆盖范围仅限本次请求。
-		"app_version": "official", "app_version_number": "1.9.43",
 	}, &data); err != nil {
 		return "", err
 	}

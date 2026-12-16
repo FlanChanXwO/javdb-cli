@@ -157,6 +157,15 @@ func DeviceUUIDPath() (string, error) {
 	return filepath.Join(dir, "device_uuid"), nil
 }
 
+// DeviceCredentialsPath 返回已登记设备凭据的私有文件路径（~/.javdb-cli/device.json）。
+func DeviceCredentialsPath() (string, error) {
+	dir, err := Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "device.json"), nil
+}
+
 func TagTaxonomyPath(zone string) (string, error) {
 	dir, err := Dir()
 	if err != nil {

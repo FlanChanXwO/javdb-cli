@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	sdkdevice "github.com/FlanChanXwO/javdb-cli/sdk/device"
 	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 )
 
@@ -66,7 +67,7 @@ func TestMediaProbePreservesOrderDeduplicatesAndUsesBestEffort(t *testing.T) {
 	}()
 
 	// Transport timeouts are rounded to seconds and require at least one second.
-	client, err := New(WithHost(server.URL), WithTimeout(1*time.Second))
+	client, err := New(WithHost(server.URL), WithDeviceCredentials(sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}), WithTimeout(1*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func TestMediaProbeUsesBoundedWorkerPool(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := New(WithHost(server.URL))
+	client, err := New(WithHost(server.URL), WithDeviceCredentials(sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +186,7 @@ func TestMediaProbeReturnsContextCancellation(t *testing.T) {
 		<-request.Context().Done()
 	}))
 	defer server.Close()
-	client, err := New(WithHost(server.URL))
+	client, err := New(WithHost(server.URL), WithDeviceCredentials(sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}))
 	if err != nil {
 		t.Fatal(err)
 	}

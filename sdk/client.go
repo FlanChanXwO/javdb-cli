@@ -11,6 +11,7 @@ import (
 	"github.com/FlanChanXwO/javdb-cli/internal/config/settings"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
+	sdkdevice "github.com/FlanChanXwO/javdb-cli/sdk/device"
 	"github.com/FlanChanXwO/javdb-cli/sdk/imagesearch"
 )
 
@@ -36,13 +37,16 @@ type Option func(*options)
 
 // options holds client and image search settings.
 type options struct {
-	Host        string
-	Token       string
-	Proxy       string
-	DeviceUUID  string
-	Timeout     time.Duration
-	Language    string
-	ImageSearch imagesearch.Options
+	Host         string
+	Token        string
+	Proxy        string
+	DeviceUUID   string
+	DeviceStore  sdkdevice.Store
+	DeviceID     string
+	DeviceSecret string
+	Timeout      time.Duration
+	Language     string
+	ImageSearch  imagesearch.Options
 }
 
 // New creates a client without performing network requests.
@@ -55,7 +59,10 @@ func New(opts ...Option) (*Client, error) {
 	if u, ok := settings.HostURLs[o.Host]; ok {
 		base = u
 	}
-	api, err := appapi.New(model.Options{Host: base, Token: o.Token, DeviceUUID: o.DeviceUUID, Proxy: o.Proxy, Timeout: o.Timeout, Language: o.Language})
+	api, err := appapi.New(model.Options{
+		Host: base, Token: o.Token, DeviceUUID: o.DeviceUUID, Proxy: o.Proxy, Timeout: o.Timeout, Language: o.Language,
+		DeviceStore: o.DeviceStore, DeviceID: o.DeviceID, DeviceSecret: o.DeviceSecret,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -94,6 +101,21 @@ func WithProxy(value string) Option { return func(o *options) { o.Proxy = value 
 
 // WithDeviceUUID sets DeviceUUID for this client.
 func WithDeviceUUID(value string) Option { return func(o *options) { o.DeviceUUID = value } }
+
+// WithDeviceStore configures persistent storage for registered device credentials.
+// Without a store the client registers once and keeps the credentials in memory.
+func WithDeviceStore(store sdkdevice.Store) Option {
+	return func(o *options) { o.DeviceStore = store }
+}
+
+// WithDeviceCredentials supplies an already registered device identity and secret.
+// Supplied credentials skip store loading and registration; DeviceExpired still re-registers.
+func WithDeviceCredentials(credentials sdkdevice.Credentials) Option {
+	return func(o *options) {
+		o.DeviceID = credentials.DeviceID
+		o.DeviceSecret = credentials.DeviceSecret
+	}
+}
 
 // WithLanguage sets the API response language.
 func WithLanguage(value string) Option { return func(o *options) { o.Language = value } }
