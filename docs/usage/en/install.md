@@ -47,7 +47,7 @@ The [operator skill](../../../skills/javdb-cli/SKILL.md) uses the installed `jav
 Install the [`javdb-cli` Skill](https://clawhub.ai/flanchanxwo/skills/javdb-cli) for the current release:
 
 ```sh
-clawhub install javdb-cli --version 0.9.0
+clawhub install javdb-cli --version 0.9.1
 ```
 
 ## Go SDK
