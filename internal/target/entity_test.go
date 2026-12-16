@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/FlanChanXwO/javdb-cli/sdk"
+	sdkdevice "github.com/FlanChanXwO/javdb-cli/sdk/device"
 )
 
 // TestExecuteResolvesQueriesAndMeta 用本地 httptest 覆盖 Execute 的解析、查询与 metadata 主路径。
@@ -31,7 +32,7 @@ func TestExecuteResolvesQueriesAndMeta(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := javdb.New(javdb.WithHost(server.URL))
+	client, err := javdb.New(javdb.WithHost(server.URL), javdb.WithDeviceCredentials(fixtureDevice()))
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
@@ -71,7 +72,7 @@ func TestExecuteMetadataDegradesToID(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := javdb.New(javdb.WithHost(server.URL))
+	client, err := javdb.New(javdb.WithHost(server.URL), javdb.WithDeviceCredentials(fixtureDevice()))
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
@@ -114,7 +115,7 @@ func TestExecuteAllPages(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := javdb.New(javdb.WithHost(server.URL))
+	client, err := javdb.New(javdb.WithHost(server.URL), javdb.WithDeviceCredentials(fixtureDevice()))
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
@@ -150,7 +151,7 @@ func TestExecuteHasMagnetsFilter(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := javdb.New(javdb.WithHost(server.URL))
+	client, err := javdb.New(javdb.WithHost(server.URL), javdb.WithDeviceCredentials(fixtureDevice()))
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
@@ -172,11 +173,16 @@ func TestExecutePropagatesResolveError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := javdb.New(javdb.WithHost(server.URL))
+	client, err := javdb.New(javdb.WithHost(server.URL), javdb.WithDeviceCredentials(fixtureDevice()))
 	if err != nil {
 		t.Fatalf("New client: %v", err)
 	}
 	if _, err := Execute(t.Context(), client, nil, "actor", "nobody", Options{Zone: "censored"}); err == nil {
 		t.Fatal("Execute expected an error for unresolvable entity")
 	}
+}
+
+// fixtureDevice 返回合成设备凭据，让被测客户端复用已登记设备而不发起登记请求。
+func fixtureDevice() sdkdevice.Credentials {
+	return sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}
 }

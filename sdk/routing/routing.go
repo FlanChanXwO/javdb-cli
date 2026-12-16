@@ -3,6 +3,8 @@ package routing
 
 import (
 	"time"
+
+	sdkdevice "github.com/FlanChanXwO/javdb-cli/sdk/device"
 )
 
 // SelectOptions configures the startup probes used to select an API host.
@@ -14,6 +16,10 @@ type SelectOptions struct {
 	DeviceUUID    string
 	Timeout       time.Duration // Timeout applies per probe; zero uses the transport default.
 	Language      string
+	// DeviceStore persists registered device credentials across probes and clients.
+	DeviceStore sdkdevice.Store
+	// DeviceCredentials skips device registration when set.
+	DeviceCredentials sdkdevice.Credentials
 }
 
 // Selection reports the selected API host and the duration of its

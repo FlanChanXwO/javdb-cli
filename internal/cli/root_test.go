@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/FlanChanXwO/javdb-cli/internal/buildinfo"
+	"github.com/FlanChanXwO/javdb-cli/internal/config/paths"
 )
 
 // isolateHome 把 HOME 指向临时目录，避免配置创建测试污染真实本机状态。
@@ -24,7 +25,29 @@ func isolateHome(t *testing.T) string {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("HOMEDRIVE", filepath.VolumeName(home))
 	t.Setenv("HOMEPATH", strings.TrimPrefix(home, filepath.VolumeName(home)))
+	seedDeviceCredentials(t)
 	return home
+}
+
+// seedDeviceCredentials 写入合成设备凭据，让被测代码复用已登记设备而不发起登记请求。
+func seedDeviceCredentials(t *testing.T) {
+	t.Helper()
+	home := os.Getenv("HOME")
+	if home == "" {
+		t.Fatal("seedDeviceCredentials requires an isolated HOME")
+	}
+	// Windows 的 os.UserHomeDir 读取 USERPROFILE，统一指向隔离 HOME 避免写到真实用户目录。
+	t.Setenv("USERPROFILE", home)
+	path, err := paths.DeviceCredentialsPath()
+	if err != nil {
+		t.Fatalf("device credentials path: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("create device credentials dir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"device_id":"fixture-device","device_secret":"fixture-device-secret"}`), 0o600); err != nil {
+		t.Fatalf("write device credentials: %v", err)
+	}
 }
 
 // Root tests pin English help, command syntax, and structured diagnostic behavior.

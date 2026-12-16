@@ -34,7 +34,7 @@ func TestTwoPhaseSignIn(t *testing.T) {
 			fmt.Fprint(w, `{"success":1,"data":{"captcha_type":"image","captcha_key":"private-key","image":"R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==","expires_in":300}}`)
 		case "/api/v1/sessions":
 			logins.Add(1)
-			if err := r.ParseMultipartForm(1 << 20); err != nil {
+			if err := r.ParseForm(); err != nil {
 				t.Error(err)
 			}
 			for field, want := range map[string]string{"username": "fixture", "password": "fixture-password", "captcha_key": "private-key", "captcha": "AB12", "device_uuid": device} {

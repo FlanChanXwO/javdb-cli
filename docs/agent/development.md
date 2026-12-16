@@ -29,6 +29,7 @@
 | `~/.javdb-cli/login-challenges/` | 人工与 OCR 共用的私有挑战状态和图片。 |
 | `~/.javdb-cli/route.json` | auto 选线缓存，只保存已验证的 host URL（`0600`）。 |
 | `~/.javdb-cli/device_uuid` | 稳定的公开 device UUID。 |
+| `~/.javdb-cli/device.json` | 自动登记得到的设备 `device_id` 与 `device_secret`（`0600`），签名使用。 |
 | `~/.javdb-cli/tags-*.json` | 公开标签目录缓存，不含密钥。 |
 | `~/.javdb-cli/reverse-search-cache/` | 按来源和原图摘要区分的反搜响应缓存。 |
 

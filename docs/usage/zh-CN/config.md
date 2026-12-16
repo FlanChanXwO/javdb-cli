@@ -42,6 +42,8 @@ lang = "zh-CN"
 | `log_level` | `"info"` | `"warning"` | debug、info、warning、error |
 | `log_format` | `"text"` | `"json"` | stderr 输出文本或 JSON 诊断。 |
 
+首次使用时，CLI 会为 App API 请求签名自动登记设备，并把服务端签发的凭据保存到 `~/.javdb-cli/device.json`（权限 0600），无需手动填写设备密钥。
+
 ## 资源与模型
 
 | 配置键 | 默认值 | 示例 | 备注 |

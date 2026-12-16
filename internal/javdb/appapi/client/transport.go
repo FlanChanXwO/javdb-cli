@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	stdhttp "net/http"
 	"net/url"
 	"strings"
@@ -17,11 +16,13 @@ import (
 
 	http "github.com/bogdanfinn/fhttp"
 
+	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/device"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/appapi/model"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/protocol/httpx"
 	"github.com/FlanChanXwO/javdb-cli/internal/javdb/protocol/signature"
 	"github.com/FlanChanXwO/javdb-cli/sdk/apierror"
 	"github.com/FlanChanXwO/javdb-cli/sdk/auth"
+	sdkdevice "github.com/FlanChanXwO/javdb-cli/sdk/device"
 	javdbapi "github.com/FlanChanXwO/javdb-cli/sdk/javdb"
 )
 
@@ -37,16 +38,19 @@ var authActions = map[string]bool{
 	"TokenExpired":         true,
 }
 
-// Client talks to /api/v1..v4 with jdsignature.
+// Client talks to /api/v1..v4 with X-JD v2 request signatures.
 type Client struct {
 	http       *httpx.Client
 	host       string
 	token      string
 	tokenMu    sync.RWMutex
 	deviceUUID string
+	devices    *device.Manager
 	lang       string
 	public     map[string]string
 	retries    int
+	// deviceRecovery 让零传输重试的请求也能在 DeviceExpired 后重放一次。
+	deviceRecovery bool
 }
 
 // New constructs a signed API client.
@@ -86,13 +90,22 @@ func New(opts model.Options) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	devices := opts.DeviceManager
+	if devices == nil {
+		devices = device.NewManager(opts.DeviceStore, sdkdevice.Credentials{
+			DeviceID:     opts.DeviceID,
+			DeviceSecret: opts.DeviceSecret,
+		})
+	}
 	return &Client{
-		http:       hc,
-		host:       opts.Host,
-		token:      opts.Token,
-		deviceUUID: opts.DeviceUUID,
-		lang:       opts.Language,
-		retries:    retries,
+		http:           hc,
+		host:           opts.Host,
+		token:          opts.Token,
+		deviceUUID:     opts.DeviceUUID,
+		devices:        devices,
+		lang:           opts.Language,
+		retries:        retries,
+		deviceRecovery: opts.DeviceRecovery,
 		public: map[string]string{
 			"app_channel":        opts.AppChannel,
 			"app_version":        model.AppVersion,
@@ -146,17 +159,82 @@ func (c *Client) FetchMedia(ctx context.Context, rawURL string) (io.ReadCloser, 
 	return resp.Body, nil
 }
 
-func (c *Client) headers(ts int64) http.Header {
+// headers 构造一次 X-JD v2 请求头。deviceID 非空表示已登记设备，使用 x-jd-device
+// 与 device_secret 签名；为空表示登记新设备，使用 x-jd-key 与 AppKey 签名。
+// body 必须与实际发送的字节一致。
+func (c *Client) headers(ctx context.Context, deviceID, secret, method, path, query string, body []byte) (http.Header, error) {
+	ts := time.Now().Unix()
+	nonce, err := signature.Nonce()
+	if err != nil {
+		return nil, fmt.Errorf("generate request nonce: %w", err)
+	}
+	id := deviceID
+	if id == "" {
+		id = signature.AppKeyID
+	}
 	h := http.Header{}
-	h.Set("jdsignature", signature.Sign(ts))
+	h.Set(signature.HeaderTimestamp, fmt.Sprintf("%d", ts))
+	h.Set(signature.HeaderNonce, nonce)
+	h.Set(signature.HeaderSign, signature.Sign(id, secret, method, path, query, body, ts, nonce))
+	if deviceID == "" {
+		h.Set(signature.HeaderKey, signature.AppKeyID)
+	} else {
+		h.Set(signature.HeaderDevice, deviceID)
+	}
 	h.Set("accept-language", c.Language())
+	if lang, ok := ctx.Value(requestLanguageKey{}).(string); ok && lang != "" {
+		h.Set("accept-language", lang)
+	}
 	h.Set("connection", "keep-alive")
 	h.Set("user-agent", model.UserAgent)
-	if token := c.Token(); token != "" {
-		h.Set("authorization", "Bearer "+token)
+	if deviceID != "" {
+		if token := c.Token(); token != "" {
+			h.Set("authorization", "Bearer "+token)
+		}
 	}
-	// Order-ish: fhttp uses http.Header map; ok for this API.
-	return h
+	return h, nil
+}
+
+// registerDevice 向当前 host 登记一台设备并返回服务端签发的凭据。
+func (c *Client) registerDevice(ctx context.Context) (sdkdevice.Credentials, error) {
+	const path = "/api/v2/devices"
+	hdrs, err := c.headers(ctx, "", signature.AppKey, http.MethodPost, path, "", nil)
+	if err != nil {
+		return sdkdevice.Credentials{}, err
+	}
+	hm := headerMap(hdrs)
+	resp, err := c.http.PostFormWithContext(ctx, c.host+path, nil, hm)
+	if err != nil {
+		// 登记与其他请求一样属于发送阶段失败，分类后由 request 按传输重试预算处理。
+		return sdkdevice.Credentials{}, &requestTransportError{err: err}
+	}
+	raw, err := decodeResponse(resp)
+	if err != nil {
+		return sdkdevice.Credentials{}, err
+	}
+	var data sdkdevice.Credentials
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return sdkdevice.Credentials{}, fmt.Errorf("decode device registration: %w", err)
+	}
+	if data.DeviceID == "" || data.DeviceSecret == "" {
+		return sdkdevice.Credentials{}, fmt.Errorf("device registration returned incomplete credentials")
+	}
+	return data, nil
+}
+
+// deviceCredentials 返回当前设备凭据，进程内并发请求共享同一组登记结果。
+func (c *Client) deviceCredentials(ctx context.Context) (sdkdevice.Credentials, error) {
+	return c.devices.Credentials(ctx, c.registerDevice)
+}
+
+func headerMap(h http.Header) map[string]string {
+	hm := make(map[string]string, len(h))
+	for k, vs := range h {
+		if len(vs) > 0 {
+			hm[k] = vs[0]
+		}
+	}
+	return hm
 }
 
 func (c *Client) mergeParams(extra map[string]string) url.Values {
@@ -219,56 +297,93 @@ func (c *Client) doRawContext(ctx context.Context, method, path string, extra ma
 }
 
 // request 执行签名请求及既有传输重试，认证恢复由外层按请求处理。
+// 已登记设备被服务端判定 DeviceExpired 时重新登记一次并用新凭据重签请求，不占用传输重试次数。
 func (c *Client) request(ctx context.Context, method, path string, extra map[string]string, retries int) (json.RawMessage, javdbapi.RawResponse, error) {
-	var last error
-	for attempt := 0; attempt <= retries; attempt++ {
-		ts := time.Now().Unix()
-		params := c.mergeParams(extra)
-		u := c.host + path
-		var resp *http.Response
-		var err error
-		hdrs := c.headers(ts)
-		if lang, ok := ctx.Value(requestLanguageKey{}).(string); ok && lang != "" {
-			hdrs.Set("accept-language", lang)
+	deviceRetried := false
+	for attempt := 0; ; attempt++ {
+		raw, resp, creds, err := c.attempt(ctx, method, path, extra)
+		if err == nil {
+			return raw, resp, nil
 		}
-		// Convert header to map for httpx helpers when needed
-		hm := map[string]string{}
-		for k, vs := range hdrs {
-			if len(vs) > 0 {
-				hm[k] = vs[0]
-			}
-		}
-
-		switch method {
-		case http.MethodGet, http.MethodDelete:
-			full := u
-			if enc := params.Encode(); enc != "" {
-				full = u + "?" + enc
-			}
-			if method == http.MethodGet {
-				resp, err = c.http.GetWithContext(ctx, full, hm)
-			} else {
-				resp, err = c.http.DeleteWithContext(ctx, full, hm)
-			}
-		default: // POST form
-			resp, err = c.http.PostFormWithContext(ctx, u, params, hm)
-		}
-		if err != nil {
-			last = err
-			if attempt < retries {
-				select {
-				case <-ctx.Done():
-					return nil, javdbapi.RawResponse{}, ctx.Err()
-				case <-time.After(time.Duration(attempt+1) * 500 * time.Millisecond):
-				}
+		var apiErr *apierror.Error
+		if !deviceRetried && errors.As(err, &apiErr) && apiErr.Action == "DeviceExpired" {
+			c.devices.Invalidate(creds)
+			deviceRetried = true
+			// 单次请求（验证码提交和写操作）不重放已发送的数据；下一请求会用新设备重签。
+			// 选线探测靠 DeviceRecovery 重放，但不占用传输重试次数。
+			if retries > 0 || c.deviceRecovery {
+				attempt--
 				continue
 			}
-			return nil, javdbapi.RawResponse{}, err
+			return raw, resp, err
 		}
-		return decodeRawResponse(resp)
+		var transportErr *requestTransportError
+		if attempt >= retries || !errors.As(err, &transportErr) || ctx.Err() != nil {
+			return raw, resp, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, javdbapi.RawResponse{}, ctx.Err()
+		case <-time.After(time.Duration(attempt+1) * 500 * time.Millisecond):
+		}
 	}
-	return nil, javdbapi.RawResponse{}, last
 }
+
+// attempt 发起一次带设备签名和当前公共参数的请求，返回解码结果与本次使用的凭据。
+func (c *Client) attempt(ctx context.Context, method, path string, extra map[string]string) (json.RawMessage, javdbapi.RawResponse, sdkdevice.Credentials, error) {
+	params := c.mergeParams(extra)
+	u := c.host + path
+	query := ""
+	var body []byte
+	if method == http.MethodPost {
+		body = []byte(params.Encode())
+	} else {
+		query = params.Encode()
+	}
+	creds, err := c.deviceCredentials(ctx)
+	if err != nil {
+		return nil, javdbapi.RawResponse{}, creds, fmt.Errorf("device credentials: %w", err)
+	}
+	hdrs, err := c.headers(ctx, creds.DeviceID, creds.DeviceSecret, method, path, query, body)
+	if err != nil {
+		return nil, javdbapi.RawResponse{}, creds, err
+	}
+	hm := headerMap(hdrs)
+	var resp *http.Response
+	switch method {
+	case http.MethodGet, http.MethodDelete:
+		full := u
+		if query != "" {
+			full = u + "?" + query
+		}
+		if method == http.MethodGet {
+			resp, err = c.http.GetWithContext(ctx, full, hm)
+		} else {
+			resp, err = c.http.DeleteWithContext(ctx, full, hm)
+		}
+	default: // POST form，body 与签名输入使用同一份编码结果
+		hm["content-type"] = "application/x-www-form-urlencoded"
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
+		if reqErr != nil {
+			return nil, javdbapi.RawResponse{}, creds, reqErr
+		}
+		for k, v := range hm {
+			req.Header.Set(k, v)
+		}
+		resp, err = c.http.Do(req)
+	}
+	if err != nil {
+		return nil, javdbapi.RawResponse{}, creds, &requestTransportError{err: err}
+	}
+	raw, rawResp, err := decodeRawResponse(resp)
+	return raw, rawResp, creds, err
+}
+
+// requestTransportError 标记 HTTP 发送阶段失败，供 request 区分可重试的传输错误与响应解码错误。
+type requestTransportError struct{ err error }
+
+func (e *requestTransportError) Error() string { return e.err.Error() }
+func (e *requestTransportError) Unwrap() error { return e.err }
 
 // decodeResponse 读取响应信封并保留上游认证错误与原有解码语义。
 func decodeResponse(resp *http.Response) (json.RawMessage, error) {
@@ -340,49 +455,6 @@ func objectData(data json.RawMessage) json.RawMessage {
 // GetRawContext 返回签名请求的原始 HTTP 响应与信封 data，沿用现有重试策略。
 func (c *Client) GetRawContext(ctx context.Context, path string, params map[string]string) (json.RawMessage, javdbapi.RawResponse, error) {
 	return c.doRawContext(ctx, http.MethodGet, path, params, c.retries)
-}
-
-// PostMultipartJSONContext 提交签名 multipart 请求，复用公共参数和响应错误解析。
-// 验证码随挑战消费，本次提交只发送一次，避免网络重试重放同一个答案。
-func (c *Client) PostMultipartJSONContext(ctx context.Context, path string, form map[string]string, dest any) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	// 1. 合并公共字段并完整编码 multipart，再生成对应的请求头。
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	for key, values := range c.mergeParams(form) {
-		for _, value := range values {
-			if err := writer.WriteField(key, value); err != nil {
-				return err
-			}
-		}
-	}
-	if err := writer.Close(); err != nil {
-		return err
-	}
-
-	// 2. 验证码只提交一次，保留取消和传输错误。
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.host+path, &body)
-	if err != nil {
-		return err
-	}
-	req.Header = c.headers(time.Now().Unix())
-	req.Header.Set("content-type", writer.FormDataContentType())
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return err
-	}
-
-	// 3. 复用信封与认证错误解码，再按调用方需要解析结果。
-	raw, err := decodeResponse(resp)
-	if err != nil {
-		return err
-	}
-	if dest == nil {
-		return nil
-	}
-	return json.Unmarshal(raw, dest)
 }
 
 // GetJSONContext 执行签名 GET，解码已收到的数据并保留请求或响应错误。

@@ -508,6 +508,10 @@ func TestProbeBootstrapsCancelsCompletedContexts(t *testing.T) {
 func TestStartupProbeLatencyExcludesTransportConstruction(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/v2/devices" {
+			_, _ = w.Write([]byte(`{"success":true,"data":{"device_id":"fixture-device","device_secret":"fixture-device-secret"}}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"success":true,"data":{"settings":"x"}}`))
 	}))
 	defer server.Close()

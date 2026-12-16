@@ -74,7 +74,7 @@ func TestFetchMediaNeverSendsAuthHeaders(t *testing.T) {
 	if err := body.Close(); err != nil {
 		t.Fatalf("close media body: %v", err)
 	}
-	for _, name := range []string{"Authorization", "Jdsignature"} {
+	for _, name := range []string{"Authorization", "X-Jd-Sign", "X-Jd-Device", "X-Jd-Key"} {
 		if gotHeader.Get(name) != "" {
 			t.Fatalf("media request carried %q header", name)
 		}

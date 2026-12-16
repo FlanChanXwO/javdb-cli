@@ -175,11 +175,16 @@ func resolveBaseURL(rt settings.Runtime, ah autoHost) (string, error) {
 	} else if ok {
 		preferred = cached.Host
 	}
+	deviceStore, err := deviceCredentialsStore()
+	if err != nil {
+		return "", err
+	}
 	result, err := ah.selectHost(context.Background(), sdkrouting.SelectOptions{
 		PreferredHost: preferred,
 		Proxy:         rt.Proxy,
 		DeviceUUID:    rt.DeviceUUID,
 		Language:      rt.Lang,
+		DeviceStore:   deviceStore,
 	})
 	if err != nil {
 		return "", fmt.Errorf("auto select host: %w", err)
@@ -192,14 +197,28 @@ func resolveBaseURL(rt settings.Runtime, ah autoHost) (string, error) {
 	return result.Host, nil
 }
 
+// deviceCredentialsStore 返回 CLI 私有的已登记设备凭据文件存储。
+func deviceCredentialsStore() (*device.FileStore, error) {
+	path, err := paths.DeviceCredentialsPath()
+	if err != nil {
+		return nil, err
+	}
+	return &device.FileStore{Path: path}, nil
+}
+
 // buildClient 根据已解析的 runtime 与选定 baseURL 构造公开 SDK client。
 func buildClient(rt settings.Runtime, baseURL, token string) (*Client, error) {
+	deviceStore, err := deviceCredentialsStore()
+	if err != nil {
+		return nil, err
+	}
 	sdkClient, err := javdb.New(
 		javdb.WithHost(baseURL),
 		javdb.WithProxy(rt.Proxy),
 		javdb.WithToken(token),
 		javdb.WithDeviceUUID(rt.DeviceUUID),
 		javdb.WithLanguage(rt.Lang),
+		javdb.WithDeviceStore(deviceStore),
 	)
 	if err != nil {
 		return nil, err

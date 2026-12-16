@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	sdkdevice "github.com/FlanChanXwO/javdb-cli/sdk/device"
 	sdkmedia "github.com/FlanChanXwO/javdb-cli/sdk/media"
 )
 
@@ -65,7 +66,7 @@ func runProbeStressCase(t *testing.T, assetCount, concurrency int) probeStressRe
 	}))
 	defer server.Close()
 
-	client, err := New(WithHost(server.URL))
+	client, err := New(WithHost(server.URL), WithDeviceCredentials(sdkdevice.Credentials{DeviceID: "fixture-device", DeviceSecret: "fixture-device-secret"}))
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}

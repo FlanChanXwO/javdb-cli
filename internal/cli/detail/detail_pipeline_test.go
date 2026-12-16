@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/FlanChanXwO/javdb-cli/internal/config/paths"
 	"github.com/FlanChanXwO/javdb-cli/internal/environment"
 	"github.com/FlanChanXwO/javdb-cli/internal/session"
 )
@@ -20,6 +22,7 @@ func TestDetailNDJSONStdinBatch(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOMEDRIVE", filepath.VolumeName(t.TempDir()))
 	t.Setenv("HOMEPATH", strings.TrimPrefix(t.TempDir(), filepath.VolumeName(t.TempDir())))
+	seedDeviceCredentials(t)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch {
 		case request.URL.Path == "/api/v2/search":
@@ -66,5 +69,26 @@ func TestDetailNDJSONStdinBatch(t *testing.T) {
 	}
 	if !strings.Contains(lines[1], `"kind":"error"`) {
 		t.Errorf("second line should be an error envelope: %s", lines[1])
+	}
+}
+
+// seedDeviceCredentials 写入合成设备凭据，让被测代码复用已登记设备而不发起登记请求。
+func seedDeviceCredentials(t *testing.T) {
+	t.Helper()
+	home := os.Getenv("HOME")
+	if home == "" {
+		t.Fatal("seedDeviceCredentials requires an isolated HOME")
+	}
+	// Windows 的 os.UserHomeDir 读取 USERPROFILE，统一指向隔离 HOME 避免写到真实用户目录。
+	t.Setenv("USERPROFILE", home)
+	path, err := paths.DeviceCredentialsPath()
+	if err != nil {
+		t.Fatalf("device credentials path: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("create device credentials dir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"device_id":"fixture-device","device_secret":"fixture-device-secret"}`), 0o600); err != nil {
+		t.Fatalf("write device credentials: %v", err)
 	}
 }
